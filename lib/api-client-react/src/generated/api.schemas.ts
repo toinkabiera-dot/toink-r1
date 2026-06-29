@@ -207,6 +207,20 @@ export interface Alert {
   createdAt: string;
 }
 
+export interface AdminCustomer {
+  id: number;
+  stationId: number;
+  stationName: string;
+  fullName: string;
+  phone: string;
+  points: number;
+  qrCode: string;
+  createdAt: string;
+  pointsAddedToday: number;
+  /** @nullable */
+  staffToday?: string | null;
+}
+
 export type ListCustomersParams = {
 search?: string;
 sortBy?: ListCustomersSortBy;
@@ -242,4 +256,29 @@ limit?: number;
 export type GetAlertsParams = {
 limit?: number;
 };
+
+export type ListAdminCustomersParams = {
+stationId?: number;
+search?: string;
+sortBy?: ListAdminCustomersSortBy;
+sortDir?: ListAdminCustomersSortDir;
+};
+
+export type ListAdminCustomersSortBy = typeof ListAdminCustomersSortBy[keyof typeof ListAdminCustomersSortBy];
+
+
+export const ListAdminCustomersSortBy = {
+  name: 'name',
+  phone: 'phone',
+  points: 'points',
+  qrCode: 'qrCode',
+} as const;
+
+export type ListAdminCustomersSortDir = typeof ListAdminCustomersSortDir[keyof typeof ListAdminCustomersSortDir];
+
+
+export const ListAdminCustomersSortDir = {
+  asc: 'asc',
+  desc: 'desc',
+} as const;
 

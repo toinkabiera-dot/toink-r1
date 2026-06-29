@@ -523,3 +523,28 @@ export const GetAlertsResponseItem = zod.object({
 export const GetAlertsResponse = zod.array(GetAlertsResponseItem)
 
 
+/**
+ * @summary All customers with today's activity (admin, optional station filter)
+ */
+export const ListAdminCustomersQueryParams = zod.object({
+  "stationId": zod.coerce.number().optional(),
+  "search": zod.coerce.string().optional(),
+  "sortBy": zod.enum(['name', 'phone', 'points', 'qrCode']).optional(),
+  "sortDir": zod.enum(['asc', 'desc']).optional()
+})
+
+export const ListAdminCustomersResponseItem = zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "stationName": zod.string(),
+  "fullName": zod.string(),
+  "phone": zod.string(),
+  "points": zod.number(),
+  "qrCode": zod.string(),
+  "createdAt": zod.coerce.date(),
+  "pointsAddedToday": zod.number(),
+  "staffToday": zod.string().nullish()
+})
+export const ListAdminCustomersResponse = zod.array(ListAdminCustomersResponseItem)
+
+

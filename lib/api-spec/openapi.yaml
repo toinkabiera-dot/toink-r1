@@ -587,6 +587,40 @@ paths:
                 items:
                   $ref: "#/components/schemas/Alert"
 
+  /admin/customers:
+    get:
+      operationId: listAdminCustomers
+      tags: [admin]
+      summary: All customers with today's activity (admin, optional station filter)
+      parameters:
+        - name: stationId
+          in: query
+          schema:
+            type: integer
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [name, phone, points, qrCode]
+        - name: sortDir
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+      responses:
+        "200":
+          description: List of customers with today's activity
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminCustomer"
+
 components:
   schemas:
     HealthStatus:
@@ -904,3 +938,29 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    AdminCustomer:
+      type: object
+      required: [id, stationId, stationName, fullName, phone, points, qrCode, createdAt, pointsAddedToday]
+      properties:
+        id:
+          type: integer
+        stationId:
+          type: integer
+        stationName:
+          type: string
+        fullName:
+          type: string
+        phone:
+          type: string
+        points:
+          type: integer
+        qrCode:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+        pointsAddedToday:
+          type: integer
+        staffToday:
+          type: ["string", "null"]

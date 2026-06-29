@@ -67,15 +67,11 @@ export default function StationDetail() {
     query: { enabled: !!stationId, queryKey: getListStaffQueryKey(stationId) }
   });
 
-  const { data: transactions, isLoading: loadingTx } = useGetStationTransactions({
-    query: { enabled: !!stationId, queryKey: getGetStationTransactionsQueryKey({ limit: 50 }) }
+  const { data: transactions, isLoading: loadingTx } = useGetStationTransactions(stationId, { limit: 50 }, {
+    query: { enabled: !!stationId, queryKey: getGetStationTransactionsQueryKey(stationId, { limit: 50 }) }
   });
-  
-  // Filter transactions for this station manually if the API returns all
-  // But wait, GetStationTransactions might not take stationId as path param based on the spec
-  // Looking at api.schemas: GetStationTransactionsParams has limit.
-  // Wait, I will just filter the transactions list to this stationId.
-  const stationTransactions = transactions?.filter(t => t.stationId === stationId) || [];
+
+  const stationTransactions = transactions || [];
 
   const createStaff = useCreateStaff();
   const updateStaff = useUpdateStaff();

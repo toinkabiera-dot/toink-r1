@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq, gte, sql, desc } from "drizzle-orm";
+import { eq, gte, sql, desc, asc, and, or, ilike } from "drizzle-orm";
 import { db, stationsTable, customersTable, transactionsTable, staffTable } from "@workspace/db";
 
 const router = Router();
@@ -106,6 +106,113 @@ router.get("/admin/stations/summary", async (_req, res) => {
   );
 
   return res.json(summaries);
+});
+
+router.get("/admin/customers", async (req, res) => {
+  const { search, sortBy, sortDir, stationId: stationIdStr } = req.query as {
+    search?: string;
+    sortBy?: string;
+    sortDir?: string;
+    stationId?: string;
+  };
+
+  const stationId = stationIdStr ? parseInt(stationIdStr) : undefined;
+
+  const todayStart = new Date();
+  todayStart.setHours(0, 0, 0, 0);
+
+  const allowedSort: Record<string, typeof customersTable.fullName> = {
+    name: customersTable.fullName,
+    phone: customersTable.phone as unknown as typeof customersTable.fullName,
+    points: customersTable.points as unknown as typeof customersTable.fullName,
+    qrCode: customersTable.qrCode as unknown as typeof customersTable.fullName,
+  };
+  const sortCol = allowedSort[sortBy ?? "name"] ?? customersTable.fullName;
+  const direction = sortDir === "desc" ? desc : asc;
+
+  const conditions = [];
+  if (stationId && !isNaN(stationId)) {
+    conditions.push(eq(customersTable.stationId, stationId));
+  }
+  if (search) {
+    conditions.push(
+      or(
+        ilike(customersTable.fullName, `%${search}%`),
+        ilike(customersTable.phone, `%${search}%`),
+        ilike(customersTable.qrCode, `%${search}%`),
+      )!,
+    );
+  }
+
+  const customers = await db
+    .select({
+      id: customersTable.id,
+      stationId: customersTable.stationId,
+      stationName: stationsTable.name,
+      fullName: customersTable.fullName,
+      phone: customersTable.phone,
+      points: customersTable.points,
+      qrCode: customersTable.qrCode,
+      createdAt: customersTable.createdAt,
+    })
+    .from(customersTable)
+    .innerJoin(stationsTable, eq(customersTable.stationId, stationsTable.id))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(direction(sortCol));
+
+  if (customers.length === 0) {
+    return res.json([]);
+  }
+
+  const customerIds = customers.map(c => c.id);
+
+  const todayEarnRows = await db
+    .select({
+      customerId: transactionsTable.customerId,
+      pointsAddedToday: sql<number>`coalesce(sum(${transactionsTable.pointsEarned}), 0)::int`,
+    })
+    .from(transactionsTable)
+    .where(
+      and(
+        eq(transactionsTable.type, "earn"),
+        gte(transactionsTable.createdAt, todayStart),
+        sql`${transactionsTable.customerId} = ANY(${sql.raw(`ARRAY[${customerIds.join(",")}]::int[]`)})`,
+      )
+    )
+    .groupBy(transactionsTable.customerId);
+
+  const latestStaffRows = await db
+    .select({
+      customerId: transactionsTable.customerId,
+      staffName: staffTable.fullName,
+      createdAt: transactionsTable.createdAt,
+    })
+    .from(transactionsTable)
+    .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+    .where(
+      and(
+        eq(transactionsTable.type, "earn"),
+        gte(transactionsTable.createdAt, todayStart),
+        sql`${transactionsTable.customerId} = ANY(${sql.raw(`ARRAY[${customerIds.join(",")}]::int[]`)})`,
+      )
+    )
+    .orderBy(desc(transactionsTable.createdAt));
+
+  const todayMap = new Map(todayEarnRows.map(r => [r.customerId, r.pointsAddedToday]));
+  const staffMap = new Map<number, string | null>();
+  for (const row of latestStaffRows) {
+    if (!staffMap.has(row.customerId!)) {
+      staffMap.set(row.customerId!, row.staffName ?? null);
+    }
+  }
+
+  const result = customers.map(c => ({
+    ...c,
+    pointsAddedToday: todayMap.get(c.id) ?? 0,
+    staffToday: staffMap.get(c.id) ?? null,
+  }));
+
+  return res.json(result);
 });
 
 router.get("/admin/alerts", async (req, res) => {
