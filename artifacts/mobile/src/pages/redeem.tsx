@@ -23,7 +23,7 @@ export default function RedeemPoints() {
     query: { enabled: !!customerId, queryKey: getGetCustomerQueryKey(customerId) }
   });
 
-  const redeemMutation = useRedeemPoints(customerId);
+  const redeemMutation = useRedeemPoints();
 
   const handleSubmit = async () => {
     const staff = getStaffSession();
@@ -44,6 +44,7 @@ export default function RedeemPoints() {
 
     try {
       await redeemMutation.mutateAsync({
+        customerId,
         data: {
           stationId: station.stationId,
           staffId: staff.staffId,
