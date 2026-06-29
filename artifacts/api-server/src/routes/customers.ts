@@ -1,0 +1,101 @@
+import { Router } from "express";
+import { eq, and, ilike, or, asc, desc } from "drizzle-orm";
+import { db, customersTable } from "@workspace/db";
+import { CreateCustomerBody } from "@workspace/api-zod";
+import crypto from "crypto";
+
+const router = Router();
+
+function generateQrCode(stationId: number, phone: string): string {
+  const hash = crypto.createHash("sha256").update(`${stationId}-${phone}-${Date.now()}`).digest("hex").slice(0, 12);
+  return `R1-${stationId}-${hash.toUpperCase()}`;
+}
+
+router.get("/stations/:stationId/customers", async (req, res) => {
+  const stationId = parseInt(req.params.stationId);
+  if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
+
+  const { search, sortBy, sortDir } = req.query as {
+    search?: string;
+    sortBy?: string;
+    sortDir?: string;
+  };
+
+  const allowedSortCols: Record<string, typeof customersTable.id> = {
+    id: customersTable.id,
+    name: customersTable.fullName as unknown as typeof customersTable.id,
+    phone: customersTable.phone as unknown as typeof customersTable.id,
+    points: customersTable.points as unknown as typeof customersTable.id,
+  };
+  const sortCol = allowedSortCols[sortBy ?? "id"] ?? customersTable.id;
+  const direction = sortDir === "desc" ? desc : asc;
+
+  let query = db
+    .select()
+    .from(customersTable)
+    .where(
+      search
+        ? and(
+            eq(customersTable.stationId, stationId),
+            or(
+              ilike(customersTable.fullName, `%${search}%`),
+              ilike(customersTable.phone, `%${search}%`),
+            ),
+          )
+        : eq(customersTable.stationId, stationId),
+    )
+    .orderBy(direction(sortCol));
+
+  const customers = await query;
+  return res.json(customers);
+});
+
+router.post("/stations/:stationId/customers", async (req, res) => {
+  const stationId = parseInt(req.params.stationId);
+  if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
+
+  const parsed = CreateCustomerBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
+
+  const qrCode = generateQrCode(stationId, parsed.data.phone);
+  const [customer] = await db
+    .insert(customersTable)
+    .values({ ...parsed.data, stationId, qrCode, points: 0 })
+    .returning();
+  return res.status(201).json(customer);
+});
+
+router.get("/customers/scan/:qrCode", async (req, res) => {
+  const { qrCode } = req.params;
+  const customers = await db
+    .select()
+    .from(customersTable)
+    .where(eq(customersTable.qrCode, qrCode))
+    .limit(1);
+  if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
+  return res.json(customers[0]);
+});
+
+router.get("/customers/search/:phone", async (req, res) => {
+  const { phone } = req.params;
+  const stationId = parseInt(req.query.stationId as string);
+  if (isNaN(stationId)) return res.status(400).json({ error: "stationId required" });
+
+  const customers = await db
+    .select()
+    .from(customersTable)
+    .where(and(eq(customersTable.phone, phone), eq(customersTable.stationId, stationId)))
+    .limit(1);
+  if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
+  return res.json(customers[0]);
+});
+
+router.get("/customers/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+  const customers = await db.select().from(customersTable).where(eq(customersTable.id, id)).limit(1);
+  if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
+  return res.json(customers[0]);
+});
+
+export default router;

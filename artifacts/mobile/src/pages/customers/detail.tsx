@@ -1,0 +1,130 @@
+import { useState } from 'react';
+import { useRoute, useLocation, Link } from 'wouter';
+import { QRCodeSVG } from 'qrcode.react';
+import { useGetCustomer, getGetCustomerQueryKey, useGetCustomerTransactions, getGetCustomerTransactionsQueryKey } from '@workspace/api-client-react';
+import { Button } from '@/components/ui/button';
+import { ArrowLeft, History, Plus, Minus, Loader2 } from 'lucide-react';
+import { PinPad } from '@/components/PinPad';
+
+export default function CustomerDetail() {
+  const [, params] = useRoute('/customers/:id');
+  const [, setLocation] = useLocation();
+  const customerId = Number(params?.id);
+
+  const [showPin, setShowPin] = useState(false);
+  const [pendingAction, setPendingAction] = useState<'earn' | 'redeem' | 'history' | null>(null);
+
+  const { data: customer, isLoading } = useGetCustomer(customerId, {
+    query: { enabled: !!customerId, queryKey: getGetCustomerQueryKey(customerId) }
+  });
+
+  const { data: transactions, isLoading: txLoading } = useGetCustomerTransactions(customerId, {
+    query: { enabled: pendingAction === 'history' && !!customerId, queryKey: getGetCustomerTransactionsQueryKey(customerId) }
+  });
+
+  const handleAction = (action: 'earn' | 'redeem' | 'history') => {
+    setPendingAction(action);
+    setShowPin(true);
+  };
+
+  const handlePinSuccess = () => {
+    setShowPin(false);
+    if (pendingAction === 'earn') {
+      setLocation(`/earn/${customerId}`);
+    } else if (pendingAction === 'redeem') {
+      setLocation(`/redeem/${customerId}`);
+    } else if (pendingAction === 'history') {
+      // Just keep pendingAction as history, it will show the tx list below
+    }
+  };
+
+  if (isLoading || !customer) {
+    return (
+      <div className="min-h-[100dvh] flex items-center justify-center p-4">
+        <Loader2 className="w-12 h-12 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-[100dvh] flex flex-col p-4">
+      <div className="flex items-center mb-6 mt-4">
+        <Button 
+          variant="ghost" 
+          onClick={() => setLocation('/dashboard')}
+          className="mr-4 w-12 h-12 rounded-full neumorphic text-foreground active:neumorphic-inset"
+        >
+          <ArrowLeft className="w-6 h-6" />
+        </Button>
+        <h1 className="text-xl font-bold text-foreground truncate">{customer.fullName}</h1>
+      </div>
+
+      <div className="neumorphic p-6 mb-8 text-center flex flex-col items-center">
+        <div className="p-4 bg-white rounded-2xl mb-6 shadow-sm">
+          <QRCodeSVG value={customer.qrCode} size={150} level="M" />
+        </div>
+        
+        <div className="text-muted-foreground mb-1 uppercase tracking-widest text-sm font-semibold">Current Balance</div>
+        <div className="text-5xl font-bold text-primary mb-2">{customer.points}</div>
+        <div className="text-lg text-foreground font-medium">{customer.phone}</div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-4 mb-8">
+        <Button 
+          onClick={() => handleAction('earn')}
+          className="h-24 rounded-[24px] bg-primary text-primary-foreground font-bold primary-glow border-none flex flex-col items-center justify-center space-y-2"
+        >
+          <Plus className="w-8 h-8" />
+          <span className="text-lg">Earn</span>
+        </Button>
+
+        <Button 
+          onClick={() => handleAction('redeem')}
+          className="h-24 rounded-[24px] neumorphic text-foreground font-bold border-none flex flex-col items-center justify-center space-y-2 active:neumorphic-inset"
+        >
+          <Minus className="w-8 h-8 text-primary" />
+          <span className="text-lg">Redeem</span>
+        </Button>
+      </div>
+
+      <Button 
+        onClick={() => handleAction('history')}
+        className="h-16 rounded-[24px] neumorphic text-foreground font-bold border-none flex items-center justify-center space-x-3 active:neumorphic-inset mb-6"
+      >
+        <History className="w-6 h-6 text-primary" />
+        <span className="text-lg">View History</span>
+      </Button>
+
+      {pendingAction === 'history' && (
+        <div className="space-y-4 pb-8">
+          <h3 className="font-bold text-lg text-foreground px-2">Recent Transactions</h3>
+          {txLoading ? (
+            <div className="flex justify-center p-4">
+              <Loader2 className="w-8 h-8 animate-spin text-primary" />
+            </div>
+          ) : transactions?.length === 0 ? (
+             <div className="text-center p-4 text-muted-foreground">No transactions yet.</div>
+          ) : (
+            transactions?.map((tx: any) => (
+              <div key={tx.id} className="p-4 neumorphic flex items-center justify-between">
+                <div>
+                  <div className="font-bold text-foreground capitalize">{tx.type}</div>
+                  <div className="text-sm text-muted-foreground">{new Date(tx.createdAt).toLocaleDateString()}</div>
+                </div>
+                <div className={`font-bold text-xl ${tx.type === 'earn' ? 'text-primary' : 'text-foreground'}`}>
+                  {tx.type === 'earn' ? '+' : '-'}{tx.type === 'earn' ? tx.pointsEarned : (tx.amount || 0)}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      )}
+
+      <PinPad 
+        open={showPin} 
+        onOpenChange={setShowPin} 
+        onSuccess={handlePinSuccess} 
+      />
+    </div>
+  );
+}

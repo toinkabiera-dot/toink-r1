@@ -1,0 +1,157 @@
+import { Router } from "express";
+import { eq, desc } from "drizzle-orm";
+import { db, customersTable, transactionsTable, staffTable } from "@workspace/db";
+import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
+
+const router = Router();
+
+function calcPoints(fuelType: string, amount: number): number {
+  const multiplier = fuelType === "premium" ? 2 : 1;
+  return Math.floor(amount * multiplier);
+}
+
+router.post("/customers/:customerId/earn", async (req, res) => {
+  const customerId = parseInt(req.params.customerId);
+  if (isNaN(customerId)) return res.status(400).json({ error: "Invalid customerId" });
+
+  const parsed = EarnPointsBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
+
+  const { stationId, staffId, fuelType, amount } = parsed.data;
+
+  const customers = await db.select().from(customersTable).where(eq(customersTable.id, customerId)).limit(1);
+  if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
+  const customer = customers[0];
+
+  const pointsEarned = calcPoints(fuelType, amount);
+  const balanceAfter = customer.points + pointsEarned;
+
+  await db.update(customersTable).set({ points: balanceAfter }).where(eq(customersTable.id, customerId));
+
+  const [transaction] = await db.insert(transactionsTable).values({
+    stationId,
+    customerId,
+    staffId,
+    type: "earn",
+    fuelType,
+    amount,
+    pointsEarned,
+    balanceAfter,
+  }).returning();
+
+  const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
+
+  return res.json({
+    transaction: {
+      ...transaction,
+      customerName: customer.fullName,
+      staffName: staffRow[0]?.fullName ?? null,
+    },
+    newBalance: balanceAfter,
+  });
+});
+
+router.post("/customers/:customerId/redeem", async (req, res) => {
+  const customerId = parseInt(req.params.customerId);
+  if (isNaN(customerId)) return res.status(400).json({ error: "Invalid customerId" });
+
+  const parsed = RedeemPointsBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
+
+  const { stationId, staffId, pointsToRedeem } = parsed.data;
+
+  const customers = await db.select().from(customersTable).where(eq(customersTable.id, customerId)).limit(1);
+  if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
+  const customer = customers[0];
+
+  if (customer.points < pointsToRedeem) {
+    return res.status(400).json({ error: "Insufficient points" });
+  }
+
+  const balanceAfter = customer.points - pointsToRedeem;
+  await db.update(customersTable).set({ points: balanceAfter }).where(eq(customersTable.id, customerId));
+
+  const [transaction] = await db.insert(transactionsTable).values({
+    stationId,
+    customerId,
+    staffId,
+    type: "redeem",
+    fuelType: null,
+    amount: null,
+    pointsEarned: -pointsToRedeem,
+    balanceAfter,
+  }).returning();
+
+  const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
+
+  return res.json({
+    transaction: {
+      ...transaction,
+      customerName: customer.fullName,
+      staffName: staffRow[0]?.fullName ?? null,
+    },
+    newBalance: balanceAfter,
+  });
+});
+
+router.get("/customers/:customerId/transactions", async (req, res) => {
+  const customerId = parseInt(req.params.customerId);
+  if (isNaN(customerId)) return res.status(400).json({ error: "Invalid customerId" });
+
+  const rows = await db
+    .select({
+      id: transactionsTable.id,
+      stationId: transactionsTable.stationId,
+      customerId: transactionsTable.customerId,
+      staffId: transactionsTable.staffId,
+      type: transactionsTable.type,
+      fuelType: transactionsTable.fuelType,
+      amount: transactionsTable.amount,
+      pointsEarned: transactionsTable.pointsEarned,
+      balanceAfter: transactionsTable.balanceAfter,
+      createdAt: transactionsTable.createdAt,
+      staffName: staffTable.fullName,
+      customerName: customersTable.fullName,
+    })
+    .from(transactionsTable)
+    .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+    .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
+    .where(eq(transactionsTable.customerId, customerId))
+    .orderBy(desc(transactionsTable.createdAt));
+
+  return res.json(rows);
+});
+
+router.get("/stations/:stationId/transactions", async (req, res) => {
+  const stationId = parseInt(req.params.stationId);
+  if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
+
+  const limitStr = req.query.limit as string | undefined;
+  const limit = limitStr ? parseInt(limitStr) : 50;
+
+  const rows = await db
+    .select({
+      id: transactionsTable.id,
+      stationId: transactionsTable.stationId,
+      customerId: transactionsTable.customerId,
+      staffId: transactionsTable.staffId,
+      type: transactionsTable.type,
+      fuelType: transactionsTable.fuelType,
+      amount: transactionsTable.amount,
+      pointsEarned: transactionsTable.pointsEarned,
+      balanceAfter: transactionsTable.balanceAfter,
+      createdAt: transactionsTable.createdAt,
+      staffName: staffTable.fullName,
+      customerName: customersTable.fullName,
+    })
+    .from(transactionsTable)
+    .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+    .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
+    .where(eq(transactionsTable.stationId, stationId))
+    .orderBy(desc(transactionsTable.createdAt))
+    .limit(limit);
+
+  return res.json(rows);
+});
+
+export default router;

@@ -1,20 +1,57 @@
-// Export your models here. Add one export per file
-// export * from "./posts";
-//
-// Each model/table should ideally be split into different files.
-// Each model/table should define a Drizzle table, insert schema, and types:
-//
-//   import { pgTable, text, serial } from "drizzle-orm/pg-core";
-//   import { createInsertSchema } from "drizzle-zod";
-//   import { z } from "zod/v4";
-//
-//   export const postsTable = pgTable("posts", {
-//     id: serial("id").primaryKey(),
-//     title: text("title").notNull(),
-//   });
-//
-//   export const insertPostSchema = createInsertSchema(postsTable).omit({ id: true });
-//   export type InsertPost = z.infer<typeof insertPostSchema>;
-//   export type Post = typeof postsTable.$inferSelect;
+import { pgTable, serial, text, integer, boolean, timestamp, real } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod/v4";
 
-export {}
+export const stationsTable = pgTable("stations", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  username: text("username").notNull().unique(),
+  password: text("password").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertStationSchema = createInsertSchema(stationsTable).omit({ id: true, createdAt: true });
+export type InsertStation = z.infer<typeof insertStationSchema>;
+export type Station = typeof stationsTable.$inferSelect;
+
+export const staffTable = pgTable("staff", {
+  id: serial("id").primaryKey(),
+  stationId: integer("station_id").references(() => stationsTable.id, { onDelete: "cascade" }).notNull(),
+  fullName: text("full_name").notNull(),
+  pinCode: text("pin_code").notNull(),
+  active: boolean("active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertStaffSchema = createInsertSchema(staffTable).omit({ id: true, createdAt: true });
+export type InsertStaff = z.infer<typeof insertStaffSchema>;
+export type Staff = typeof staffTable.$inferSelect;
+
+export const customersTable = pgTable("customers", {
+  id: serial("id").primaryKey(),
+  stationId: integer("station_id").references(() => stationsTable.id, { onDelete: "cascade" }).notNull(),
+  fullName: text("full_name").notNull(),
+  phone: text("phone").notNull(),
+  points: integer("points").default(0).notNull(),
+  qrCode: text("qr_code").notNull().unique(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertCustomerSchema = createInsertSchema(customersTable).omit({ id: true, createdAt: true, points: true, qrCode: true });
+export type InsertCustomer = z.infer<typeof insertCustomerSchema>;
+export type Customer = typeof customersTable.$inferSelect;
+
+export const transactionsTable = pgTable("transactions", {
+  id: serial("id").primaryKey(),
+  stationId: integer("station_id").references(() => stationsTable.id).notNull(),
+  customerId: integer("customer_id").references(() => customersTable.id).notNull(),
+  staffId: integer("staff_id").references(() => staffTable.id).notNull(),
+  type: text("type", { enum: ["earn", "redeem"] }).notNull(),
+  fuelType: text("fuel_type"),
+  amount: real("amount"),
+  pointsEarned: integer("points_earned").notNull(),
+  balanceAfter: integer("balance_after").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type Transaction = typeof transactionsTable.$inferSelect;

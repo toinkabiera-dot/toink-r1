@@ -1,0 +1,114 @@
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
+import { useLocation } from "wouter";
+import { useAdminLogin } from "@workspace/api-client-react";
+import { setAdminToken } from "@/lib/auth";
+import { useToast } from "@/hooks/use-toast";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { ShieldAlert } from "lucide-react";
+
+const loginSchema = z.object({
+  username: z.string().min(1, "Username is required"),
+  password: z.string().min(1, "Password is required"),
+});
+
+type LoginFormValues = z.infer<typeof loginSchema>;
+
+export default function Login() {
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const loginMutation = useAdminLogin();
+
+  const form = useForm<LoginFormValues>({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      username: "",
+      password: "",
+    },
+  });
+
+  const onSubmit = (data: LoginFormValues) => {
+    loginMutation.mutate(
+      { data },
+      {
+        onSuccess: (result) => {
+          setAdminToken(result.token);
+          toast({ title: "Login successful" });
+          setLocation("/dashboard");
+        },
+        onError: () => {
+          toast({ 
+            title: "Login failed", 
+            description: "Invalid credentials. Please try again.",
+            variant: "destructive"
+          });
+        },
+      }
+    );
+  };
+
+  return (
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-md neumorphic p-8 md:p-12 flex flex-col items-center">
+        <div className="w-16 h-16 rounded-full bg-primary flex items-center justify-center shadow-[0_8px_16px_rgba(245,56,56,0.3)] mb-6">
+          <ShieldAlert className="text-white w-8 h-8" />
+        </div>
+        
+        <h1 className="text-3xl font-bold text-foreground mb-2">HQ Command</h1>
+        <p className="text-muted-foreground mb-8 text-center">Enter your credentials to access the command center.</p>
+
+        <Form {...form}>
+          <form onSubmit={form.handleSubmit(onSubmit)} className="w-full space-y-6">
+            <FormField
+              control={form.control}
+              name="username"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-foreground ml-1">Username</FormLabel>
+                  <FormControl>
+                    <Input 
+                      placeholder="admin" 
+                      className="neumorphic-inset border-none h-14 rounded-2xl px-4 bg-background focus-visible:ring-primary focus-visible:ring-offset-0" 
+                      {...field} 
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+            
+            <FormField
+              control={form.control}
+              name="password"
+              render={({ field }) => (
+                <FormItem>
+                  <FormLabel className="text-foreground ml-1">Password</FormLabel>
+                  <FormControl>
+                    <Input 
+                      type="password"
+                      placeholder="••••••••" 
+                      className="neumorphic-inset border-none h-14 rounded-2xl px-4 bg-background focus-visible:ring-primary focus-visible:ring-offset-0" 
+                      {...field} 
+                    />
+                  </FormControl>
+                  <FormMessage />
+                </FormItem>
+              )}
+            />
+
+            <Button 
+              type="submit" 
+              className="w-full h-14 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold text-lg shadow-[0_8px_20px_rgba(245,56,56,0.4)] hover:shadow-[0_4px_10px_rgba(245,56,56,0.4)] transition-all mt-4"
+              disabled={loginMutation.isPending}
+            >
+              {loginMutation.isPending ? "Authenticating..." : "Access Command Center"}
+            </Button>
+          </form>
+        </Form>
+      </div>
+    </div>
+  );
+}

@@ -3,20 +3,32 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: R1 Loyalty Design API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: auth
+    description: Authentication
+  - name: stations
+    description: Station management
+  - name: staff
+    description: Staff management
+  - name: customers
+    description: Customer management
+  - name: transactions
+    description: Loyalty transactions
+  - name: admin
+    description: Admin reports and dashboard
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,13 +36,871 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # ── Auth ────────────────────────────────────────────────────────────
+  /auth/station-login:
+    post:
+      operationId: stationLogin
+      tags: [auth]
+      summary: Station login with username + password
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StationLoginInput"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StationLoginResult"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/admin-login:
+    post:
+      operationId: adminLogin
+      tags: [auth]
+      summary: Admin login
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminLoginInput"
+      responses:
+        "200":
+          description: Login successful
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminLoginResult"
+        "401":
+          description: Invalid credentials
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /auth/verify-pin:
+    post:
+      operationId: verifyPin
+      tags: [auth]
+      summary: Verify staff 4-digit PIN
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PinVerifyInput"
+      responses:
+        "200":
+          description: PIN verified
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PinVerifyResult"
+        "401":
+          description: Invalid PIN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ── Stations ─────────────────────────────────────────────────────────
+  /stations:
+    get:
+      operationId: listStations
+      tags: [stations]
+      summary: List all stations (admin)
+      responses:
+        "200":
+          description: List of stations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Station"
+
+    post:
+      operationId: createStation
+      tags: [stations]
+      summary: Create a station (admin)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StationInput"
+      responses:
+        "201":
+          description: Station created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Station"
+
+  /stations/{id}:
+    get:
+      operationId: getStation
+      tags: [stations]
+      summary: Get a station
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Station
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Station"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    patch:
+      operationId: updateStation
+      tags: [stations]
+      summary: Update a station (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StationUpdate"
+      responses:
+        "200":
+          description: Updated station
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Station"
+
+    delete:
+      operationId: deleteStation
+      tags: [stations]
+      summary: Delete a station (admin)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Staff ─────────────────────────────────────────────────────────────
+  /stations/{stationId}/staff:
+    get:
+      operationId: listStaff
+      tags: [staff]
+      summary: List staff for a station
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of staff
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Staff"
+
+    post:
+      operationId: createStaff
+      tags: [staff]
+      summary: Create a staff member
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffInput"
+      responses:
+        "201":
+          description: Staff created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Staff"
+
+  /staff/{id}:
+    patch:
+      operationId: updateStaff
+      tags: [staff]
+      summary: Update a staff member (name, pin, active)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StaffUpdate"
+      responses:
+        "200":
+          description: Updated staff
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Staff"
+
+    delete:
+      operationId: deleteStaff
+      tags: [staff]
+      summary: Delete a staff member
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  # ── Customers ─────────────────────────────────────────────────────────
+  /stations/{stationId}/customers:
+    get:
+      operationId: listCustomers
+      tags: [customers]
+      summary: List customers for a station
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: search
+          in: query
+          schema:
+            type: string
+        - name: sortBy
+          in: query
+          schema:
+            type: string
+            enum: [id, name, phone, points]
+        - name: sortDir
+          in: query
+          schema:
+            type: string
+            enum: [asc, desc]
+      responses:
+        "200":
+          description: List of customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Customer"
+
+    post:
+      operationId: createCustomer
+      tags: [customers]
+      summary: Add a new customer (auto-generates QR code)
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerInput"
+      responses:
+        "201":
+          description: Customer created with QR code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+
+  /customers/{id}:
+    get:
+      operationId: getCustomer
+      tags: [customers]
+      summary: Get customer detail with balance
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /customers/scan/{qrCode}:
+    get:
+      operationId: findCustomerByQr
+      tags: [customers]
+      summary: Find customer by QR code scan
+      parameters:
+        - name: qrCode
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Customer found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /customers/search/{phone}:
+    get:
+      operationId: findCustomerByPhone
+      tags: [customers]
+      summary: Find customer by phone number
+      parameters:
+        - name: phone
+          in: path
+          required: true
+          schema:
+            type: string
+        - name: stationId
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Customer found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "404":
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ── Transactions ──────────────────────────────────────────────────────
+  /customers/{customerId}/earn:
+    post:
+      operationId: earnPoints
+      tags: [transactions]
+      summary: Earn points for a fuel purchase
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EarnInput"
+      responses:
+        "200":
+          description: Points earned
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionResult"
+
+  /customers/{customerId}/redeem:
+    post:
+      operationId: redeemPoints
+      tags: [transactions]
+      summary: Redeem points
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RedeemInput"
+      responses:
+        "200":
+          description: Points redeemed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TransactionResult"
+        "400":
+          description: Insufficient points
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /customers/{customerId}/transactions:
+    get:
+      operationId: getCustomerTransactions
+      tags: [transactions]
+      summary: Full transaction history for a customer
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+
+  /stations/{stationId}/transactions:
+    get:
+      operationId: getStationTransactions
+      tags: [transactions]
+      summary: Transaction history for a station
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+
+  # ── Admin ─────────────────────────────────────────────────────────────
+  /admin/dashboard:
+    get:
+      operationId: getAdminDashboard
+      tags: [admin]
+      summary: Overall HQ dashboard stats
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /admin/stations/summary:
+    get:
+      operationId: getStationsSummary
+      tags: [admin]
+      summary: Per-station summary for wall dashboard
+      responses:
+        "200":
+          description: List of station summaries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StationSummary"
+
+  /admin/alerts:
+    get:
+      operationId: getAlerts
+      tags: [admin]
+      summary: Live alerts and recent activity
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Alert"
+
 components:
   schemas:
     HealthStatus:
       type: object
+      required: [status]
       properties:
         status:
           type: string
-      required:
-        - status
 
+    ErrorResponse:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    # ── Auth schemas ──────────────────────────────────────────────────
+    StationLoginInput:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+
+    StationLoginResult:
+      type: object
+      required: [station, token]
+      properties:
+        station:
+          $ref: "#/components/schemas/Station"
+        token:
+          type: string
+
+    AdminLoginInput:
+      type: object
+      required: [username, password]
+      properties:
+        username:
+          type: string
+        password:
+          type: string
+
+    AdminLoginResult:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+
+    PinVerifyInput:
+      type: object
+      required: [stationId, pin]
+      properties:
+        stationId:
+          type: integer
+        pin:
+          type: string
+          minLength: 4
+          maxLength: 4
+
+    PinVerifyResult:
+      type: object
+      required: [valid, staff]
+      properties:
+        valid:
+          type: boolean
+        staff:
+          $ref: "#/components/schemas/Staff"
+
+    # ── Station schemas ───────────────────────────────────────────────
+    Station:
+      type: object
+      required: [id, name, username, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        username:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    StationInput:
+      type: object
+      required: [name, username, password]
+      properties:
+        name:
+          type: string
+        username:
+          type: string
+        password:
+          type: string
+
+    StationUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        username:
+          type: string
+        password:
+          type: string
+
+    # ── Staff schemas ─────────────────────────────────────────────────
+    Staff:
+      type: object
+      required: [id, stationId, fullName, active, createdAt]
+      properties:
+        id:
+          type: integer
+        stationId:
+          type: integer
+        fullName:
+          type: string
+        active:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    StaffInput:
+      type: object
+      required: [fullName, pinCode]
+      properties:
+        fullName:
+          type: string
+        pinCode:
+          type: string
+          minLength: 4
+          maxLength: 4
+
+    StaffUpdate:
+      type: object
+      properties:
+        fullName:
+          type: string
+        pinCode:
+          type: string
+          minLength: 4
+          maxLength: 4
+        active:
+          type: boolean
+
+    # ── Customer schemas ──────────────────────────────────────────────
+    Customer:
+      type: object
+      required: [id, stationId, fullName, phone, points, qrCode, createdAt]
+      properties:
+        id:
+          type: integer
+        stationId:
+          type: integer
+        fullName:
+          type: string
+        phone:
+          type: string
+        points:
+          type: integer
+        qrCode:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    CustomerInput:
+      type: object
+      required: [fullName, phone]
+      properties:
+        fullName:
+          type: string
+        phone:
+          type: string
+
+    # ── Transaction schemas ───────────────────────────────────────────
+    EarnInput:
+      type: object
+      required: [stationId, staffId, fuelType, amount]
+      properties:
+        stationId:
+          type: integer
+        staffId:
+          type: integer
+        fuelType:
+          type: string
+          enum: [unleaded, diesel, premium]
+        amount:
+          type: number
+
+    RedeemInput:
+      type: object
+      required: [stationId, staffId, pointsToRedeem]
+      properties:
+        stationId:
+          type: integer
+        staffId:
+          type: integer
+        pointsToRedeem:
+          type: integer
+
+    Transaction:
+      type: object
+      required: [id, stationId, customerId, staffId, type, pointsEarned, balanceAfter, createdAt]
+      properties:
+        id:
+          type: integer
+        stationId:
+          type: integer
+        customerId:
+          type: integer
+        customerName:
+          type: ["string", "null"]
+        staffId:
+          type: integer
+        staffName:
+          type: ["string", "null"]
+        type:
+          type: string
+          enum: [earn, redeem]
+        fuelType:
+          type: ["string", "null"]
+        amount:
+          type: ["number", "null"]
+        pointsEarned:
+          type: integer
+        balanceAfter:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    TransactionResult:
+      type: object
+      required: [transaction, newBalance]
+      properties:
+        transaction:
+          $ref: "#/components/schemas/Transaction"
+        newBalance:
+          type: integer
+
+    # ── Admin schemas ─────────────────────────────────────────────────
+    DashboardSummary:
+      type: object
+      required: [totalStations, totalCustomers, totalTransactionsToday, totalPointsIssued, totalPointsRedeemed, transactionsByFuel]
+      properties:
+        totalStations:
+          type: integer
+        totalCustomers:
+          type: integer
+        totalTransactionsToday:
+          type: integer
+        totalPointsIssued:
+          type: integer
+        totalPointsRedeemed:
+          type: integer
+        transactionsByFuel:
+          type: array
+          items:
+            $ref: "#/components/schemas/FuelStat"
+        recentTransactions:
+          type: array
+          items:
+            $ref: "#/components/schemas/Transaction"
+
+    FuelStat:
+      type: object
+      required: [fuelType, count, totalPoints]
+      properties:
+        fuelType:
+          type: string
+        count:
+          type: integer
+        totalPoints:
+          type: integer
+
+    StationSummary:
+      type: object
+      required: [stationId, stationName, totalCustomers, totalPoints, transactionsToday, topCustomers]
+      properties:
+        stationId:
+          type: integer
+        stationName:
+          type: string
+        totalCustomers:
+          type: integer
+        totalPoints:
+          type: integer
+        transactionsToday:
+          type: integer
+        topCustomers:
+          type: array
+          items:
+            $ref: "#/components/schemas/Customer"
+
+    Alert:
+      type: object
+      required: [id, type, message, stationName, createdAt]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [earn, redeem, new_customer]
+        message:
+          type: string
+        stationName:
+          type: string
+        customerName:
+          type: ["string", "null"]
+        points:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+          format: date-time
