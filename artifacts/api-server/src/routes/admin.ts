@@ -169,7 +169,7 @@ router.get("/admin/customers", async (req, res) => {
   const todayEarnRows = await db
     .select({
       customerId: transactionsTable.customerId,
-      pointsAddedToday: sql<number>`coalesce(sum(${transactionsTable.pointsEarned}), 0)::int`,
+      pointsAddedToday: sql<number>`coalesce(sum(${transactionsTable.pointsEarned}), 0)::real`,
     })
     .from(transactionsTable)
     .where(

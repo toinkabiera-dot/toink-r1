@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, boolean, timestamp, real } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, real, unique } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -31,8 +31,8 @@ export const customersTable = pgTable("customers", {
   id: serial("id").primaryKey(),
   stationId: integer("station_id").references(() => stationsTable.id, { onDelete: "cascade" }).notNull(),
   fullName: text("full_name").notNull(),
-  phone: text("phone").notNull(),
-  points: integer("points").default(0).notNull(),
+  phone: text("phone").notNull().unique(),
+  points: real("points").default(0).notNull(),
   qrCode: text("qr_code").notNull().unique(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
@@ -49,8 +49,8 @@ export const transactionsTable = pgTable("transactions", {
   type: text("type", { enum: ["earn", "redeem"] }).notNull(),
   fuelType: text("fuel_type"),
   amount: real("amount"),
-  pointsEarned: integer("points_earned").notNull(),
-  balanceAfter: integer("balance_after").notNull(),
+  pointsEarned: real("points_earned").notNull(),
+  balanceAfter: real("balance_after").notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

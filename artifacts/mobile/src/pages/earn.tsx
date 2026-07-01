@@ -17,7 +17,7 @@ const MULTIPLIER: Record<EarnInputFuelType, number> = {
 function calcPreviewPoints(liters: string, fuel: EarnInputFuelType): number | null {
   const n = parseFloat(liters);
   if (!liters || isNaN(n) || n <= 0) return null;
-  return Math.floor(n * MULTIPLIER[fuel]);
+  return parseFloat((n * MULTIPLIER[fuel]).toFixed(1));
 }
 
 export default function EarnPoints() {
@@ -133,7 +133,7 @@ export default function EarnPoints() {
               className="h-20 rounded-3xl neumorphic-inset border-none bg-background pl-12 pr-6 text-3xl font-bold placeholder:text-muted-foreground/30 focus-visible:ring-primary"
               placeholder="0.00"
               min="0"
-              step="0.01"
+              step="0.1"
             />
           </div>
         </div>
@@ -141,7 +141,7 @@ export default function EarnPoints() {
         {previewPoints !== null && (
           <div className="neumorphic-inset rounded-2xl px-6 py-4 flex items-center justify-between">
             <span className="text-muted-foreground font-medium">Points to earn</span>
-            <span className="text-3xl font-black text-primary">+{previewPoints}</span>
+            <span className="text-3xl font-black text-primary">+{previewPoints?.toFixed(1)}</span>
           </div>
         )}
 

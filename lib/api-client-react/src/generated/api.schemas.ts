@@ -143,6 +143,10 @@ export interface Transaction {
   customerId: number;
   /** @nullable */
   customerName?: string | null;
+  /** @nullable */
+  customerPhone?: string | null;
+  /** @nullable */
+  customerQrCode?: string | null;
   staffId: number;
   /** @nullable */
   staffName?: string | null;
@@ -251,6 +255,8 @@ stationId: number;
 
 export type GetStationTransactionsParams = {
 limit?: number;
+dateFrom?: string;
+dateTo?: string;
 };
 
 export type GetAlertsParams = {

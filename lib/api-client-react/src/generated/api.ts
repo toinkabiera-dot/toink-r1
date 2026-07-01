@@ -1134,7 +1134,7 @@ export const createCustomer = async (stationId: number,
 
 
 
-export const getCreateCustomerMutationOptions = <TError = ErrorType<unknown>,
+export const getCreateCustomerMutationOptions = <TError = ErrorType<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCustomer>>, TError,{stationId: number;data: BodyType<CustomerInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
 ): UseMutationOptions<Awaited<ReturnType<typeof createCustomer>>, TError,{stationId: number;data: BodyType<CustomerInput>}, TContext> => {
 
@@ -1163,12 +1163,12 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
     export type CreateCustomerMutationResult = NonNullable<Awaited<ReturnType<typeof createCustomer>>>
     export type CreateCustomerMutationBody = BodyType<CustomerInput>
-    export type CreateCustomerMutationError = ErrorType<unknown>
+    export type CreateCustomerMutationError = ErrorType<ErrorResponse>
 
     /**
  * @summary Add a new customer (auto-generates QR code)
  */
-export const useCreateCustomer = <TError = ErrorType<unknown>,
+export const useCreateCustomer = <TError = ErrorType<ErrorResponse>,
     TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createCustomer>>, TError,{stationId: number;data: BodyType<CustomerInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof createCustomer>>,

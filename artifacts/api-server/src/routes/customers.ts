@@ -57,6 +57,16 @@ router.post("/stations/:stationId/customers", async (req, res) => {
   const parsed = CreateCustomerBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
 
+  // Check for duplicate phone number globally
+  const existing = await db
+    .select({ id: customersTable.id })
+    .from(customersTable)
+    .where(eq(customersTable.phone, parsed.data.phone))
+    .limit(1);
+  if (existing[0]) {
+    return res.status(409).json({ error: "Phone number already registered" });
+  }
+
   const qrCode = generateQrCode(stationId, parsed.data.phone);
   const [customer] = await db
     .insert(customersTable)

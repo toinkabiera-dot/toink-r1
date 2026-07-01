@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq, desc } from "drizzle-orm";
+import { eq, desc, and, gte, lte } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable } from "@workspace/db";
 import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
 
@@ -7,7 +7,7 @@ const router = Router();
 
 function calcPoints(fuelType: string, amount: number): number {
   const multiplier = fuelType === "premium" ? 2 : 1;
-  return Math.floor(amount * multiplier);
+  return amount * multiplier;
 }
 
 router.post("/customers/:customerId/earn", async (req, res) => {
@@ -45,6 +45,8 @@ router.post("/customers/:customerId/earn", async (req, res) => {
     transaction: {
       ...transaction,
       customerName: customer.fullName,
+      customerPhone: customer.phone,
+      customerQrCode: customer.qrCode,
       staffName: staffRow[0]?.fullName ?? null,
     },
     newBalance: balanceAfter,
@@ -88,6 +90,8 @@ router.post("/customers/:customerId/redeem", async (req, res) => {
     transaction: {
       ...transaction,
       customerName: customer.fullName,
+      customerPhone: customer.phone,
+      customerQrCode: customer.qrCode,
       staffName: staffRow[0]?.fullName ?? null,
     },
     newBalance: balanceAfter,
@@ -112,6 +116,8 @@ router.get("/customers/:customerId/transactions", async (req, res) => {
       createdAt: transactionsTable.createdAt,
       staffName: staffTable.fullName,
       customerName: customersTable.fullName,
+      customerPhone: customersTable.phone,
+      customerQrCode: customersTable.qrCode,
     })
     .from(transactionsTable)
     .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
@@ -126,8 +132,25 @@ router.get("/stations/:stationId/transactions", async (req, res) => {
   const stationId = parseInt(req.params.stationId);
   if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
 
-  const limitStr = req.query.limit as string | undefined;
-  const limit = limitStr ? parseInt(limitStr) : 50;
+  const { limit: limitStr, dateFrom, dateTo } = req.query as {
+    limit?: string;
+    dateFrom?: string;
+    dateTo?: string;
+  };
+
+  const limit = limitStr ? parseInt(limitStr) : 500;
+
+  const conditions = [eq(transactionsTable.stationId, stationId)];
+  if (dateFrom) {
+    const from = new Date(dateFrom);
+    from.setHours(0, 0, 0, 0);
+    if (!isNaN(from.getTime())) conditions.push(gte(transactionsTable.createdAt, from));
+  }
+  if (dateTo) {
+    const to = new Date(dateTo);
+    to.setHours(23, 59, 59, 999);
+    if (!isNaN(to.getTime())) conditions.push(lte(transactionsTable.createdAt, to));
+  }
 
   const rows = await db
     .select({
@@ -143,11 +166,13 @@ router.get("/stations/:stationId/transactions", async (req, res) => {
       createdAt: transactionsTable.createdAt,
       staffName: staffTable.fullName,
       customerName: customersTable.fullName,
+      customerPhone: customersTable.phone,
+      customerQrCode: customersTable.qrCode,
     })
     .from(transactionsTable)
     .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
     .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
-    .where(eq(transactionsTable.stationId, stationId))
+    .where(and(...conditions))
     .orderBy(desc(transactionsTable.createdAt))
     .limit(limit);
 

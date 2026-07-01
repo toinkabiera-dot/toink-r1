@@ -354,6 +354,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Customer"
+        "409":
+          description: Phone number already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /customers/{id}:
     get:
@@ -528,6 +534,14 @@ paths:
           in: query
           schema:
             type: integer
+        - name: dateFrom
+          in: query
+          schema:
+            type: string
+        - name: dateTo
+          in: query
+          schema:
+            type: string
       responses:
         "200":
           description: Transactions
@@ -782,7 +796,7 @@ components:
         phone:
           type: string
         points:
-          type: integer
+          type: number
         qrCode:
           type: string
         createdAt:
@@ -836,6 +850,10 @@ components:
           type: integer
         customerName:
           type: ["string", "null"]
+        customerPhone:
+          type: ["string", "null"]
+        customerQrCode:
+          type: ["string", "null"]
         staffId:
           type: integer
         staffName:
@@ -848,9 +866,9 @@ components:
         amount:
           type: ["number", "null"]
         pointsEarned:
-          type: integer
+          type: number
         balanceAfter:
-          type: integer
+          type: number
         createdAt:
           type: string
           format: date-time

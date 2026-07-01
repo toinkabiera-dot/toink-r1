@@ -39,8 +39,13 @@ export default function NewCustomer() {
       setCreatedId(result.id);
       
       toast({ title: "Success", description: "Customer registered successfully!" });
-    } catch (error) {
-      toast({ title: "Error", description: "Failed to create customer", variant: "destructive" });
+    } catch (error: unknown) {
+      const status = (error as { response?: { status?: number } })?.response?.status;
+      if (status === 409) {
+        toast({ title: "Duplicate Phone", description: "Phone number already registered. Please use a different number.", variant: "destructive" });
+      } else {
+        toast({ title: "Error", description: "Failed to create customer", variant: "destructive" });
+      }
     }
   };
 

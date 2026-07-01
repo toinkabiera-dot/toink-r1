@@ -354,6 +354,8 @@ export const EarnPointsResponse = zod.object({
   "stationId": zod.number(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
+  "customerPhone": zod.string().nullish(),
+  "customerQrCode": zod.string().nullish(),
   "staffId": zod.number(),
   "staffName": zod.string().nullish(),
   "type": zod.enum(['earn', 'redeem']),
@@ -386,6 +388,8 @@ export const RedeemPointsResponse = zod.object({
   "stationId": zod.number(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
+  "customerPhone": zod.string().nullish(),
+  "customerQrCode": zod.string().nullish(),
   "staffId": zod.number(),
   "staffName": zod.string().nullish(),
   "type": zod.enum(['earn', 'redeem']),
@@ -411,6 +415,8 @@ export const GetCustomerTransactionsResponseItem = zod.object({
   "stationId": zod.number(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
+  "customerPhone": zod.string().nullish(),
+  "customerQrCode": zod.string().nullish(),
   "staffId": zod.number(),
   "staffName": zod.string().nullish(),
   "type": zod.enum(['earn', 'redeem']),
@@ -431,7 +437,9 @@ export const GetStationTransactionsParams = zod.object({
 })
 
 export const GetStationTransactionsQueryParams = zod.object({
-  "limit": zod.coerce.number().optional()
+  "limit": zod.coerce.number().optional(),
+  "dateFrom": zod.coerce.string().optional(),
+  "dateTo": zod.coerce.string().optional()
 })
 
 export const GetStationTransactionsResponseItem = zod.object({
@@ -439,6 +447,8 @@ export const GetStationTransactionsResponseItem = zod.object({
   "stationId": zod.number(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
+  "customerPhone": zod.string().nullish(),
+  "customerQrCode": zod.string().nullish(),
   "staffId": zod.number(),
   "staffName": zod.string().nullish(),
   "type": zod.enum(['earn', 'redeem']),
@@ -470,6 +480,8 @@ export const GetAdminDashboardResponse = zod.object({
   "stationId": zod.number(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
+  "customerPhone": zod.string().nullish(),
+  "customerQrCode": zod.string().nullish(),
   "staffId": zod.number(),
   "staffName": zod.string().nullish(),
   "type": zod.enum(['earn', 'redeem']),

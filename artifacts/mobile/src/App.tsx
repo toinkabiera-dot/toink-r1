@@ -12,6 +12,7 @@ import CustomerDetail from "@/pages/customers/detail";
 import EarnPoints from "@/pages/earn";
 import RedeemPoints from "@/pages/redeem";
 import Scan from "@/pages/scan";
+import TransactionHistory from "@/pages/transactions";
 
 const queryClient = new QueryClient();
 
@@ -26,6 +27,7 @@ function Router() {
         <Route path="/earn/:customerId" component={EarnPoints} />
         <Route path="/redeem/:customerId" component={RedeemPoints} />
         <Route path="/scan" component={Scan} />
+        <Route path="/transactions" component={TransactionHistory} />
         <Route path="/" component={Login} />
         <Route component={NotFound} />
       </Switch>
