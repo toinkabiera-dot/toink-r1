@@ -101,7 +101,7 @@ export default function StationDetail() {
       updateData.pinCode = staffForm.pinCode;
     }
     
-    updateStaff.mutate({ stationId, id: selectedStaff.id, data: updateData }, {
+    updateStaff.mutate({ id: selectedStaff.id, data: updateData }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListStaffQueryKey(stationId) });
         setIsStaffEditOpen(false);
@@ -114,7 +114,7 @@ export default function StationDetail() {
 
   const handleStaffDelete = () => {
     if (!selectedStaff) return;
-    deleteStaff.mutate({ stationId, id: selectedStaff.id }, {
+    deleteStaff.mutate({ id: selectedStaff.id }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListStaffQueryKey(stationId) });
         setIsStaffDeleteOpen(false);

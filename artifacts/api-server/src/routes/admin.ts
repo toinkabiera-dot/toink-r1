@@ -108,6 +108,32 @@ router.get("/admin/stations/summary", async (_req, res) => {
   return res.json(summaries);
 });
 
+router.post("/admin/customers/:id/points", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const { delta } = req.body as { delta?: number };
+  if (typeof delta !== "number" || isNaN(delta)) {
+    return res.status(400).json({ error: "delta must be a number" });
+  }
+
+  const rows = await db
+    .select()
+    .from(customersTable)
+    .where(eq(customersTable.id, id))
+    .limit(1);
+  if (!rows[0]) return res.status(404).json({ error: "Customer not found" });
+
+  const newPoints = rows[0].points + delta;
+  const [updated] = await db
+    .update(customersTable)
+    .set({ points: newPoints })
+    .where(eq(customersTable.id, id))
+    .returning();
+
+  return res.json(updated);
+});
+
 router.get("/admin/customers", async (req, res) => {
   const { search, sortBy, sortDir, stationId: stationIdStr } = req.query as {
     search?: string;

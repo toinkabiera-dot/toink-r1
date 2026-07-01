@@ -386,6 +386,50 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+    patch:
+      operationId: updateCustomer
+      tags: [customers]
+      summary: Update customer name and/or phone
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerUpdate"
+      responses:
+        "200":
+          description: Updated customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "409":
+          description: Phone number already registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+    delete:
+      operationId: deleteCustomer
+      tags: [customers]
+      summary: Delete a customer
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
   /customers/scan/{qrCode}:
     get:
       operationId: findCustomerByQr
@@ -601,6 +645,31 @@ paths:
                 items:
                   $ref: "#/components/schemas/Alert"
 
+  /admin/customers/{id}/points:
+    post:
+      operationId: adminAdjustPoints
+      tags: [admin]
+      summary: Directly add or deduct points from a customer (admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminPointsAdjust"
+      responses:
+        "200":
+          description: Updated customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+
   /admin/customers:
     get:
       operationId: listAdminCustomers
@@ -811,6 +880,21 @@ components:
           type: string
         phone:
           type: string
+
+    CustomerUpdate:
+      type: object
+      properties:
+        fullName:
+          type: string
+        phone:
+          type: string
+
+    AdminPointsAdjust:
+      type: object
+      required: [delta]
+      properties:
+        delta:
+          type: number
 
     # ── Transaction schemas ───────────────────────────────────────────
     EarnInput:

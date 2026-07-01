@@ -1,10 +1,14 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import {
   useListAdminCustomers,
   getListAdminCustomersQueryKey,
   useListStations,
   getListStationsQueryKey,
+  useUpdateCustomer,
+  useDeleteCustomer,
+  useAdminAdjustPoints,
   ListAdminCustomersSortBy,
   ListAdminCustomersSortDir,
 } from "@workspace/api-client-react";
@@ -18,16 +22,156 @@ import {
   ArrowDown10,
   ArrowUp01,
   ChevronDown,
+  MoreVertical,
+  Pencil,
+  PlusCircle,
+  MinusCircle,
+  Trash2,
+  Loader2,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 
+// ─── Types ────────────────────────────────────────────────────────────────────
+type AdminCustomerRow = {
+  id: number;
+  fullName: string;
+  phone: string;
+  qrCode: string;
+  points: number;
+  stationId: number;
+  stationName: string;
+  pointsAddedToday: number;
+  staffToday?: string | null;
+};
+
+type ModalMode = "edit" | "add" | "minus" | "delete" | null;
+
+// ─── Kebab menu component ─────────────────────────────────────────────────────
+function KebabMenu({
+  customer,
+  onEdit,
+  onAdd,
+  onMinus,
+  onDelete,
+}: {
+  customer: AdminCustomerRow;
+  onEdit: (c: AdminCustomerRow) => void;
+  onAdd: (c: AdminCustomerRow) => void;
+  onMinus: (c: AdminCustomerRow) => void;
+  onDelete: (c: AdminCustomerRow) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  const item = (
+    icon: React.ReactNode,
+    label: string,
+    onClick: () => void,
+    danger?: boolean
+  ) => (
+    <button
+      onClick={() => { onClick(); setOpen(false); }}
+      className={`w-full flex items-center gap-2.5 px-4 py-2.5 text-sm font-medium text-left transition-colors ${
+        danger
+          ? "text-destructive hover:bg-destructive/10"
+          : "text-foreground hover:bg-primary/10"
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+
+  return (
+    <div ref={ref} className="relative flex justify-center">
+      <button
+        onClick={() => setOpen(o => !o)}
+        className="w-8 h-8 rounded-xl neumorphic flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors"
+      >
+        <MoreVertical className="w-4 h-4" />
+      </button>
+
+      {open && (
+        <div className="absolute right-0 top-9 z-50 w-44 neumorphic rounded-2xl overflow-hidden py-1.5 bg-background shadow-xl">
+          {item(<Pencil className="w-4 h-4" />, "Edit", () => onEdit(customer))}
+          {item(<PlusCircle className="w-4 h-4 text-emerald-600" />, "Add Points", () => onAdd(customer))}
+          {item(<MinusCircle className="w-4 h-4 text-amber-600" />, "Minus Points", () => onMinus(customer))}
+          <div className="my-1 border-t border-border/40" />
+          {item(<Trash2 className="w-4 h-4" />, "Delete", () => onDelete(customer), true)}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─── Modal ────────────────────────────────────────────────────────────────────
+function Modal({
+  open,
+  onClose,
+  title,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  title: string;
+  children: React.ReactNode;
+}) {
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
+      <div className="relative z-10 w-full max-w-md neumorphic rounded-3xl p-6 bg-background">
+        <div className="flex items-center justify-between mb-5">
+          <h2 className="text-xl font-bold text-foreground">{title}</h2>
+          <button
+            onClick={onClose}
+            className="w-8 h-8 rounded-xl neumorphic flex items-center justify-center text-muted-foreground hover:text-foreground"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ─── Main page ────────────────────────────────────────────────────────────────
 export default function Customers() {
+  const queryClient = useQueryClient();
+
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedStationId, setSelectedStationId] = useState<number | undefined>(undefined);
   const [sortBy, setSortBy] = useState<ListAdminCustomersSortBy>("name");
   const [sortDir, setSortDir] = useState<ListAdminCustomersSortDir>("asc");
   const [stationDropdownOpen, setStationDropdownOpen] = useState(false);
+
+  // Modal state
+  const [modalMode, setModalMode] = useState<ModalMode>(null);
+  const [activeCustomer, setActiveCustomer] = useState<AdminCustomerRow | null>(null);
+
+  // Form fields
+  const [editName, setEditName] = useState("");
+  const [editPhone, setEditPhone] = useState("");
+  const [pointsAmount, setPointsAmount] = useState("");
+  const [formError, setFormError] = useState("");
+
+  // Mutations
+  const updateMutation = useUpdateCustomer();
+  const deleteMutation = useDeleteCustomer();
+  const adjustMutation = useAdminAdjustPoints();
 
   const params = useMemo(() => ({
     ...(selectedStationId !== undefined ? { stationId: selectedStationId } : {}),
@@ -48,6 +192,96 @@ export default function Customers() {
   });
 
   const selectedStation = stations?.find(s => s.id === selectedStationId);
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: getListAdminCustomersQueryKey() });
+  };
+
+  // Open helpers
+  const openEdit = (c: AdminCustomerRow) => {
+    setActiveCustomer(c);
+    setEditName(c.fullName);
+    setEditPhone(c.phone);
+    setFormError("");
+    setModalMode("edit");
+  };
+  const openAdd = (c: AdminCustomerRow) => {
+    setActiveCustomer(c);
+    setPointsAmount("");
+    setFormError("");
+    setModalMode("add");
+  };
+  const openMinus = (c: AdminCustomerRow) => {
+    setActiveCustomer(c);
+    setPointsAmount("");
+    setFormError("");
+    setModalMode("minus");
+  };
+  const openDelete = (c: AdminCustomerRow) => {
+    setActiveCustomer(c);
+    setModalMode("delete");
+  };
+
+  const closeModal = () => {
+    setModalMode(null);
+    setActiveCustomer(null);
+    setFormError("");
+  };
+
+  // Submit handlers
+  const handleEdit = async () => {
+    if (!activeCustomer) return;
+    setFormError("");
+    if (!editName.trim() && !editPhone.trim()) {
+      setFormError("Enter at least one field to update.");
+      return;
+    }
+    try {
+      await updateMutation.mutateAsync({
+        id: activeCustomer.id,
+        data: {
+          ...(editName.trim() ? { fullName: editName.trim() } : {}),
+          ...(editPhone.trim() ? { phone: editPhone.trim() } : {}),
+        },
+      });
+      invalidate();
+      closeModal();
+    } catch (err: unknown) {
+      const status = (err as { response?: { status?: number } })?.response?.status;
+      setFormError(status === 409 ? "Phone number already registered." : "Failed to update customer.");
+    }
+  };
+
+  const handleAdjust = async (sign: 1 | -1) => {
+    if (!activeCustomer) return;
+    setFormError("");
+    const n = parseFloat(pointsAmount);
+    if (isNaN(n) || n <= 0) {
+      setFormError("Enter a valid positive number.");
+      return;
+    }
+    try {
+      await adjustMutation.mutateAsync({
+        id: activeCustomer.id,
+        data: { delta: sign * n },
+      });
+      invalidate();
+      closeModal();
+    } catch {
+      setFormError("Failed to adjust points.");
+    }
+  };
+
+  const handleDelete = async () => {
+    if (!activeCustomer) return;
+    try {
+      await deleteMutation.mutateAsync({ id: activeCustomer.id });
+      invalidate();
+      closeModal();
+    } catch {
+      setFormError("Failed to delete customer.");
+    }
+  };
 
   const toggleSort = (col: ListAdminCustomersSortBy) => {
     if (sortBy === col) {
@@ -72,6 +306,7 @@ export default function Customers() {
 
   const thClass = "px-4 py-3 text-xs font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap";
   const tdClass = "px-4 py-4 whitespace-nowrap";
+  const isBusy = updateMutation.isPending || deleteMutation.isPending || adjustMutation.isPending;
 
   return (
     <Layout>
@@ -124,7 +359,6 @@ export default function Customers() {
             />
           </div>
 
-          {/* Count badge */}
           {!isLoading && customers && (
             <span className="text-sm font-semibold text-muted-foreground ml-auto">
               {customers.length} member{customers.length !== 1 ? "s" : ""}
@@ -156,14 +390,15 @@ export default function Customers() {
                   </th>
                   <th className={thClass}>Points Added Today</th>
                   <th className={thClass}>Staff (Today)</th>
-                  <th className={`${thClass} rounded-tr-3xl`}>Station</th>
+                  <th className={thClass}>Station</th>
+                  <th className={`${thClass} rounded-tr-3xl text-center`}>Actions</th>
                 </tr>
               </thead>
               <tbody>
                 {isLoading ? (
                   Array(6).fill(0).map((_, i) => (
                     <tr key={i} className="border-b border-border/30">
-                      {Array(7).fill(0).map((_, j) => (
+                      {Array(8).fill(0).map((_, j) => (
                         <td key={j} className={tdClass}>
                           <Skeleton className="h-5 w-full max-w-[120px]" />
                         </td>
@@ -172,7 +407,7 @@ export default function Customers() {
                   ))
                 ) : customers?.length === 0 ? (
                   <tr>
-                    <td colSpan={7} className="py-20 text-center">
+                    <td colSpan={8} className="py-20 text-center">
                       <Users className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
                       <p className="text-muted-foreground font-semibold">No customers found</p>
                       {(searchTerm || selectedStationId !== undefined) && (
@@ -242,6 +477,17 @@ export default function Customers() {
                           {customer.stationName}
                         </Badge>
                       </td>
+
+                      {/* Actions */}
+                      <td className={`${tdClass} text-center`}>
+                        <KebabMenu
+                          customer={customer as AdminCustomerRow}
+                          onEdit={openEdit}
+                          onAdd={openAdd}
+                          onMinus={openMinus}
+                          onDelete={openDelete}
+                        />
+                      </td>
                     </tr>
                   ))
                 )}
@@ -250,6 +496,162 @@ export default function Customers() {
           </div>
         </div>
       </div>
+
+      {/* ── Edit Modal ──────────────────────────────────────────────────── */}
+      <Modal open={modalMode === "edit"} onClose={closeModal} title="Edit Customer">
+        {activeCustomer && (
+          <div className="space-y-4">
+            <div className="space-y-1.5">
+              <Label className="text-sm font-semibold text-foreground">Full Name</Label>
+              <Input
+                value={editName}
+                onChange={e => setEditName(e.target.value)}
+                className="h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm"
+                placeholder={activeCustomer.fullName}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-sm font-semibold text-foreground">Phone Number</Label>
+              <Input
+                value={editPhone}
+                onChange={e => setEditPhone(e.target.value)}
+                className="h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm"
+                placeholder={activeCustomer.phone}
+                type="tel"
+              />
+            </div>
+            {formError && <p className="text-sm text-destructive font-medium">{formError}</p>}
+            <div className="flex gap-3 pt-2">
+              <Button variant="outline" onClick={closeModal} className="flex-1 h-11 rounded-2xl">Cancel</Button>
+              <Button
+                onClick={handleEdit}
+                disabled={isBusy}
+                className="flex-1 h-11 rounded-2xl bg-primary text-primary-foreground font-bold"
+              >
+                {updateMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save Changes"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ── Add Points Modal ─────────────────────────────────────────────── */}
+      <Modal open={modalMode === "add"} onClose={closeModal} title="Add Points">
+        {activeCustomer && (
+          <div className="space-y-4">
+            <div className="neumorphic-inset rounded-2xl px-4 py-3 text-sm text-muted-foreground">
+              Customer: <span className="font-bold text-foreground">{activeCustomer.fullName}</span>
+              <span className="ml-3">Current: <span className="text-primary font-black">{activeCustomer.points} pts</span></span>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-sm font-semibold text-foreground">Points to Add</Label>
+              <Input
+                type="number"
+                min="0"
+                step="0.1"
+                value={pointsAmount}
+                onChange={e => setPointsAmount(e.target.value)}
+                className="h-14 rounded-2xl neumorphic-inset border-none bg-background px-4 text-2xl font-bold"
+                placeholder="0"
+                autoFocus
+              />
+            </div>
+            {pointsAmount && !isNaN(parseFloat(pointsAmount)) && parseFloat(pointsAmount) > 0 && (
+              <div className="text-sm text-emerald-600 font-semibold px-1">
+                New balance: {(activeCustomer.points + parseFloat(pointsAmount)).toLocaleString()} pts
+              </div>
+            )}
+            {formError && <p className="text-sm text-destructive font-medium">{formError}</p>}
+            <div className="flex gap-3 pt-2">
+              <Button variant="outline" onClick={closeModal} className="flex-1 h-11 rounded-2xl">Cancel</Button>
+              <Button
+                onClick={() => handleAdjust(1)}
+                disabled={isBusy}
+                className="flex-1 h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              >
+                {adjustMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Add Points"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ── Minus Points Modal ───────────────────────────────────────────── */}
+      <Modal open={modalMode === "minus"} onClose={closeModal} title="Deduct Points">
+        {activeCustomer && (
+          <div className="space-y-4">
+            <div className="neumorphic-inset rounded-2xl px-4 py-3 text-sm text-muted-foreground">
+              Customer: <span className="font-bold text-foreground">{activeCustomer.fullName}</span>
+              <span className="ml-3">Current: <span className="text-primary font-black">{activeCustomer.points} pts</span></span>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-sm font-semibold text-foreground">Points to Deduct</Label>
+              <Input
+                type="number"
+                min="0"
+                step="0.1"
+                value={pointsAmount}
+                onChange={e => setPointsAmount(e.target.value)}
+                className="h-14 rounded-2xl neumorphic-inset border-none bg-background px-4 text-2xl font-bold"
+                placeholder="0"
+                autoFocus
+              />
+            </div>
+            {pointsAmount && !isNaN(parseFloat(pointsAmount)) && parseFloat(pointsAmount) > 0 && (
+              <div className={`text-sm font-semibold px-1 ${activeCustomer.points - parseFloat(pointsAmount) < 0 ? "text-destructive" : "text-amber-600"}`}>
+                New balance: {(activeCustomer.points - parseFloat(pointsAmount)).toLocaleString()} pts
+                {activeCustomer.points - parseFloat(pointsAmount) < 0 && " (will go negative)"}
+              </div>
+            )}
+            {formError && <p className="text-sm text-destructive font-medium">{formError}</p>}
+            <div className="flex gap-3 pt-2">
+              <Button variant="outline" onClick={closeModal} className="flex-1 h-11 rounded-2xl">Cancel</Button>
+              <Button
+                onClick={() => handleAdjust(-1)}
+                disabled={isBusy}
+                className="flex-1 h-11 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-bold"
+              >
+                {adjustMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Deduct Points"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ── Delete Confirmation ──────────────────────────────────────────── */}
+      <Modal open={modalMode === "delete"} onClose={closeModal} title="Delete Customer">
+        {activeCustomer && (
+          <div className="space-y-5">
+            <div className="flex items-center gap-4 p-4 bg-destructive/10 border border-destructive/20 rounded-2xl">
+              <div className="w-10 h-10 rounded-full bg-destructive/20 flex items-center justify-center shrink-0">
+                <Trash2 className="w-5 h-5 text-destructive" />
+              </div>
+              <div>
+                <p className="font-semibold text-foreground">
+                  Are you sure you want to delete this customer?
+                </p>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  <span className="font-bold text-foreground">{activeCustomer.fullName}</span> · {activeCustomer.phone} · {activeCustomer.points} pts
+                </p>
+              </div>
+            </div>
+            <p className="text-sm text-muted-foreground">
+              This action cannot be undone. All transaction history for this customer will also be removed.
+            </p>
+            {formError && <p className="text-sm text-destructive font-medium">{formError}</p>}
+            <div className="flex gap-3">
+              <Button variant="outline" onClick={closeModal} className="flex-1 h-11 rounded-2xl">Cancel</Button>
+              <Button
+                onClick={handleDelete}
+                disabled={isBusy}
+                className="flex-1 h-11 rounded-2xl bg-destructive hover:bg-destructive/90 text-white font-bold"
+              >
+                {deleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Yes, Delete"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
     </Layout>
   );
 }

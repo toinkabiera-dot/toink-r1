@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq, and, ilike, or, asc, desc } from "drizzle-orm";
+import { eq, and, ilike, or, asc, desc, ne } from "drizzle-orm";
 import { db, customersTable } from "@workspace/db";
 import { CreateCustomerBody } from "@workspace/api-zod";
 import crypto from "crypto";
@@ -73,6 +73,51 @@ router.post("/stations/:stationId/customers", async (req, res) => {
     .values({ ...parsed.data, stationId, qrCode, points: 0 })
     .returning();
   return res.status(201).json(customer);
+});
+
+router.patch("/customers/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+
+  const { fullName, phone } = req.body as { fullName?: string; phone?: string };
+  if (fullName !== undefined && typeof fullName !== "string") {
+    return res.status(400).json({ error: "Invalid fullName" });
+  }
+  if (phone !== undefined && typeof phone !== "string") {
+    return res.status(400).json({ error: "Invalid phone" });
+  }
+
+  if (phone) {
+    const existing = await db
+      .select({ id: customersTable.id })
+      .from(customersTable)
+      .where(and(eq(customersTable.phone, phone), ne(customersTable.id, id)))
+      .limit(1);
+    if (existing[0]) {
+      return res.status(409).json({ error: "Phone number already registered" });
+    }
+  }
+
+  const updates: Partial<{ fullName: string; phone: string }> = {};
+  if (fullName) updates.fullName = fullName;
+  if (phone) updates.phone = phone;
+
+  const [updated] = await db
+    .update(customersTable)
+    .set(updates)
+    .where(eq(customersTable.id, id))
+    .returning();
+
+  if (!updated) return res.status(404).json({ error: "Customer not found" });
+  return res.json(updated);
+});
+
+router.delete("/customers/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+
+  await db.delete(customersTable).where(eq(customersTable.id, id));
+  return res.status(204).send();
 });
 
 router.get("/customers/scan/:qrCode", async (req, res) => {

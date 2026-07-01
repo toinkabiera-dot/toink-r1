@@ -107,6 +107,15 @@ export interface CustomerInput {
   phone: string;
 }
 
+export interface CustomerUpdate {
+  fullName?: string;
+  phone?: string;
+}
+
+export interface AdminPointsAdjust {
+  delta: number;
+}
+
 export type EarnInputFuelType = typeof EarnInputFuelType[keyof typeof EarnInputFuelType];
 
 

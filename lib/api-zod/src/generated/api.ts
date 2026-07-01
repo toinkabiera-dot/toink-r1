@@ -295,6 +295,39 @@ export const GetCustomerResponse = zod.object({
 
 
 /**
+ * @summary Update customer name and/or phone
+ */
+export const UpdateCustomerParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const UpdateCustomerBody = zod.object({
+  "fullName": zod.string().optional(),
+  "phone": zod.string().optional()
+})
+
+export const UpdateCustomerResponse = zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "fullName": zod.string(),
+  "phone": zod.string(),
+  "points": zod.number(),
+  "qrCode": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a customer
+ */
+export const DeleteCustomerParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const DeleteCustomerResponse = zod.void()
+
+
+/**
  * @summary Find customer by QR code scan
  */
 export const FindCustomerByQrParams = zod.object({
@@ -533,6 +566,28 @@ export const GetAlertsResponseItem = zod.object({
   "createdAt": zod.coerce.date()
 })
 export const GetAlertsResponse = zod.array(GetAlertsResponseItem)
+
+
+/**
+ * @summary Directly add or deduct points from a customer (admin only)
+ */
+export const AdminAdjustPointsParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const AdminAdjustPointsBody = zod.object({
+  "delta": zod.number()
+})
+
+export const AdminAdjustPointsResponse = zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "fullName": zod.string(),
+  "phone": zod.string(),
+  "points": zod.number(),
+  "qrCode": zod.string(),
+  "createdAt": zod.coerce.date()
+})
 
 
 /**
