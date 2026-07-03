@@ -39,11 +39,10 @@ export default function Dashboard() {
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">STATION</h2>
           <h1 className="text-2xl font-bold text-foreground">{station?.stationName || 'Loading...'}</h1>
         </div>
-        <div className="w-12 h-12 rounded-full neumorphic flex items-center justify-center bg-primary text-primary-foreground font-bold text-xl primary-glow">
+        <div className="w-12 h-12 rounded-full neumorphic flex items-center justify-center bg-primary font-bold text-xl primary-glow text-card-foreground">
           {station?.stationName?.[0] || 'S'}
         </div>
       </div>
-
       <div className="grid grid-cols-2 gap-4">
         <Link href="/customers/new" className="flex flex-col items-center justify-center p-6 neumorphic text-foreground active:neumorphic-inset transition-all">
           <UserPlus className="w-8 h-8 mb-2 text-primary" />
@@ -58,7 +57,6 @@ export default function Dashboard() {
           <span className="font-semibold text-base">Transaction History</span>
         </Link>
       </div>
-
       <div className="flex-1 flex flex-col space-y-4">
         <div className="relative">
           <Search className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground" />
