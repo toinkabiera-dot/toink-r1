@@ -13,7 +13,7 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
-import { TrendingUp, Coins, ArrowDownCircle, UserPlus, ChevronDown } from "lucide-react";
+import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown } from "lucide-react";
 
 // ─── Color palette for stations ───────────────────────────────────────────────
 const STATION_COLORS = [
@@ -23,19 +23,16 @@ const STATION_COLORS = [
 
 // ─── Formatters ───────────────────────────────────────────────────────────────
 function fmtMoney(v: number): string {
-  if (v >= 1_000_000) return `₱${(v / 1_000_000).toFixed(2)}M`;
-  if (v >= 1_000) return `₱${(v / 1_000).toFixed(1)}K`;
-  return `₱${v.toFixed(2)}`;
+  return `₱${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+function fmtLiters(v: number): string {
+  return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 function fmtPts(v: number): string {
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
-  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
   return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 function fmtCount(v: number): string {
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M`;
-  if (v >= 1_000) return `${(v / 1_000).toFixed(1)}K`;
-  return v.toLocaleString();
+  return Math.round(v).toLocaleString();
 }
 function fmtPeriod(isoStr: string, gran: string): string {
   const d = new Date(isoStr);
@@ -120,7 +117,7 @@ function CustomTooltip({ active, payload, label }: {
           </span>
           <span className="font-bold text-foreground">
             {entry.dataKey === "totalSales" || entry.dataKey.endsWith("_sales")
-              ? fmtMoney(entry.value)
+              ? fmtLiters(entry.value)
               : entry.dataKey === "newCustomers" || entry.dataKey.endsWith("_customers")
               ? fmtCount(entry.value)
               : fmtPts(entry.value)}
@@ -223,11 +220,11 @@ export default function Analytics() {
   const summary = data?.summary;
   const summaryCards = [
     {
-      label: "Total Sales",
-      value: fmtMoney(summary?.totalSales ?? 0),
-      sub: "All fuel types · real money",
-      icon: TrendingUp,
-      color: "#F53838",
+      label: "Total Liters Sold",
+      value: fmtLiters(summary?.totalSales ?? 0),
+      sub: "Unleaded · Diesel · Premium equally",
+      icon: Droplets,
+      color: "#06B6D4",
     },
     {
       label: "Points Issued",
@@ -360,7 +357,7 @@ export default function Analytics() {
             {/* Legend toggles */}
             <div className="flex flex-wrap gap-2 justify-end">
               {[
-                { key: "totalSales", label: "Sales", color: "#F53838" },
+                { key: "totalSales", label: "Liters Sold", color: "#06B6D4" },
                 { key: "totalPointsIssued", label: "Pts Issued", color: "#10B981" },
                 { key: "totalPointsRedeemed", label: "Pts Redeemed", color: "#F59E0B" },
                 { key: "newCustomers", label: "New Cust.", color: "#3B82F6" },
@@ -385,7 +382,7 @@ export default function Analytics() {
             </div>
           ) : chartData.length === 0 ? (
             <div className="h-80 flex flex-col items-center justify-center text-muted-foreground">
-              <TrendingUp className="w-12 h-12 mb-3 opacity-20" />
+              <Droplets className="w-12 h-12 mb-3 opacity-20" />
               <p className="font-semibold">No data for this period</p>
               <p className="text-xs mt-1">Try adjusting the filters</p>
             </div>
@@ -403,11 +400,11 @@ export default function Analytics() {
                 <YAxis
                   yAxisId="money"
                   orientation="left"
-                  tickFormatter={v => `₱${axisFmt(v)}`}
-                  tick={{ fontSize: 10, fill: "#9CA3AF" }}
+                  tickFormatter={axisFmt}
+                  tick={{ fontSize: 10, fill: "#06B6D4" }}
                   axisLine={false}
                   tickLine={false}
-                  width={64}
+                  width={52}
                 />
                 <YAxis
                   yAxisId="pts"
@@ -434,8 +431,8 @@ export default function Analytics() {
                   <Bar
                     yAxisId="money"
                     dataKey="totalSales"
-                    name="Total Sales"
-                    fill="#F53838"
+                    name="Total Liters"
+                    fill="#06B6D4"
                     shape={<Bar3D />}
                     animationDuration={700}
                     animationEasing="ease-in-out"
@@ -535,8 +532,8 @@ export default function Analytics() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="neumorphic-inset rounded-xl p-3">
-                      <p className="text-xs text-muted-foreground font-semibold">Sales</p>
-                      <p className="text-base font-black" style={{ color }}>{fmtMoney(stSummary.totalSales)}</p>
+                      <p className="text-xs text-muted-foreground font-semibold">Liters Sold</p>
+                      <p className="text-base font-black" style={{ color }}>{fmtLiters(stSummary.totalSales)}</p>
                     </div>
                     <div className="neumorphic-inset rounded-xl p-3">
                       <p className="text-xs text-muted-foreground font-semibold">Pts Issued</p>
