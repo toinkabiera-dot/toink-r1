@@ -569,6 +569,48 @@ export const GetAlertsResponse = zod.array(GetAlertsResponseItem)
 
 
 /**
+ * @summary Analytics summary cards and time-series chart data
+ */
+export const GetAdminAnalyticsQueryParams = zod.object({
+  "stationId": zod.coerce.number().optional(),
+  "from": zod.date().optional(),
+  "to": zod.date().optional(),
+  "granularity": zod.enum(['day', 'week', 'month', 'year']).optional()
+})
+
+export const GetAdminAnalyticsResponse = zod.object({
+  "summary": zod.object({
+  "totalSales": zod.number(),
+  "totalPointsIssued": zod.number(),
+  "totalPointsRedeemed": zod.number(),
+  "newCustomers": zod.number()
+}),
+  "series": zod.array(zod.object({
+  "period": zod.string(),
+  "totalSales": zod.number(),
+  "totalPointsIssued": zod.number(),
+  "totalPointsRedeemed": zod.number(),
+  "newCustomers": zod.number()
+})),
+  "stationList": zod.array(zod.object({
+  "id": zod.number(),
+  "name": zod.string()
+})),
+  "stationSeries": zod.array(zod.object({
+  "stationId": zod.number(),
+  "stationName": zod.string(),
+  "data": zod.array(zod.object({
+  "period": zod.string(),
+  "totalSales": zod.number(),
+  "totalPointsIssued": zod.number(),
+  "totalPointsRedeemed": zod.number(),
+  "newCustomers": zod.number()
+}))
+}))
+})
+
+
+/**
  * @summary Directly add or deduct points from a customer (admin only)
  */
 export const AdminAdjustPointsParams = zod.object({

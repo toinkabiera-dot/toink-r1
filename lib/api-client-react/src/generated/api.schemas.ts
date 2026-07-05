@@ -116,6 +116,39 @@ export interface AdminPointsAdjust {
   delta: number;
 }
 
+export interface AnalyticsSummary {
+  totalSales: number;
+  totalPointsIssued: number;
+  totalPointsRedeemed: number;
+  newCustomers: number;
+}
+
+export interface AnalyticsDataPoint {
+  period: string;
+  totalSales: number;
+  totalPointsIssued: number;
+  totalPointsRedeemed: number;
+  newCustomers: number;
+}
+
+export interface AnalyticsStationSeries {
+  stationId: number;
+  stationName: string;
+  data: AnalyticsDataPoint[];
+}
+
+export interface AnalyticsStationMeta {
+  id: number;
+  name: string;
+}
+
+export interface AnalyticsResponse {
+  summary: AnalyticsSummary;
+  series: AnalyticsDataPoint[];
+  stationList: AnalyticsStationMeta[];
+  stationSeries: AnalyticsStationSeries[];
+}
+
 export type EarnInputFuelType = typeof EarnInputFuelType[keyof typeof EarnInputFuelType];
 
 
@@ -271,6 +304,23 @@ dateTo?: string;
 export type GetAlertsParams = {
 limit?: number;
 };
+
+export type GetAdminAnalyticsParams = {
+stationId?: number;
+from?: string;
+to?: string;
+granularity?: GetAdminAnalyticsGranularity;
+};
+
+export type GetAdminAnalyticsGranularity = typeof GetAdminAnalyticsGranularity[keyof typeof GetAdminAnalyticsGranularity];
+
+
+export const GetAdminAnalyticsGranularity = {
+  day: 'day',
+  week: 'week',
+  month: 'month',
+  year: 'year',
+} as const;
 
 export type ListAdminCustomersParams = {
 stationId?: number;

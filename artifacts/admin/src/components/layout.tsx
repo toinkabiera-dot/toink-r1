@@ -1,6 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
-import { LayoutDashboard, Store, Users, LogOut } from "lucide-react";
+import { LayoutDashboard, Store, Users, BarChart3, LogOut } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 interface LayoutProps {
@@ -15,6 +15,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/stations", label: "Stations", icon: Store },
     { href: "/customers", label: "Customers", icon: Users },
+    { href: "/analytics", label: "Analytics", icon: BarChart3 },
   ];
 
   return (

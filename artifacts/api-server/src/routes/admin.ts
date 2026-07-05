@@ -1,8 +1,151 @@
 import { Router } from "express";
-import { eq, gte, sql, desc, asc, and, or, ilike } from "drizzle-orm";
+import { eq, gte, lte, sql, desc, asc, and, or, ilike } from "drizzle-orm";
 import { db, stationsTable, customersTable, transactionsTable, staffTable } from "@workspace/db";
 
 const router = Router();
+
+function normPeriod(p: unknown): string {
+  if (p instanceof Date) return p.toISOString();
+  return String(p);
+}
+
+router.get("/admin/analytics", async (req, res) => {
+  const { stationId: stId, from: fromStr, to: toStr, granularity } = req.query as Record<string, string | undefined>;
+
+  const stationId = stId ? parseInt(stId) : null;
+  const validGrans = ["day", "week", "month", "year"] as const;
+  type Gran = typeof validGrans[number];
+  const gran: Gran = validGrans.includes(granularity as Gran) ? (granularity as Gran) : "day";
+
+  const now = new Date();
+  const toDate = toStr
+    ? new Date(toStr + "T23:59:59.999Z")
+    : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
+  const fromDate = fromStr
+    ? new Date(fromStr + "T00:00:00.000Z")
+    : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 29, 0, 0, 0, 0));
+
+  const granLiteral = sql.raw(`'${gran}'`);
+
+  const txnWhere = and(
+    gte(transactionsTable.createdAt, fromDate),
+    lte(transactionsTable.createdAt, toDate),
+    ...(stationId ? [eq(transactionsTable.stationId, stationId)] : []),
+  );
+  const custWhere = and(
+    gte(customersTable.createdAt, fromDate),
+    lte(customersTable.createdAt, toDate),
+    ...(stationId ? [eq(customersTable.stationId, stationId)] : []),
+  );
+
+  const [txnSum] = await db.select({
+    totalSales: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.amount} ELSE 0 END),0)`,
+    totalPointsIssued: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.pointsEarned} ELSE 0 END),0)`,
+    totalPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
+  }).from(transactionsTable).where(txnWhere);
+
+  const [custSum] = await db.select({
+    newCustomers: sql<number>`COUNT(*)`,
+  }).from(customersTable).where(custWhere);
+
+  const periodExpr = sql`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt})`;
+
+  const txnSeries = await db.select({
+    period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt})`,
+    totalSales: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.amount} ELSE 0 END),0)`,
+    totalPointsIssued: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.pointsEarned} ELSE 0 END),0)`,
+    totalPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
+  }).from(transactionsTable).where(txnWhere)
+    .groupBy(periodExpr)
+    .orderBy(periodExpr);
+
+  const custPeriodExpr = sql`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt})`;
+  const custSeries = await db.select({
+    period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt})`,
+    newCustomers: sql<number>`COUNT(*)`,
+  }).from(customersTable).where(custWhere)
+    .groupBy(custPeriodExpr)
+    .orderBy(custPeriodExpr);
+
+  const custByPeriod = new Map(custSeries.map(r => [normPeriod(r.period), Number(r.newCustomers)]));
+
+  const seriesMap = new Map<string, { period: string; totalSales: number; totalPointsIssued: number; totalPointsRedeemed: number; newCustomers: number }>();
+  for (const r of txnSeries) {
+    const key = normPeriod(r.period);
+    seriesMap.set(key, {
+      period: key,
+      totalSales: Number(r.totalSales),
+      totalPointsIssued: Number(r.totalPointsIssued),
+      totalPointsRedeemed: Number(r.totalPointsRedeemed),
+      newCustomers: custByPeriod.get(key) ?? 0,
+    });
+  }
+  for (const [key, n] of custByPeriod) {
+    if (!seriesMap.has(key)) {
+      seriesMap.set(key, { period: key, totalSales: 0, totalPointsIssued: 0, totalPointsRedeemed: 0, newCustomers: n });
+    }
+  }
+  const series = [...seriesMap.values()].sort((a, b) => a.period.localeCompare(b.period));
+
+  const stationList = await db.select({ id: stationsTable.id, name: stationsTable.name }).from(stationsTable).orderBy(asc(stationsTable.name));
+
+  let stationSeries: { stationId: number; stationName: string; data: typeof series }[] = [];
+  if (!stationId) {
+    const stTxnPeriod = sql`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt})`;
+    const stTxn = await db.select({
+      stationId: transactionsTable.stationId,
+      period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt})`,
+      totalSales: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.amount} ELSE 0 END),0)`,
+      totalPointsIssued: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.pointsEarned} ELSE 0 END),0)`,
+      totalPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
+    }).from(transactionsTable)
+      .where(and(gte(transactionsTable.createdAt, fromDate), lte(transactionsTable.createdAt, toDate)))
+      .groupBy(transactionsTable.stationId, stTxnPeriod)
+      .orderBy(transactionsTable.stationId, stTxnPeriod);
+
+    const stCustPeriod = sql`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt})`;
+    const stCust = await db.select({
+      stationId: customersTable.stationId,
+      period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt})`,
+      newCustomers: sql<number>`COUNT(*)`,
+    }).from(customersTable)
+      .where(and(gte(customersTable.createdAt, fromDate), lte(customersTable.createdAt, toDate)))
+      .groupBy(customersTable.stationId, stCustPeriod)
+      .orderBy(customersTable.stationId, stCustPeriod);
+
+    const stDataMap = new Map<number, Map<string, { period: string; totalSales: number; totalPointsIssued: number; totalPointsRedeemed: number; newCustomers: number }>>();
+    for (const r of stTxn) {
+      const key = normPeriod(r.period);
+      if (!stDataMap.has(r.stationId)) stDataMap.set(r.stationId, new Map());
+      stDataMap.get(r.stationId)!.set(key, { period: key, totalSales: Number(r.totalSales), totalPointsIssued: Number(r.totalPointsIssued), totalPointsRedeemed: Number(r.totalPointsRedeemed), newCustomers: 0 });
+    }
+    for (const r of stCust) {
+      const key = normPeriod(r.period);
+      if (!stDataMap.has(r.stationId)) stDataMap.set(r.stationId, new Map());
+      const existing = stDataMap.get(r.stationId)!.get(key);
+      if (existing) existing.newCustomers = Number(r.newCustomers);
+      else stDataMap.get(r.stationId)!.set(key, { period: key, totalSales: 0, totalPointsIssued: 0, totalPointsRedeemed: 0, newCustomers: Number(r.newCustomers) });
+    }
+
+    stationSeries = stationList.map(st => ({
+      stationId: st.id,
+      stationName: st.name,
+      data: [...(stDataMap.get(st.id)?.values() ?? [])].sort((a, b) => a.period.localeCompare(b.period)),
+    }));
+  }
+
+  return res.json({
+    summary: {
+      totalSales: Number(txnSum?.totalSales ?? 0),
+      totalPointsIssued: Number(txnSum?.totalPointsIssued ?? 0),
+      totalPointsRedeemed: Number(txnSum?.totalPointsRedeemed ?? 0),
+      newCustomers: Number(custSum?.newCustomers ?? 0),
+    },
+    series,
+    stationList,
+    stationSeries,
+  });
+});
 
 router.get("/admin/dashboard", async (_req, res) => {
   const todayStart = new Date();

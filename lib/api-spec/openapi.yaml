@@ -645,6 +645,39 @@ paths:
                 items:
                   $ref: "#/components/schemas/Alert"
 
+  /admin/analytics:
+    get:
+      operationId: getAdminAnalytics
+      tags: [admin]
+      summary: Analytics summary cards and time-series chart data
+      parameters:
+        - name: stationId
+          in: query
+          schema:
+            type: integer
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date
+        - name: granularity
+          in: query
+          schema:
+            type: string
+            enum: [day, week, month, year]
+      responses:
+        "200":
+          description: Analytics data
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AnalyticsResponse"
+
   /admin/customers/{id}/points:
     post:
       operationId: adminAdjustPoints
@@ -895,6 +928,75 @@ components:
       properties:
         delta:
           type: number
+
+    AnalyticsSummary:
+      type: object
+      required: [totalSales, totalPointsIssued, totalPointsRedeemed, newCustomers]
+      properties:
+        totalSales:
+          type: number
+        totalPointsIssued:
+          type: number
+        totalPointsRedeemed:
+          type: number
+        newCustomers:
+          type: integer
+
+    AnalyticsDataPoint:
+      type: object
+      required: [period, totalSales, totalPointsIssued, totalPointsRedeemed, newCustomers]
+      properties:
+        period:
+          type: string
+        totalSales:
+          type: number
+        totalPointsIssued:
+          type: number
+        totalPointsRedeemed:
+          type: number
+        newCustomers:
+          type: integer
+
+    AnalyticsStationSeries:
+      type: object
+      required: [stationId, stationName, data]
+      properties:
+        stationId:
+          type: integer
+        stationName:
+          type: string
+        data:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsDataPoint"
+
+    AnalyticsStationMeta:
+      type: object
+      required: [id, name]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+
+    AnalyticsResponse:
+      type: object
+      required: [summary, series, stationList, stationSeries]
+      properties:
+        summary:
+          $ref: "#/components/schemas/AnalyticsSummary"
+        series:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsDataPoint"
+        stationList:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsStationMeta"
+        stationSeries:
+          type: array
+          items:
+            $ref: "#/components/schemas/AnalyticsStationSeries"
 
     # ── Transaction schemas ───────────────────────────────────────────
     EarnInput:

@@ -8,6 +8,7 @@ import Dashboard from "@/pages/dashboard";
 import Stations from "@/pages/stations/index";
 import StationDetail from "@/pages/stations/detail";
 import Customers from "@/pages/customers/index";
+import Analytics from "@/pages/analytics/index";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -27,6 +28,7 @@ function Router() {
       <Route path="/stations" component={Stations} />
       <Route path="/stations/:id" component={StationDetail} />
       <Route path="/customers" component={Customers} />
+      <Route path="/analytics" component={Analytics} />
       <Route component={NotFound} />
     </Switch>
   );
