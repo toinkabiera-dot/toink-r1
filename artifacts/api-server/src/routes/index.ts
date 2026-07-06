@@ -7,6 +7,7 @@ import customersRouter from "./customers";
 import transactionsRouter from "./transactions";
 import adminRouter from "./admin";
 import smsRedeemRouter from "./sms-redeem";
+import qrLandingRouter from "./qr-landing";
 
 const router: IRouter = Router();
 
@@ -18,5 +19,6 @@ router.use(customersRouter);
 router.use(transactionsRouter);
 router.use(adminRouter);
 router.use(smsRedeemRouter);
+router.use("/qr", qrLandingRouter);
 
 export default router;

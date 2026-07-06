@@ -4,7 +4,7 @@ import { db, customersTable, stationsTable } from "@workspace/db";
 
 const router = Router();
 
-router.get("/qr/:qrCode", async (req, res) => {
+router.get("/:qrCode", async (req, res) => {
   const { qrCode } = req.params;
 
   const rows = await db

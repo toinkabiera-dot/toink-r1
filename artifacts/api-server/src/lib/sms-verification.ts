@@ -46,7 +46,8 @@ export async function getPin(customerId: number): Promise<PinRecord | null> {
   const raw = await replitDb.get(key);
   if (!raw) return null;
   try {
-    return JSON.parse(raw as string) as PinRecord;
+    const str = typeof raw === "string" ? raw : JSON.stringify(raw);
+    return JSON.parse(str) as PinRecord;
   } catch {
     return null;
   }
