@@ -6,6 +6,7 @@ import staffRouter from "./staff";
 import customersRouter from "./customers";
 import transactionsRouter from "./transactions";
 import adminRouter from "./admin";
+import smsRedeemRouter from "./sms-redeem";
 
 const router: IRouter = Router();
 
@@ -16,5 +17,6 @@ router.use(staffRouter);
 router.use(customersRouter);
 router.use(transactionsRouter);
 router.use(adminRouter);
+router.use(smsRedeemRouter);
 
 export default router;

@@ -21,3 +21,9 @@ timeoutMs = 20000
 
 [nix]
 channel = "stable-25_05"
+
+[userenv]
+
+[userenv.shared]
+UNISMS_SENDER_ID = "R1 loyalty corp"
+SMS_PIN_EXPIRE_MIN = "60"
