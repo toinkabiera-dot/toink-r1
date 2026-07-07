@@ -79,37 +79,35 @@ export async function markPinUsed(customerId: number): Promise<void> {
 
 export async function sendSms(phone: string, pin: string): Promise<void> {
   const apiKey = process.env["UNISMS_API_KEY"];
-  const senderId = process.env["UNISMS_SENDER_ID"] ?? "R1 Loyalty";
   const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "60";
 
   if (!apiKey) throw new Error("UNISMS_API_KEY is not configured");
 
-  const to = formatPhilippineNumber(phone);
-  const content = `Your R1 Loyalty redemption code is: ${pin}. Valid for ${expireMin} minutes. Do not share this code with anyone.`;
+  const recipient = formatPhilippineNumber(phone);
+  const content = `Your R1 Loyalty redemption code is: ${pin}. Valid for ${expireMin} minutes. Do not share this code.`;
 
-  const response = await fetch("https://uni.apistd.com/", {
+  // Philippine UniSMS (unismsapi.com) — HTTP Basic Auth ONLY.
+  // Username = full secret key, Password = empty string "".
+  // The colon MUST be present before Base64: Buffer.from("sk_xxx:") not "sk_xxx".
+  // Missing the colon causes error 104110 "MissingAccessKeyId" even though the key is present.
+  const authHeader = "Basic " + Buffer.from(`${apiKey}:`).toString("base64");
+
+  const response = await fetch("https://unismsapi.com/api/sms", {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${apiKey}`,
+      Authorization: authHeader,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      action: "sms:SendMessage",
-      params: {
-        from: senderId,
-        to: [to],
-        content,
-      },
+      recipient,
+      content,
+      sender_id: "UniSMS",
     }),
   });
 
-  if (!response.ok) {
-    const body = await response.text();
-    throw new Error(`UniSMS error ${response.status}: ${body}`);
-  }
+  const rawBody = await response.text();
 
-  const result = (await response.json()) as { code?: string; message?: string };
-  if (result.code && result.code !== "0") {
-    throw new Error(`UniSMS rejected: ${result.message ?? result.code}`);
+  if (!response.ok) {
+    throw new Error(`UniSMS ${response.status}: ${rawBody}`);
   }
 }
