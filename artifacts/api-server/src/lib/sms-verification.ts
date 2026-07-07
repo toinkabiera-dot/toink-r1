@@ -22,10 +22,10 @@ export function generatePin(): string {
 
 export function formatPhilippineNumber(phone: string): string {
   const digits = phone.replace(/\D/g, "");
-  if (digits.startsWith("63") && digits.length === 12) return `+${digits}`;
-  if (digits.startsWith("09") && digits.length === 11) return `+63${digits.slice(1)}`;
-  if (digits.startsWith("9") && digits.length === 10) return `+63${digits}`;
-  return `+${digits}`;
+  if (digits.startsWith("63") && digits.length === 12) return digits;       // 639xxxxxxxxx ✓
+  if (digits.startsWith("09") && digits.length === 11) return `63${digits.slice(1)}`; // 09x → 639x
+  if (digits.startsWith("9") && digits.length === 10) return `63${digits}`; // 9x → 639x
+  return digits;
 }
 
 export async function storePin(customerId: number, pin: string): Promise<void> {
@@ -79,18 +79,22 @@ export async function markPinUsed(customerId: number): Promise<void> {
 
 export async function sendSms(phone: string, pin: string): Promise<void> {
   const apiKey = process.env["UNISMS_API_KEY"];
+  const senderId = process.env["UNISMS_SENDER_ID"];  // must be pre-approved in your UniSMS dashboard
   const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "60";
 
   if (!apiKey) throw new Error("UNISMS_API_KEY is not configured");
+  if (!senderId) throw new Error("UNISMS_SENDER_ID is not configured — set it to the sender name approved in your UniSMS dashboard");
 
+  // Format: 639xxxxxxxxx (no + prefix — unismsapi.com requires this exact format)
   const recipient = formatPhilippineNumber(phone);
   const content = `Your R1 Loyalty redemption code is: ${pin}. Valid for ${expireMin} minutes. Do not share this code.`;
 
-  // Philippine UniSMS (unismsapi.com) — HTTP Basic Auth ONLY.
-  // Username = full secret key, Password = empty string "".
-  // The colon MUST be present before Base64: Buffer.from("sk_xxx:") not "sk_xxx".
-  // Missing the colon causes error 104110 "MissingAccessKeyId" even though the key is present.
+  // Philippine UniSMS (unismsapi.com) — HTTP Basic Auth only.
+  // Username = full secret key, Password = empty string.
+  // Colon MUST be present: Buffer.from("sk_xxx:") — missing it causes 400/104110.
   const authHeader = "Basic " + Buffer.from(`${apiKey}:`).toString("base64");
+
+  const body = { recipient, content, sender_id: senderId };
 
   const response = await fetch("https://unismsapi.com/api/sms", {
     method: "POST",
@@ -98,14 +102,18 @@ export async function sendSms(phone: string, pin: string): Promise<void> {
       Authorization: authHeader,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({
-      recipient,
-      content,
-      sender_id: "UniSMS",
-    }),
+    body: JSON.stringify(body),
   });
 
   const rawBody = await response.text();
+
+  // Log full request + response so errors are always visible in server logs
+  console.info("[UniSMS] POST /api/sms", {
+    recipient,
+    sender_id: senderId,
+    status: response.status,
+    response: rawBody,
+  });
 
   if (!response.ok) {
     throw new Error(`UniSMS ${response.status}: ${rawBody}`);

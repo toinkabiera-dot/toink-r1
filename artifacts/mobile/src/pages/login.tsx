@@ -48,9 +48,11 @@ export default function Login() {
     <div className="min-h-[100dvh] flex flex-col items-center justify-center p-6 bg-background">
       <div className="w-full max-w-sm neumorphic p-8">
         <div className="mb-8 text-center">
-          <div className="w-16 h-16 bg-primary rounded-full mx-auto mb-4 primary-glow flex items-center justify-center text-primary-foreground text-2xl font-bold">
-            R1
-          </div>
+          <img
+            src="/logo.png"
+            alt="R1 Fuel/Oil Logo"
+            className="w-24 h-24 mx-auto mb-4 object-contain drop-shadow-lg"
+          />
           <h1 className="text-2xl font-bold text-foreground">Station Login</h1>
           <p className="text-muted-foreground text-sm mt-2">Loyalty System Portal</p>
         </div>
