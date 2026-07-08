@@ -1,12 +1,51 @@
 import { Router } from "express";
-import { eq, gte, lte, sql, desc, asc, and, or, ilike } from "drizzle-orm";
+import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray } from "drizzle-orm";
+import fs from "fs";
+import path from "path";
 import { db, stationsTable, customersTable, transactionsTable, staffTable } from "@workspace/db";
+import {
+  AdminVerifyPasswordBody,
+  AdminBatchDeleteCustomersBody,
+  AdminBatchAdjustPointsBody,
+  AdminImportCustomersBody,
+  AdminExportCustomersQueryParams,
+} from "@workspace/api-zod";
+import { logger } from "../lib/logger";
 
 const router = Router();
+
+// Kept in sync with the HQ admin login password in auth.ts.
+const ADMIN_PASSWORD = "09099252884";
 
 function normPeriod(p: unknown): string {
   if (p instanceof Date) return p.toISOString();
   return String(p);
+}
+
+// Normalizes PH phone numbers to 09XXXXXXXXX. Returns null if not a plausible PH mobile number.
+function normalizePhone(raw: string): string | null {
+  let phone = raw.trim().replace(/[\s\-()]/g, "");
+  if (phone.startsWith("+63")) phone = "0" + phone.slice(3);
+  else if (phone.startsWith("63") && phone.length === 12) phone = "0" + phone.slice(2);
+  else if (phone.startsWith("9") && phone.length === 10) phone = "0" + phone;
+  if (!/^09\d{9}$/.test(phone)) return null;
+  return phone;
+}
+
+function generateQrCode(): string {
+  return `R1-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+}
+
+async function backupCustomersBeforeImport(stationId: number) {
+  try {
+    const rows = await db.select().from(customersTable).where(eq(customersTable.stationId, stationId));
+    const dir = path.resolve(process.cwd(), "backups");
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `customers-station-${stationId}-${Date.now()}.json`);
+    fs.writeFileSync(file, JSON.stringify(rows, null, 2));
+  } catch (err) {
+    logger.error({ err }, "Failed to write pre-import customer backup");
+  }
 }
 
 router.get("/admin/analytics", async (req, res) => {
@@ -417,6 +456,136 @@ router.get("/admin/alerts", async (req, res) => {
   }));
 
   return res.json(alerts);
+});
+
+// ── HQ admin password gate ──────────────────────────────────────────────
+router.post("/admin/verify-password", async (req, res) => {
+  const parsed = AdminVerifyPasswordBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
+  return res.json({ valid: parsed.data.password === ADMIN_PASSWORD });
+});
+
+// ── Batch delete customers ──────────────────────────────────────────────
+router.post("/admin/customers/batch-delete", async (req, res) => {
+  const parsed = AdminBatchDeleteCustomersBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
+  const { ids, password } = parsed.data;
+  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (ids.length === 0) return res.json({ deleted: 0 });
+
+  const deletedRows = await db
+    .delete(customersTable)
+    .where(inArray(customersTable.id, ids))
+    .returning({ id: customersTable.id });
+
+  return res.json({ deleted: deletedRows.length });
+});
+
+// ── Batch add/minus points ──────────────────────────────────────────────
+router.post("/admin/customers/batch-points", async (req, res) => {
+  const parsed = AdminBatchAdjustPointsBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
+  const { ids, delta, password } = parsed.data;
+  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (ids.length === 0) return res.json({ updated: 0 });
+
+  const updatedRows = await db
+    .update(customersTable)
+    .set({ points: sql`${customersTable.points} + ${delta}` })
+    .where(inArray(customersTable.id, ids))
+    .returning({ id: customersTable.id });
+
+  return res.json({ updated: updatedRows.length });
+});
+
+// ── CSV import (client-parsed with Papa Parse, sent in batches of <=100 rows) ──
+router.post("/admin/customers/import", async (req, res) => {
+  const parsed = AdminImportCustomersBody.safeParse(req.body);
+  if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
+  const { stationId, rows, password } = parsed.data;
+  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+
+  const station = await db.select().from(stationsTable).where(eq(stationsTable.id, stationId)).limit(1);
+  if (!station[0]) return res.status(404).json({ error: "Station not found" });
+
+  await backupCustomersBeforeImport(stationId);
+
+  const existingPhones = new Set(
+    (await db.select({ phone: customersTable.phone }).from(customersTable)).map(r => r.phone),
+  );
+
+  const errors: string[] = [];
+  let imported = 0;
+  let skipped = 0;
+
+  for (let i = 0; i < rows.length; i++) {
+    const rowNum = i + 1;
+    const row = rows[i];
+    const fullName = row.fullName?.trim();
+    const normalizedPhone = normalizePhone(row.phone ?? "");
+    const points = Number(row.points);
+
+    if (!fullName) {
+      errors.push(`Row ${rowNum}: missing full_name`);
+      skipped++;
+      continue;
+    }
+    if (!normalizedPhone) {
+      errors.push(`Row ${rowNum}: invalid phone "${row.phone}"`);
+      skipped++;
+      continue;
+    }
+    if (isNaN(points)) {
+      errors.push(`Row ${rowNum}: total_points must be numeric`);
+      skipped++;
+      continue;
+    }
+    if (existingPhones.has(normalizedPhone)) {
+      errors.push(`Row ${rowNum}: duplicate phone ${normalizedPhone} (skipped)`);
+      skipped++;
+      continue;
+    }
+
+    try {
+      await db.insert(customersTable).values({
+        stationId,
+        fullName,
+        phone: normalizedPhone,
+        points,
+        qrCode: generateQrCode(),
+      });
+      existingPhones.add(normalizedPhone);
+      imported++;
+    } catch (err) {
+      errors.push(`Row ${rowNum}: failed to insert (${(err as Error).message})`);
+      skipped++;
+    }
+  }
+
+  return res.json({ imported, skipped, errors });
+});
+
+// ── CSV export ────────────────────────────────────────────────────────────
+router.get("/admin/customers/export", async (req, res) => {
+  const parsedQuery = AdminExportCustomersQueryParams.safeParse(req.query);
+  if (!parsedQuery.success) return res.status(400).json({ error: "Invalid query params" });
+  const { stationId } = parsedQuery.data;
+
+  const rows = await db
+    .select({
+      id: customersTable.id,
+      fullName: customersTable.fullName,
+      phone: customersTable.phone,
+      points: customersTable.points,
+      stationName: stationsTable.name,
+      createdAt: customersTable.createdAt,
+    })
+    .from(customersTable)
+    .innerJoin(stationsTable, eq(customersTable.stationId, stationsTable.id))
+    .where(stationId ? eq(customersTable.stationId, stationId) : undefined)
+    .orderBy(asc(customersTable.fullName));
+
+  return res.json(rows);
 });
 
 export default router;

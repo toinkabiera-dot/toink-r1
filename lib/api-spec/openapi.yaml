@@ -737,6 +737,102 @@ paths:
                 items:
                   $ref: "#/components/schemas/AdminCustomer"
 
+  /admin/verify-password:
+    post:
+      operationId: adminVerifyPassword
+      tags: [admin]
+      summary: Verify the HQ admin password (used to gate batch actions)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminVerifyPasswordInput"
+      responses:
+        "200":
+          description: Password check result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminVerifyPasswordResult"
+
+  /admin/customers/batch-delete:
+    post:
+      operationId: adminBatchDeleteCustomers
+      tags: [admin]
+      summary: Delete multiple customers at once (admin password required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminBatchDeleteInput"
+      responses:
+        "200":
+          description: Batch delete result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminBatchDeleteResult"
+
+  /admin/customers/batch-points:
+    post:
+      operationId: adminBatchAdjustPoints
+      tags: [admin]
+      summary: Add or subtract points for multiple customers at once (admin password required)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminBatchPointsInput"
+      responses:
+        "200":
+          description: Batch points adjustment result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminBatchPointsResult"
+
+  /admin/customers/import:
+    post:
+      operationId: adminImportCustomers
+      tags: [admin]
+      summary: Import a batch (<=100 rows) of customers parsed client-side from CSV
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminImportInput"
+      responses:
+        "200":
+          description: Import result for this batch
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminImportResult"
+
+  /admin/customers/export:
+    get:
+      operationId: adminExportCustomers
+      tags: [admin]
+      summary: Get all customers (optionally filtered by station) for CSV export
+      parameters:
+        - name: stationId
+          in: query
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Customers for export
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminExportRow"
+
 components:
   schemas:
     HealthStatus:
@@ -1168,3 +1264,111 @@ components:
           type: integer
         staffToday:
           type: ["string", "null"]
+
+    AdminVerifyPasswordInput:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+
+    AdminVerifyPasswordResult:
+      type: object
+      required: [valid]
+      properties:
+        valid:
+          type: boolean
+
+    AdminBatchDeleteInput:
+      type: object
+      required: [ids, password]
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+        password:
+          type: string
+
+    AdminBatchDeleteResult:
+      type: object
+      required: [deleted]
+      properties:
+        deleted:
+          type: integer
+
+    AdminBatchPointsInput:
+      type: object
+      required: [ids, delta, password]
+      properties:
+        ids:
+          type: array
+          items:
+            type: integer
+        delta:
+          type: number
+        password:
+          type: string
+
+    AdminBatchPointsResult:
+      type: object
+      required: [updated]
+      properties:
+        updated:
+          type: integer
+
+    AdminImportRow:
+      type: object
+      required: [fullName, phone, points]
+      properties:
+        fullName:
+          type: string
+        phone:
+          type: string
+        points:
+          type: number
+
+    AdminImportInput:
+      type: object
+      required: [stationId, rows, password]
+      properties:
+        stationId:
+          type: integer
+        rows:
+          type: array
+          maxItems: 100
+          items:
+            $ref: "#/components/schemas/AdminImportRow"
+        password:
+          type: string
+
+    AdminImportResult:
+      type: object
+      required: [imported, skipped, errors]
+      properties:
+        imported:
+          type: integer
+        skipped:
+          type: integer
+        errors:
+          type: array
+          items:
+            type: string
+
+    AdminExportRow:
+      type: object
+      required: [id, fullName, phone, points, stationName, createdAt]
+      properties:
+        id:
+          type: integer
+        fullName:
+          type: string
+        phone:
+          type: string
+        points:
+          type: number
+        stationName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time

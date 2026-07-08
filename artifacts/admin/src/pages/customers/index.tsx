@@ -9,11 +9,15 @@ import {
   useUpdateCustomer,
   useDeleteCustomer,
   useAdminAdjustPoints,
+  useAdminVerifyPassword,
+  useAdminBatchDeleteCustomers,
+  useAdminBatchAdjustPoints,
   ListAdminCustomersSortBy,
   ListAdminCustomersSortDir,
 } from "@workspace/api-client-react";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Checkbox } from "@/components/ui/checkbox";
 import {
   Search,
   Users,
@@ -29,6 +33,8 @@ import {
   Trash2,
   Loader2,
   X,
+  ShieldCheck,
+  CheckSquare,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -48,6 +54,8 @@ type AdminCustomerRow = {
 };
 
 type ModalMode = "edit" | "add" | "minus" | "delete" | null;
+type BatchAction = "delete" | "add" | "minus" | null;
+type BatchStep = "password" | "input";
 
 // ─── Kebab menu component ─────────────────────────────────────────────────────
 function KebabMenu({
@@ -168,10 +176,21 @@ export default function Customers() {
   const [pointsAmount, setPointsAmount] = useState("");
   const [formError, setFormError] = useState("");
 
+  // Batch selection + batch action state
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchAction, setBatchAction] = useState<BatchAction>(null);
+  const [batchStep, setBatchStep] = useState<BatchStep>("password");
+  const [batchPassword, setBatchPassword] = useState("");
+  const [batchAmount, setBatchAmount] = useState("");
+  const [batchError, setBatchError] = useState("");
+
   // Mutations
   const updateMutation = useUpdateCustomer();
   const deleteMutation = useDeleteCustomer();
   const adjustMutation = useAdminAdjustPoints();
+  const verifyPasswordMutation = useAdminVerifyPassword();
+  const batchDeleteMutation = useAdminBatchDeleteCustomers();
+  const batchPointsMutation = useAdminBatchAdjustPoints();
 
   const params = useMemo(() => ({
     ...(selectedStationId !== undefined ? { stationId: selectedStationId } : {}),
@@ -283,6 +302,94 @@ export default function Customers() {
     }
   };
 
+  // ── Batch selection helpers ───────────────────────────────────────────
+  const toggleSelectOne = (id: number) => {
+    setSelectedIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const allVisibleSelected = !!customers?.length && customers.every(c => selectedIds.has(c.id));
+  const toggleSelectAll = () => {
+    if (allVisibleSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set((customers ?? []).map(c => c.id)));
+    }
+  };
+
+  const openBatchAction = (action: Exclude<BatchAction, null>) => {
+    setBatchAction(action);
+    setBatchStep("password");
+    setBatchPassword("");
+    setBatchAmount("");
+    setBatchError("");
+  };
+
+  const closeBatchModal = () => {
+    setBatchAction(null);
+    setBatchStep("password");
+    setBatchPassword("");
+    setBatchAmount("");
+    setBatchError("");
+  };
+
+  const isBatchBusy = verifyPasswordMutation.isPending || batchDeleteMutation.isPending || batchPointsMutation.isPending;
+
+  const handleBatchPasswordSubmit = async () => {
+    setBatchError("");
+    if (!batchPassword.trim()) {
+      setBatchError("Enter the HQ admin password.");
+      return;
+    }
+    try {
+      const result = await verifyPasswordMutation.mutateAsync({ data: { password: batchPassword } });
+      if (!result.valid) {
+        setBatchError("Incorrect admin password.");
+        return;
+      }
+      if (batchAction === "delete") {
+        await runBatchDelete();
+      } else {
+        setBatchStep("input");
+      }
+    } catch {
+      setBatchError("Failed to verify password. Try again.");
+    }
+  };
+
+  const runBatchDelete = async () => {
+    try {
+      await batchDeleteMutation.mutateAsync({ data: { ids: [...selectedIds], password: batchPassword } });
+      invalidate();
+      setSelectedIds(new Set());
+      closeBatchModal();
+    } catch {
+      setBatchError("Failed to delete selected customers.");
+    }
+  };
+
+  const handleBatchPointsSubmit = async () => {
+    setBatchError("");
+    const n = parseFloat(batchAmount);
+    if (isNaN(n) || n <= 0) {
+      setBatchError("Enter a valid positive number.");
+      return;
+    }
+    const delta = batchAction === "minus" ? -n : n;
+    try {
+      await batchPointsMutation.mutateAsync({ data: { ids: [...selectedIds], delta, password: batchPassword } });
+      invalidate();
+      setSelectedIds(new Set());
+      closeBatchModal();
+    } catch {
+      setBatchError("Failed to update points for selected customers.");
+    }
+  };
+
   const toggleSort = (col: ListAdminCustomersSortBy) => {
     if (sortBy === col) {
       setSortDir(d => (d === "asc" ? "desc" : "asc"));
@@ -366,13 +473,64 @@ export default function Customers() {
           )}
         </div>
 
+        {/* Batch toolbar */}
+        <div className="neumorphic p-4 flex flex-wrap items-center gap-3">
+          <button
+            onClick={toggleSelectAll}
+            disabled={!customers?.length}
+            className="flex items-center gap-2 h-11 px-4 rounded-2xl neumorphic text-sm font-semibold text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
+          >
+            <CheckSquare className={`w-4 h-4 ${allVisibleSelected ? "text-primary" : "text-muted-foreground"}`} />
+            {allVisibleSelected ? "Uncheck All" : "Check All"}
+          </button>
+
+          <span className="text-sm font-semibold text-muted-foreground">
+            {selectedIds.size} selected
+          </span>
+
+          <div className="flex items-center gap-2 sm:ml-auto flex-wrap">
+            <Button
+              variant="outline"
+              disabled={selectedIds.size === 0}
+              onClick={() => openBatchAction("delete")}
+              className="h-11 rounded-2xl border-destructive/40 text-destructive hover:bg-destructive/10 font-semibold"
+            >
+              <Trash2 className="w-4 h-4 mr-2" />
+              Delete Selected
+            </Button>
+            <Button
+              disabled={selectedIds.size === 0}
+              onClick={() => openBatchAction("add")}
+              className="h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+            >
+              <PlusCircle className="w-4 h-4 mr-2" />
+              Add Points
+            </Button>
+            <Button
+              disabled={selectedIds.size === 0}
+              onClick={() => openBatchAction("minus")}
+              className="h-11 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-semibold"
+            >
+              <MinusCircle className="w-4 h-4 mr-2" />
+              Minus Points
+            </Button>
+          </div>
+        </div>
+
         {/* Table */}
         <div className="neumorphic p-0 overflow-hidden rounded-3xl">
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="border-b border-border/50">
                 <tr className="bg-background/40">
-                  <th className={`${thClass} rounded-tl-3xl`}>QR ID</th>
+                  <th className={`${thClass} rounded-tl-3xl w-10`}>
+                    <Checkbox
+                      checked={allVisibleSelected}
+                      onCheckedChange={toggleSelectAll}
+                      disabled={!customers?.length}
+                    />
+                  </th>
+                  <th className={thClass}>QR ID</th>
                   <th className={thClass}>
                     <button onClick={() => toggleSort("phone")} className="flex items-center gap-1 hover:text-foreground transition-colors">
                       Phone Number <SortIcon col="phone" />
@@ -398,7 +556,7 @@ export default function Customers() {
                 {isLoading ? (
                   Array(6).fill(0).map((_, i) => (
                     <tr key={i} className="border-b border-border/30">
-                      {Array(8).fill(0).map((_, j) => (
+                      {Array(9).fill(0).map((_, j) => (
                         <td key={j} className={tdClass}>
                           <Skeleton className="h-5 w-full max-w-[120px]" />
                         </td>
@@ -407,7 +565,7 @@ export default function Customers() {
                   ))
                 ) : customers?.length === 0 ? (
                   <tr>
-                    <td colSpan={8} className="py-20 text-center">
+                    <td colSpan={9} className="py-20 text-center">
                       <Users className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
                       <p className="text-muted-foreground font-semibold">No customers found</p>
                       {(searchTerm || selectedStationId !== undefined) && (
@@ -419,8 +577,16 @@ export default function Customers() {
                   customers?.map((customer, idx) => (
                     <tr
                       key={customer.id}
-                      className={`border-b border-border/30 last:border-0 hover:bg-primary/5 transition-colors ${idx % 2 === 0 ? "" : "bg-background/20"}`}
+                      className={`border-b border-border/30 last:border-0 hover:bg-primary/5 transition-colors ${idx % 2 === 0 ? "" : "bg-background/20"} ${selectedIds.has(customer.id) ? "bg-primary/5" : ""}`}
                     >
+                      {/* Checkbox */}
+                      <td className={tdClass}>
+                        <Checkbox
+                          checked={selectedIds.has(customer.id)}
+                          onCheckedChange={() => toggleSelectOne(customer.id)}
+                        />
+                      </td>
+
                       {/* QR ID */}
                       <td className={tdClass}>
                         <span className="font-mono text-xs bg-background px-2 py-1 rounded-lg text-muted-foreground border border-border/50">
@@ -647,6 +813,101 @@ export default function Customers() {
                 className="flex-1 h-11 rounded-2xl bg-destructive hover:bg-destructive/90 text-white font-bold"
               >
                 {deleteMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Yes, Delete"}
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      {/* ── Batch Action Modal (password gate → action input) ─────────────── */}
+      <Modal
+        open={batchAction !== null}
+        onClose={closeBatchModal}
+        title={
+          batchStep === "password"
+            ? "HQ Admin Password Required"
+            : batchAction === "add"
+              ? "Add Points to Selected"
+              : "Deduct Points from Selected"
+        }
+      >
+        {batchStep === "password" ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-4 p-4 bg-primary/5 border border-primary/20 rounded-2xl">
+              <div className="w-10 h-10 rounded-full bg-primary/15 flex items-center justify-center shrink-0">
+                <ShieldCheck className="w-5 h-5 text-primary" />
+              </div>
+              <div>
+                <p className="font-semibold text-foreground">
+                  {batchAction === "delete"
+                    ? `Delete ${selectedIds.size} customer${selectedIds.size !== 1 ? "s" : ""}?`
+                    : batchAction === "add"
+                      ? `Add points to ${selectedIds.size} customer${selectedIds.size !== 1 ? "s" : ""}`
+                      : `Deduct points from ${selectedIds.size} customer${selectedIds.size !== 1 ? "s" : ""}`}
+                </p>
+                <p className="text-sm text-muted-foreground mt-0.5">
+                  Enter the HQ admin password to continue.
+                </p>
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-sm font-semibold text-foreground">Admin Password</Label>
+              <Input
+                type="password"
+                value={batchPassword}
+                onChange={e => setBatchPassword(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") handleBatchPasswordSubmit(); }}
+                className="h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm"
+                placeholder="Enter password"
+                autoFocus
+              />
+            </div>
+            {batchError && <p className="text-sm text-destructive font-medium">{batchError}</p>}
+            <div className="flex gap-3 pt-2">
+              <Button variant="outline" onClick={closeBatchModal} className="flex-1 h-11 rounded-2xl">Cancel</Button>
+              <Button
+                onClick={handleBatchPasswordSubmit}
+                disabled={isBatchBusy}
+                className={`flex-1 h-11 rounded-2xl text-white font-bold ${
+                  batchAction === "delete" ? "bg-destructive hover:bg-destructive/90" : "bg-primary"
+                }`}
+              >
+                {isBatchBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : "Verify & Continue"}
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="neumorphic-inset rounded-2xl px-4 py-3 text-sm text-muted-foreground">
+              {selectedIds.size} customer{selectedIds.size !== 1 ? "s" : ""} selected
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-sm font-semibold text-foreground">
+                {batchAction === "add" ? "Points to Add" : "Points to Deduct"}
+              </Label>
+              <Input
+                type="number"
+                min="0"
+                step="0.1"
+                value={batchAmount}
+                onChange={e => setBatchAmount(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter") handleBatchPointsSubmit(); }}
+                className="h-14 rounded-2xl neumorphic-inset border-none bg-background px-4 text-2xl font-bold"
+                placeholder="0"
+                autoFocus
+              />
+            </div>
+            {batchError && <p className="text-sm text-destructive font-medium">{batchError}</p>}
+            <div className="flex gap-3 pt-2">
+              <Button variant="outline" onClick={closeBatchModal} className="flex-1 h-11 rounded-2xl">Cancel</Button>
+              <Button
+                onClick={handleBatchPointsSubmit}
+                disabled={isBatchBusy}
+                className={`flex-1 h-11 rounded-2xl text-white font-bold ${
+                  batchAction === "add" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-amber-500 hover:bg-amber-600"
+                }`}
+              >
+                {isBatchBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : batchAction === "add" ? "Add Points" : "Deduct Points"}
               </Button>
             </div>
           </div>

@@ -1,6 +1,6 @@
-# [Project name]
+# R1 Loyalty
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A fuel-station loyalty system: staff use the Mobile Web app at each station to scan/enroll customers and record fuel purchases for points, while HQ uses the Admin Web app to manage stations, customers, and analytics network-wide.
 
 ## Run & Operate
 
@@ -22,15 +22,23 @@ _Replace the heading above with the project's name, and this line with one sente
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/admin` — HQ Admin Web (React + Vite, served at `/admin/`): Dashboard, Stations, Customers, Analytics, Settings.
+- `artifacts/mobile` — Station Mobile Web (React + Vite, served at `/`): staff login/PIN, scan, earn/redeem, customer lookup.
+- `artifacts/api-server` — Express API, all routes under `/api`. Admin-only routes live in `src/routes/admin.ts`.
+- `lib/db` — Drizzle schema (`src/schema/index.ts`) — source of truth for `stations`, `customers`, `staff`, `transactions` tables.
+- `lib/api-spec/openapi.yaml` — source-of-truth API contract; run `pnpm --filter @workspace/api-spec run codegen` after editing it to regenerate Zod schemas + React Query hooks.
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- Points rule is LOCKED: Unleaded ×1, Diesel ×1, Premium ×2 — do not change without explicit instruction.
+- HQ admin batch actions (delete/add/minus points on Customers page) are gated by a two-step password modal: step 1 calls `POST /admin/verify-password` for immediate UX feedback, step 2 submits the actual batch mutation which re-validates the password server-side (`ADMIN_PASSWORD` const, duplicated in `auth.ts` and `admin.ts` — keep in sync).
+- CSV import is chunked client-side into ≤100-row batches (`AdminImportCustomersBody.rows` maxItems 100) and calls `/admin/customers/import` per chunk; a JSON backup of the target station's customers is written to `backups/` before each import.
+- CSV export (`GET /admin/customers/export`) does not require a password — it's read-only.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Mobile Web (station staff): PIN login, scan/enroll customers, record earn/redeem transactions, offline sync.
+- Admin Web (HQ): dashboard, station management, network-wide customer directory with batch actions, analytics, and a Settings page (Import/Export CSV, About, Account).
 
 ## User preferences
 
@@ -38,7 +46,8 @@ _Populate as you build — explicit user instructions worth remembering across s
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- After editing `artifacts/api-server/src/routes/*.ts`, restart the `artifacts/api-server: API Server` workflow before testing — the dev script only rebuilds the esbuild bundle (`dist/index.mjs`) on workflow (re)start, not on save.
+- Do not modify Dashboard/Stations/POS/staff login/PIN/offline-sync/DB tables/station isolation/live feed/transaction logic without explicit instruction — these are considered stable, locked areas.
 
 ## Pointers
 

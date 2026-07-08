@@ -267,6 +267,61 @@ export interface AdminCustomer {
   staffToday?: string | null;
 }
 
+export interface AdminVerifyPasswordInput {
+  password: string;
+}
+
+export interface AdminVerifyPasswordResult {
+  valid: boolean;
+}
+
+export interface AdminBatchDeleteInput {
+  ids: number[];
+  password: string;
+}
+
+export interface AdminBatchDeleteResult {
+  deleted: number;
+}
+
+export interface AdminBatchPointsInput {
+  ids: number[];
+  delta: number;
+  password: string;
+}
+
+export interface AdminBatchPointsResult {
+  updated: number;
+}
+
+export interface AdminImportRow {
+  fullName: string;
+  phone: string;
+  points: number;
+}
+
+export interface AdminImportInput {
+  stationId: number;
+  /** @maxItems 100 */
+  rows: AdminImportRow[];
+  password: string;
+}
+
+export interface AdminImportResult {
+  imported: number;
+  skipped: number;
+  errors: string[];
+}
+
+export interface AdminExportRow {
+  id: number;
+  fullName: string;
+  phone: string;
+  points: number;
+  stationName: string;
+  createdAt: string;
+}
+
 export type ListCustomersParams = {
 search?: string;
 sortBy?: ListCustomersSortBy;
@@ -346,4 +401,8 @@ export const ListAdminCustomersSortDir = {
   asc: 'asc',
   desc: 'desc',
 } as const;
+
+export type AdminExportCustomersParams = {
+stationId?: number;
+};
 

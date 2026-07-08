@@ -1,0 +1,1 @@
+- [API server stale dist after route edits](api-server-stale-build.md) — restart the api-server workflow (rebuilds bundle) before curl-testing newly added Express routes, or you'll see false "Cannot POST/GET" 404s.

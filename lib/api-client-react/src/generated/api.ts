@@ -20,10 +20,20 @@ import type {
 } from '@tanstack/react-query';
 
 import type {
+  AdminBatchDeleteInput,
+  AdminBatchDeleteResult,
+  AdminBatchPointsInput,
+  AdminBatchPointsResult,
   AdminCustomer,
+  AdminExportCustomersParams,
+  AdminExportRow,
+  AdminImportInput,
+  AdminImportResult,
   AdminLoginInput,
   AdminLoginResult,
   AdminPointsAdjust,
+  AdminVerifyPasswordInput,
+  AdminVerifyPasswordResult,
   Alert,
   AnalyticsResponse,
   Customer,
@@ -2340,6 +2350,370 @@ export function useListAdminCustomers<TData = Awaited<ReturnType<typeof listAdmi
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getListAdminCustomersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdminVerifyPasswordUrl = () => {
+
+
+
+
+  return `/api/admin/verify-password`
+}
+
+/**
+ * @summary Verify the HQ admin password (used to gate batch actions)
+ */
+export const adminVerifyPassword = async (adminVerifyPasswordInput: AdminVerifyPasswordInput, options?: RequestInit): Promise<AdminVerifyPasswordResult> => {
+
+  return customFetch<AdminVerifyPasswordResult>(getAdminVerifyPasswordUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminVerifyPasswordInput)
+  }
+);}
+
+
+
+
+export const getAdminVerifyPasswordMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminVerifyPassword>>, TError,{data: BodyType<AdminVerifyPasswordInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminVerifyPassword>>, TError,{data: BodyType<AdminVerifyPasswordInput>}, TContext> => {
+
+const mutationKey = ['adminVerifyPassword'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminVerifyPassword>>, {data: BodyType<AdminVerifyPasswordInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  adminVerifyPassword(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminVerifyPasswordMutationResult = NonNullable<Awaited<ReturnType<typeof adminVerifyPassword>>>
+    export type AdminVerifyPasswordMutationBody = BodyType<AdminVerifyPasswordInput>
+    export type AdminVerifyPasswordMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Verify the HQ admin password (used to gate batch actions)
+ */
+export const useAdminVerifyPassword = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminVerifyPassword>>, TError,{data: BodyType<AdminVerifyPasswordInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof adminVerifyPassword>>,
+        TError,
+        {data: BodyType<AdminVerifyPasswordInput>},
+        TContext
+      > => {
+      return useMutation(getAdminVerifyPasswordMutationOptions(options));
+    }
+
+export const getAdminBatchDeleteCustomersUrl = () => {
+
+
+
+
+  return `/api/admin/customers/batch-delete`
+}
+
+/**
+ * @summary Delete multiple customers at once (admin password required)
+ */
+export const adminBatchDeleteCustomers = async (adminBatchDeleteInput: AdminBatchDeleteInput, options?: RequestInit): Promise<AdminBatchDeleteResult> => {
+
+  return customFetch<AdminBatchDeleteResult>(getAdminBatchDeleteCustomersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminBatchDeleteInput)
+  }
+);}
+
+
+
+
+export const getAdminBatchDeleteCustomersMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminBatchDeleteCustomers>>, TError,{data: BodyType<AdminBatchDeleteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminBatchDeleteCustomers>>, TError,{data: BodyType<AdminBatchDeleteInput>}, TContext> => {
+
+const mutationKey = ['adminBatchDeleteCustomers'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminBatchDeleteCustomers>>, {data: BodyType<AdminBatchDeleteInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  adminBatchDeleteCustomers(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminBatchDeleteCustomersMutationResult = NonNullable<Awaited<ReturnType<typeof adminBatchDeleteCustomers>>>
+    export type AdminBatchDeleteCustomersMutationBody = BodyType<AdminBatchDeleteInput>
+    export type AdminBatchDeleteCustomersMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete multiple customers at once (admin password required)
+ */
+export const useAdminBatchDeleteCustomers = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminBatchDeleteCustomers>>, TError,{data: BodyType<AdminBatchDeleteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof adminBatchDeleteCustomers>>,
+        TError,
+        {data: BodyType<AdminBatchDeleteInput>},
+        TContext
+      > => {
+      return useMutation(getAdminBatchDeleteCustomersMutationOptions(options));
+    }
+
+export const getAdminBatchAdjustPointsUrl = () => {
+
+
+
+
+  return `/api/admin/customers/batch-points`
+}
+
+/**
+ * @summary Add or subtract points for multiple customers at once (admin password required)
+ */
+export const adminBatchAdjustPoints = async (adminBatchPointsInput: AdminBatchPointsInput, options?: RequestInit): Promise<AdminBatchPointsResult> => {
+
+  return customFetch<AdminBatchPointsResult>(getAdminBatchAdjustPointsUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminBatchPointsInput)
+  }
+);}
+
+
+
+
+export const getAdminBatchAdjustPointsMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminBatchAdjustPoints>>, TError,{data: BodyType<AdminBatchPointsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminBatchAdjustPoints>>, TError,{data: BodyType<AdminBatchPointsInput>}, TContext> => {
+
+const mutationKey = ['adminBatchAdjustPoints'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminBatchAdjustPoints>>, {data: BodyType<AdminBatchPointsInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  adminBatchAdjustPoints(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminBatchAdjustPointsMutationResult = NonNullable<Awaited<ReturnType<typeof adminBatchAdjustPoints>>>
+    export type AdminBatchAdjustPointsMutationBody = BodyType<AdminBatchPointsInput>
+    export type AdminBatchAdjustPointsMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Add or subtract points for multiple customers at once (admin password required)
+ */
+export const useAdminBatchAdjustPoints = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminBatchAdjustPoints>>, TError,{data: BodyType<AdminBatchPointsInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof adminBatchAdjustPoints>>,
+        TError,
+        {data: BodyType<AdminBatchPointsInput>},
+        TContext
+      > => {
+      return useMutation(getAdminBatchAdjustPointsMutationOptions(options));
+    }
+
+export const getAdminImportCustomersUrl = () => {
+
+
+
+
+  return `/api/admin/customers/import`
+}
+
+/**
+ * @summary Import a batch (<=100 rows) of customers parsed client-side from CSV
+ */
+export const adminImportCustomers = async (adminImportInput: AdminImportInput, options?: RequestInit): Promise<AdminImportResult> => {
+
+  return customFetch<AdminImportResult>(getAdminImportCustomersUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(adminImportInput)
+  }
+);}
+
+
+
+
+export const getAdminImportCustomersMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminImportCustomers>>, TError,{data: BodyType<AdminImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminImportCustomers>>, TError,{data: BodyType<AdminImportInput>}, TContext> => {
+
+const mutationKey = ['adminImportCustomers'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminImportCustomers>>, {data: BodyType<AdminImportInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  adminImportCustomers(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminImportCustomersMutationResult = NonNullable<Awaited<ReturnType<typeof adminImportCustomers>>>
+    export type AdminImportCustomersMutationBody = BodyType<AdminImportInput>
+    export type AdminImportCustomersMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Import a batch (<=100 rows) of customers parsed client-side from CSV
+ */
+export const useAdminImportCustomers = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminImportCustomers>>, TError,{data: BodyType<AdminImportInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof adminImportCustomers>>,
+        TError,
+        {data: BodyType<AdminImportInput>},
+        TContext
+      > => {
+      return useMutation(getAdminImportCustomersMutationOptions(options));
+    }
+
+export const getAdminExportCustomersUrl = (params?: AdminExportCustomersParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/customers/export?${stringifiedParams}` : `/api/admin/customers/export`
+}
+
+/**
+ * @summary Get all customers (optionally filtered by station) for CSV export
+ */
+export const adminExportCustomers = async (params?: AdminExportCustomersParams, options?: RequestInit): Promise<AdminExportRow[]> => {
+
+  return customFetch<AdminExportRow[]>(getAdminExportCustomersUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminExportCustomersQueryKey = (params?: AdminExportCustomersParams,) => {
+    return [
+    `/api/admin/customers/export`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getAdminExportCustomersQueryOptions = <TData = Awaited<ReturnType<typeof adminExportCustomers>>, TError = ErrorType<unknown>>(params?: AdminExportCustomersParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof adminExportCustomers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminExportCustomersQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminExportCustomers>>> = ({ signal }) => adminExportCustomers(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminExportCustomers>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type AdminExportCustomersQueryResult = NonNullable<Awaited<ReturnType<typeof adminExportCustomers>>>
+export type AdminExportCustomersQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Get all customers (optionally filtered by station) for CSV export
+ */
+
+export function useAdminExportCustomers<TData = Awaited<ReturnType<typeof adminExportCustomers>>, TError = ErrorType<unknown>>(
+ params?: AdminExportCustomersParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof adminExportCustomers>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getAdminExportCustomersQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

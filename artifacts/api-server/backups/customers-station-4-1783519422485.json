@@ -1,0 +1,20 @@
+[
+  {
+    "id": 6,
+    "stationId": 4,
+    "fullName": "Clarksblank ",
+    "phone": "09505873030",
+    "points": 31,
+    "qrCode": "R1-4-1C6B7B295EDF",
+    "createdAt": "2026-06-29T03:54:34.881Z"
+  },
+  {
+    "id": 7,
+    "stationId": 4,
+    "fullName": "Blankmine",
+    "phone": "09099252884",
+    "points": 60,
+    "qrCode": "R1-4-192F61D68CD3",
+    "createdAt": "2026-06-29T08:24:52.128Z"
+  }
+]

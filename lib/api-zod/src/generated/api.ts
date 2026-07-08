@@ -657,3 +657,84 @@ export const ListAdminCustomersResponseItem = zod.object({
 export const ListAdminCustomersResponse = zod.array(ListAdminCustomersResponseItem)
 
 
+/**
+ * @summary Verify the HQ admin password (used to gate batch actions)
+ */
+export const AdminVerifyPasswordBody = zod.object({
+  "password": zod.string()
+})
+
+export const AdminVerifyPasswordResponse = zod.object({
+  "valid": zod.boolean()
+})
+
+
+/**
+ * @summary Delete multiple customers at once (admin password required)
+ */
+export const AdminBatchDeleteCustomersBody = zod.object({
+  "ids": zod.array(zod.number()),
+  "password": zod.string()
+})
+
+export const AdminBatchDeleteCustomersResponse = zod.object({
+  "deleted": zod.number()
+})
+
+
+/**
+ * @summary Add or subtract points for multiple customers at once (admin password required)
+ */
+export const AdminBatchAdjustPointsBody = zod.object({
+  "ids": zod.array(zod.number()),
+  "delta": zod.number(),
+  "password": zod.string()
+})
+
+export const AdminBatchAdjustPointsResponse = zod.object({
+  "updated": zod.number()
+})
+
+
+/**
+ * @summary Import a batch (<=100 rows) of customers parsed client-side from CSV
+ */
+export const adminImportCustomersBodyRowsMax = 100;
+
+
+
+export const AdminImportCustomersBody = zod.object({
+  "stationId": zod.number(),
+  "rows": zod.array(zod.object({
+  "fullName": zod.string(),
+  "phone": zod.string(),
+  "points": zod.number()
+})).max(adminImportCustomersBodyRowsMax),
+  "password": zod.string()
+})
+
+export const AdminImportCustomersResponse = zod.object({
+  "imported": zod.number(),
+  "skipped": zod.number(),
+  "errors": zod.array(zod.string())
+})
+
+
+/**
+ * @summary Get all customers (optionally filtered by station) for CSV export
+ */
+export const AdminExportCustomersQueryParams = zod.object({
+  "stationId": zod.coerce.number().optional()
+})
+
+export const AdminExportCustomersResponseItem = zod.object({
+  "id": zod.number(),
+  "fullName": zod.string(),
+  "phone": zod.string(),
+  "points": zod.number(),
+  "stationName": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+export const AdminExportCustomersResponse = zod.array(AdminExportCustomersResponseItem)
+
+

@@ -1,7 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { useAuth } from "@/lib/auth";
-import { LayoutDashboard, Store, Users, BarChart3, LogOut } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { LayoutDashboard, Store, Users, BarChart3, Settings } from "lucide-react";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -9,13 +7,13 @@ interface LayoutProps {
 
 export function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
-  const { logout } = useAuth();
 
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/stations", label: "Stations", icon: Store },
     { href: "/customers", label: "Customers", icon: Users },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
+    { href: "/settings", label: "Settings", icon: Settings },
   ];
 
   return (
@@ -49,17 +47,6 @@ export function Layout({ children }: LayoutProps) {
             );
           })}
         </nav>
-
-        <div className="p-4 border-t border-badge-outline">
-          <Button 
-            variant="ghost" 
-            className="w-full justify-start text-muted-foreground hover:text-destructive hover:bg-destructive/10 rounded-2xl h-12"
-            onClick={logout}
-          >
-            <LogOut className="w-5 h-5 mr-3" />
-            Logout
-          </Button>
-        </div>
       </aside>
 
       {/* Main Content */}
