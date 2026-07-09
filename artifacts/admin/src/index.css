@@ -126,3 +126,4 @@
 .neumorphic-inset {
   @apply bg-background shadow-neumorphic-inset rounded-3xl border border-transparent;
 }
+

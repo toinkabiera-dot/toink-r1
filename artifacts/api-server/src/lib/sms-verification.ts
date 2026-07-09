@@ -79,11 +79,10 @@ export async function markPinUsed(customerId: number): Promise<void> {
 
 export async function sendSms(phone: string, pin: string): Promise<void> {
   const apiKey = process.env["UNISMS_API_KEY"];
-  const senderId = process.env["UNISMS_SENDER_ID"];  // must be pre-approved in your UniSMS dashboard
+  const senderId = (process.env["UNISMS_SENDER_ID"]?.trim() || "UnisoftSMS");  // must be pre-approved in your UniSMS dashboard; falls back to the approved sender id
   const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "60";
 
   if (!apiKey) throw new Error("UNISMS_API_KEY is not configured");
-  if (!senderId) throw new Error("UNISMS_SENDER_ID is not configured — set it to the sender name approved in your UniSMS dashboard");
 
   // Format: 639xxxxxxxxx (no + prefix — unismsapi.com requires this exact format)
   const recipient = formatPhilippineNumber(phone);
@@ -95,6 +94,7 @@ export async function sendSms(phone: string, pin: string): Promise<void> {
   const authHeader = "Basic " + Buffer.from(`${apiKey}:`).toString("base64");
 
   const body = { recipient, content, sender_id: senderId };
+  console.info("[UniSMS] sending with sender_id:", senderId);
 
   const response = await fetch("https://unismsapi.com/api/sms", {
     method: "POST",
