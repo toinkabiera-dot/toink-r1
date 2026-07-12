@@ -25,5 +25,5 @@ channel = "stable-25_05"
 [userenv]
 
 [userenv.shared]
-UNISMS_SENDER_ID = "R1 loyalty corp"
-SMS_PIN_EXPIRE_MIN = "60"
+SMS_PIN_EXPIRE_MIN = "120"
+UNISOFTSMS_SENDER_ID = "UnisoftSMS"
