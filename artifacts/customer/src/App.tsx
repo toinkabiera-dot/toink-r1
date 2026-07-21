@@ -340,7 +340,7 @@ function RegisterTab() {
   const [stations, setStations] = useState<Station[]>([]);
   const [form, setForm] = useState({ fullName: '', phone: '', stationId: '' });
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState<{ fullName: string; qrCode: string; points: number } | null>(null);
+  const [success, setSuccess] = useState<{ full_name: string; qr_code: string; points: number } | null>(null);
   const [error, setError] = useState('');
   const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 
@@ -371,7 +371,7 @@ function RegisterTab() {
       });
       const data = await r.json();
       if (!r.ok) { setError(data.error ?? 'Registration failed.'); return; }
-      setSuccess({ fullName: data.fullName, qrCode: data.qrCode, points: data.points });
+      setSuccess({ full_name: data.full_name, qr_code: data.qr_code, points: data.points });
     } catch { setError('Network error. Please try again.'); }
     finally { setLoading(false); }
   }
@@ -381,7 +381,7 @@ function RegisterTab() {
       <div className="flex flex-col items-center gap-5 py-4">
         <div className="text-center">
           <div className="text-4xl mb-2">🎉</div>
-          <h2 className="text-xl font-bold text-foreground">Welcome, {success.fullName}!</h2>
+          <h2 className="text-xl font-bold text-foreground">Welcome, {success.full_name}!</h2>
           <p className="text-sm text-muted-foreground mt-1">You're now a member of the R1 Loyalty Program</p>
         </div>
 
@@ -389,7 +389,7 @@ function RegisterTab() {
           <div className="neumorphic-inset p-4 rounded-2xl">
             <QRCodeSVG
               id="customer-qr-svg"
-              value={success.qrCode}
+              value={success.qr_code}
               size={180}
               bgColor="#ffffff"
               fgColor="#1a1a2e"
@@ -398,10 +398,10 @@ function RegisterTab() {
           </div>
           <div className="text-center">
             <p className="text-sm text-muted-foreground">Your QR Code</p>
-            <p className="text-xs font-mono text-foreground mt-1">{success.qrCode}</p>
+            <p className="text-xs font-mono text-foreground mt-1">{success.qr_code}</p>
           </div>
           <button
-            onClick={() => downloadQR(success.qrCode, success.fullName)}
+            onClick={() => downloadQR(success.qr_code, success.full_name)}
             className="w-full h-12 rounded-full bg-primary text-white font-bold primary-glow"
           >
             ⬇ Download QR Code
