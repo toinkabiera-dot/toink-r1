@@ -25,9 +25,7 @@ export function Layout({ children }: LayoutProps) {
       {/* Sidebar */}
       <aside className="w-full md:w-64 bg-card md:h-screen md:sticky top-0 shadow-neumorphic z-10 flex flex-col">
         <div className="p-6 flex items-center justify-center border-b border-badge-outline">
-          <div className="w-12 h-12 rounded-full bg-primary flex items-center justify-center shadow-[0_4px_10px_rgba(245,56,56,0.3)]">
-            <span className="text-white font-bold text-xl">R1</span>
-          </div>
+          <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-12 h-12 object-contain drop-shadow-md" />
           <h1 className="ml-4 text-xl font-bold text-foreground">HQ Admin</h1>
         </div>
         
