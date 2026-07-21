@@ -14,7 +14,16 @@ import RedeemPoints from "@/pages/redeem";
 import Scan from "@/pages/scan";
 import TransactionHistory from "@/pages/transactions";
 
-const queryClient = new QueryClient();
+const queryClient = new QueryClient({
+  defaultOptions: {
+    queries: {
+      retry: 1,
+      staleTime: 0,
+      gcTime: 0,
+      refetchOnWindowFocus: true,
+    },
+  },
+});
 
 function Router() {
   return (
