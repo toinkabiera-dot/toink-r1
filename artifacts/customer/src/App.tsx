@@ -6,11 +6,13 @@ import './index.css';
 
 interface Customer {
   id: number;
-  fullName: string;
+  full_name: string;
   phone: string;
+  station_id: number;
   points: number;
-  qrCode: string;
-  stationName: string;
+  qr_code: string;
+  registered_at: string;
+  station_name: string | null;
 }
 
 interface Reward {
@@ -80,7 +82,7 @@ function HomeTab() {
     if (q.trim().length < 2) { setResults([]); return; }
     setLoading(true);
     try {
-      const r = await fetch(`${BASE}/api/public/customers/search?q=${encodeURIComponent(q)}`);
+      const r = await fetch(`${BASE}/api/public/customers/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
       const data = await r.json();
       setResults(Array.isArray(data) ? data : []);
     } catch { setResults([]); }
@@ -122,8 +124,8 @@ function HomeTab() {
               onClick={() => { setSelected(c); setResults([]); }}
               className="w-full neumorphic px-5 py-4 text-left flex flex-col gap-0.5 hover:scale-[1.01] transition-transform active:scale-[0.99]"
             >
-              <span className="font-bold text-foreground">{c.fullName}</span>
-              <span className="text-sm text-muted-foreground">{c.phone} · {c.stationName}</span>
+              <span className="font-bold text-foreground">{c.full_name}</span>
+              <span className="text-sm text-muted-foreground">{c.phone} · {c.station_name}</span>
             </button>
           ))}
         </div>
@@ -140,7 +142,7 @@ function HomeTab() {
           <div className="neumorphic-inset p-4 rounded-2xl">
             <QRCodeSVG
               id="customer-qr-svg"
-              value={selected.qrCode}
+              value={selected.qr_code}
               size={180}
               bgColor="#ffffff"
               fgColor="#1a1a2e"
@@ -150,9 +152,9 @@ function HomeTab() {
 
           {/* Info */}
           <div className="text-center w-full">
-            <p className="text-xl font-bold text-foreground">{selected.fullName}</p>
+            <p className="text-xl font-bold text-foreground">{selected.full_name}</p>
             <p className="text-muted-foreground text-sm mt-0.5">{selected.phone}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">📍 {selected.stationName}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">📍 {selected.station_name}</p>
           </div>
 
           {/* Points badge */}
@@ -164,12 +166,12 @@ function HomeTab() {
           {/* QR code value display */}
           <div className="neumorphic-inset w-full px-4 py-3 rounded-2xl">
             <p className="text-xs text-muted-foreground font-semibold mb-0.5">QR Code</p>
-            <p className="text-sm font-mono text-foreground break-all">{selected.qrCode}</p>
+            <p className="text-sm font-mono text-foreground break-all">{selected.qr_code}</p>
           </div>
 
           {/* Download button */}
           <button
-            onClick={() => downloadQR(selected.qrCode, selected.fullName)}
+            onClick={() => downloadQR(selected.qr_code, selected.full_name)}
             className="w-full h-12 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
           >
             ⬇ Download QR as Image

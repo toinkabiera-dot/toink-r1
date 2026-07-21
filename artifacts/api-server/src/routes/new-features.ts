@@ -362,6 +362,7 @@ router.post("/auth/subaccount-login", async (req, res) => {
 // ── Public endpoints (Customer Web) ──────────────────────────────────────
 
 router.get("/public/stations", async (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   const stations = await db
     .select({ id: stationsTable.id, name: stationsTable.name })
     .from(stationsTable)
@@ -370,20 +371,23 @@ router.get("/public/stations", async (_req, res) => {
 });
 
 router.get("/public/customers/search", async (req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   const { q } = req.query as { q?: string };
   if (!q || q.trim().length < 2) return res.json([]);
 
   const term = q.trim();
   const { ilike, or } = await import("drizzle-orm");
 
-  const customers = await db
+  const rows = await db
     .select({
       id: customersTable.id,
-      fullName: customersTable.fullName,
+      full_name: customersTable.fullName,
       phone: customersTable.phone,
+      station_id: customersTable.stationId,
       points: customersTable.points,
-      qrCode: customersTable.qrCode,
-      stationName: stationsTable.name,
+      qr_code: customersTable.qrCode,
+      registered_at: customersTable.createdAt,
+      station_name: stationsTable.name,
     })
     .from(customersTable)
     .leftJoin(stationsTable, eq(customersTable.stationId, stationsTable.id))
@@ -393,9 +397,9 @@ router.get("/public/customers/search", async (req, res) => {
         ilike(customersTable.phone, `%${term}%`),
       )!,
     )
-    .limit(10);
+    .limit(20);
 
-  return res.json(customers);
+  return res.json(rows);
 });
 
 router.post("/public/customers/register", async (req, res) => {
@@ -432,7 +436,16 @@ router.post("/public/customers/register", async (req, res) => {
     })
     .returning();
 
-  return res.status(201).json(customer);
+  res.setHeader("Cache-Control", "no-store");
+  return res.status(201).json({
+    id: customer.id,
+    full_name: customer.fullName,
+    phone: customer.phone,
+    station_id: customer.stationId,
+    points: customer.points,
+    qr_code: customer.qrCode,
+    registered_at: customer.createdAt,
+  });
 });
 
 // ── Admin station settings list (all at once) ─────────────────────────────
