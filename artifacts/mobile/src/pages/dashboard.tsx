@@ -39,9 +39,7 @@ export default function Dashboard() {
           <h2 className="text-sm font-semibold text-muted-foreground uppercase tracking-wider">STATION</h2>
           <h1 className="text-2xl font-bold text-foreground">{station?.stationName || 'Loading...'}</h1>
         </div>
-        <div className="w-12 h-12 rounded-full neumorphic flex items-center justify-center bg-primary font-bold text-xl primary-glow text-card-foreground">
-          {station?.stationName?.[0] || 'S'}
-        </div>
+        <img src="/r1-logo.png" alt="R1 Loyalty" className="w-12 h-12 object-contain drop-shadow-md" />
       </div>
       <div className="grid grid-cols-2 gap-4">
         <Link href="/customers/new" className="flex flex-col items-center justify-center p-6 neumorphic text-foreground active:neumorphic-inset transition-all">
