@@ -103,7 +103,7 @@ export default function Login() {
       <div className="w-full max-w-sm neumorphic p-8">
         <div className="mb-8 text-center">
           <img
-            src="/logo.jpg"
+            src="/r1-logo.png"
             alt="R1 Fuel/Oil Logo"
             className="w-24 h-24 mx-auto mb-4 object-contain drop-shadow-lg"
           />
