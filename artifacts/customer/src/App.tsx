@@ -499,9 +499,7 @@ export default function App() {
     <div className="min-h-[100dvh] flex flex-col bg-background max-w-md mx-auto relative">
       {/* Header */}
       <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10">
-        <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center shrink-0 shadow-[0_4px_10px_rgba(245,56,56,0.35)]">
-          <span className="text-white font-bold text-sm">R1</span>
-        </div>
+        <img src="/customer/r1-logo.png" alt="R1 Loyalty" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" />
         <div>
           <h1 className="text-base font-bold text-foreground leading-tight">R1 Loyalty</h1>
           <p className="text-xs text-muted-foreground leading-tight">Customer Portal</p>
