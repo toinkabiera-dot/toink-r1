@@ -2,6 +2,7 @@ export interface StationSession {
   stationId: number;
   stationName: string;
   token: string;
+  deviceId?: string;
 }
 
 export interface StaffSession {

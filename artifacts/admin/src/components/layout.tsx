@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Store, Users, BarChart3, Settings } from "lucide-react";
+import { LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, Smartphone, UserCog } from "lucide-react";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -13,6 +13,10 @@ export function Layout({ children }: LayoutProps) {
     { href: "/stations", label: "Stations", icon: Store },
     { href: "/customers", label: "Customers", icon: Users },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
+    { href: "/point-rates", label: "Point Rates", icon: Zap },
+    { href: "/rewards", label: "Rewards", icon: Gift },
+    { href: "/devices", label: "Devices", icon: Smartphone },
+    { href: "/subaccounts", label: "Sub-Accounts", icon: UserCog },
     { href: "/settings", label: "Settings", icon: Settings },
   ];
 
@@ -27,21 +31,21 @@ export function Layout({ children }: LayoutProps) {
           <h1 className="ml-4 text-xl font-bold text-foreground">HQ Admin</h1>
         </div>
         
-        <nav className="flex-1 p-4 space-y-2 overflow-y-auto">
+        <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = location === item.href || location.startsWith(`${item.href}/`);
             return (
               <Link key={item.href} href={item.href}>
                 <div
-                  className={`flex items-center gap-3 px-4 py-3 rounded-2xl cursor-pointer transition-all ${
+                  className={`flex items-center gap-3 px-4 py-2.5 rounded-2xl cursor-pointer transition-all ${
                     isActive 
                       ? "neumorphic-inset text-primary font-semibold" 
                       : "text-muted-foreground hover:bg-secondary/50"
                   }`}
                 >
-                  <Icon className="w-5 h-5" />
-                  <span>{item.label}</span>
+                  <Icon className="w-5 h-5 shrink-0" />
+                  <span className="text-sm">{item.label}</span>
                 </div>
               </Link>
             );

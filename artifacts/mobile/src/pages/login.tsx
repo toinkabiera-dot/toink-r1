@@ -8,11 +8,38 @@ import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
 
+// ── Device fingerprinting ────────────────────────────────────────────────
+
+function getOrCreateDeviceId(): string {
+  const key = 'r1_device_id';
+  let id = localStorage.getItem(key);
+  if (!id) {
+    id = 'dev-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+    localStorage.setItem(key, id);
+  }
+  return id;
+}
+
+function detectBrandModel(): string {
+  const ua = navigator.userAgent;
+  // Android device name
+  const androidMatch = ua.match(/;\s*([^;)]+)\s*Build\//);
+  if (androidMatch) return androidMatch[1].trim();
+  // iPhone/iPad
+  if (/iPhone/.test(ua)) return 'iPhone';
+  if (/iPad/.test(ua)) return 'iPad';
+  // Generic desktop/browser fallback
+  if (/Macintosh/.test(ua)) return 'Mac';
+  if (/Windows/.test(ua)) return 'Windows PC';
+  if (/Linux/.test(ua)) return 'Linux';
+  return 'Unknown Device';
+}
+
 export default function Login() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const loginMutation = useStationLogin();
-  
+
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
 
@@ -23,23 +50,50 @@ export default function Login() {
       return;
     }
 
+    const deviceId = getOrCreateDeviceId();
+    const brandModel = detectBrandModel();
+
     try {
-      const res = await loginMutation.mutateAsync({
-        data: { username, password }
+      const res = await fetch('/api/auth/station-login', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ username, password, deviceId, brandModel }),
       });
-      
+
+      if (res.status === 403) {
+        const data = await res.json();
+        toast({
+          title: "Device Limit Reached",
+          description: data.error ?? "Maximum devices allowed for this station.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      if (!res.ok) {
+        toast({
+          title: "Login Failed",
+          description: "Invalid credentials. Please try again.",
+          variant: "destructive",
+        });
+        return;
+      }
+
+      const data = await res.json();
+
       setStationSession({
-        stationId: res.station.id,
-        stationName: res.station.name,
-        token: res.token
+        stationId: data.station.id,
+        stationName: data.station.name,
+        token: data.token,
+        deviceId,
       });
-      
+
       setLocation('/dashboard');
-    } catch (error) {
+    } catch {
       toast({
         title: "Login Failed",
-        description: "Invalid credentials. Please try again.",
-        variant: "destructive"
+        description: "Network error. Please try again.",
+        variant: "destructive",
       });
     }
   };
@@ -49,7 +103,7 @@ export default function Login() {
       <div className="w-full max-w-sm neumorphic p-8">
         <div className="mb-8 text-center">
           <img
-            src="/logo.png"
+            src="/logo.jpg"
             alt="R1 Fuel/Oil Logo"
             className="w-24 h-24 mx-auto mb-4 object-contain drop-shadow-lg"
           />
@@ -60,21 +114,21 @@ export default function Login() {
         <form onSubmit={handleSubmit} className="space-y-6">
           <div className="space-y-2">
             <Label htmlFor="username" className="text-foreground font-medium ml-1">Username</Label>
-            <Input 
+            <Input
               id="username"
-              type="text" 
+              type="text"
               value={username}
               onChange={(e) => setUsername(e.target.value)}
               className="h-14 rounded-2xl neumorphic-inset border-none bg-background px-6 text-lg placeholder:text-muted-foreground/50 focus-visible:ring-primary"
               placeholder="station_id"
             />
           </div>
-          
+
           <div className="space-y-2">
             <Label htmlFor="password" className="text-foreground font-medium ml-1">Password</Label>
-            <Input 
+            <Input
               id="password"
-              type="password" 
+              type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="h-14 rounded-2xl neumorphic-inset border-none bg-background px-6 text-lg placeholder:text-muted-foreground/50 focus-visible:ring-primary"
@@ -82,8 +136,8 @@ export default function Login() {
             />
           </div>
 
-          <Button 
-            type="submit" 
+          <Button
+            type="submit"
             disabled={loginMutation.isPending}
             className="w-full h-14 rounded-full bg-primary text-primary-foreground text-lg font-bold primary-glow border-none hover:bg-primary/90 mt-4"
           >

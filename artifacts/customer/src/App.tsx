@@ -1,0 +1,536 @@
+import { useState, useEffect, useRef } from 'react';
+import { QRCodeSVG } from 'qrcode.react';
+import './index.css';
+
+// ── Types ─────────────────────────────────────────────────────────────────
+
+interface Customer {
+  id: number;
+  fullName: string;
+  phone: string;
+  points: number;
+  qrCode: string;
+  stationName: string;
+}
+
+interface Reward {
+  id: number;
+  name: string;
+  imageUrl: string | null;
+  pointsRequired: number;
+  description: string | null;
+  isActive: boolean;
+}
+
+interface PointRate {
+  id: number;
+  fuelType: string;
+  multiplier: number;
+}
+
+interface Station {
+  id: number;
+  name: string;
+}
+
+// ── QR Download ───────────────────────────────────────────────────────────
+
+function downloadQR(qrValue: string, name: string) {
+  const svg = document.getElementById('customer-qr-svg');
+  if (!svg) return;
+  const serializer = new XMLSerializer();
+  const svgStr = serializer.serializeToString(svg);
+  const canvas = document.createElement('canvas');
+  canvas.width = 300;
+  canvas.height = 300;
+  const ctx = canvas.getContext('2d')!;
+  const img = new Image();
+  img.onload = () => {
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, 300, 300);
+    ctx.drawImage(img, 0, 0, 300, 300);
+    const a = document.createElement('a');
+    a.download = `r1-qr-${name.replace(/\s/g, '-')}.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+  };
+  img.src = 'data:image/svg+xml;base64,' + btoa(svgStr);
+}
+
+// ── Shared UI ─────────────────────────────────────────────────────────────
+
+function Spinner() {
+  return (
+    <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+  );
+}
+
+// ── HOME TAB ──────────────────────────────────────────────────────────────
+
+function HomeTab() {
+  const [query, setQuery] = useState('');
+  const [results, setResults] = useState<Customer[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [selected, setSelected] = useState<Customer | null>(null);
+  const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+  async function search(q: string) {
+    if (q.trim().length < 2) { setResults([]); return; }
+    setLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/public/customers/search?q=${encodeURIComponent(q)}`);
+      const data = await r.json();
+      setResults(Array.isArray(data) ? data : []);
+    } catch { setResults([]); }
+    finally { setLoading(false); }
+  }
+
+  function handleInput(v: string) {
+    setQuery(v);
+    setSelected(null);
+    if (debounce.current) clearTimeout(debounce.current);
+    debounce.current = setTimeout(() => search(v), 400);
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="text-center pt-2">
+        <h2 className="text-xl font-bold text-foreground">Find Your Profile</h2>
+        <p className="text-sm text-muted-foreground mt-1">Search by full name or phone number</p>
+      </div>
+
+      {/* Search input */}
+      <div className="relative">
+        <input
+          type="search"
+          value={query}
+          onChange={e => handleInput(e.target.value)}
+          placeholder="e.g. Juan Dela Cruz or 09171234567"
+          className="w-full h-14 rounded-2xl neumorphic-inset border-none bg-background px-5 text-base placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary pr-12"
+        />
+        {loading && <div className="absolute right-4 top-4"><Spinner /></div>}
+      </div>
+
+      {/* Results list */}
+      {!selected && results.length > 0 && (
+        <div className="space-y-2">
+          {results.map(c => (
+            <button
+              key={c.id}
+              onClick={() => { setSelected(c); setResults([]); }}
+              className="w-full neumorphic px-5 py-4 text-left flex flex-col gap-0.5 hover:scale-[1.01] transition-transform active:scale-[0.99]"
+            >
+              <span className="font-bold text-foreground">{c.fullName}</span>
+              <span className="text-sm text-muted-foreground">{c.phone} · {c.stationName}</span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {query.length >= 2 && !loading && results.length === 0 && !selected && (
+        <p className="text-center text-muted-foreground text-sm py-4">No customers found</p>
+      )}
+
+      {/* Profile card */}
+      {selected && (
+        <div className="neumorphic p-6 flex flex-col items-center gap-5">
+          {/* QR */}
+          <div className="neumorphic-inset p-4 rounded-2xl">
+            <QRCodeSVG
+              id="customer-qr-svg"
+              value={selected.qrCode}
+              size={180}
+              bgColor="#ffffff"
+              fgColor="#1a1a2e"
+              level="M"
+            />
+          </div>
+
+          {/* Info */}
+          <div className="text-center w-full">
+            <p className="text-xl font-bold text-foreground">{selected.fullName}</p>
+            <p className="text-muted-foreground text-sm mt-0.5">{selected.phone}</p>
+            <p className="text-xs text-muted-foreground mt-0.5">📍 {selected.stationName}</p>
+          </div>
+
+          {/* Points badge */}
+          <div className="neumorphic-inset w-full px-5 py-3 flex items-center justify-between rounded-2xl">
+            <span className="text-sm font-semibold text-muted-foreground">Loyalty Points</span>
+            <span className="text-2xl font-bold text-primary">{selected.points.toLocaleString()}</span>
+          </div>
+
+          {/* QR code value display */}
+          <div className="neumorphic-inset w-full px-4 py-3 rounded-2xl">
+            <p className="text-xs text-muted-foreground font-semibold mb-0.5">QR Code</p>
+            <p className="text-sm font-mono text-foreground break-all">{selected.qrCode}</p>
+          </div>
+
+          {/* Download button */}
+          <button
+            onClick={() => downloadQR(selected.qrCode, selected.fullName)}
+            className="w-full h-12 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
+          >
+            ⬇ Download QR as Image
+          </button>
+
+          <button
+            onClick={() => { setSelected(null); setQuery(''); }}
+            className="text-sm text-muted-foreground underline"
+          >
+            Search again
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── REWARDS TAB ───────────────────────────────────────────────────────────
+
+function RewardsTab() {
+  const [rewards, setRewards] = useState<Reward[]>([]);
+  const [loading, setLoading] = useState(true);
+  const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+  useEffect(() => {
+    fetch(`${BASE}/api/rewards/active`)
+      .then(r => r.json())
+      .then(d => setRewards(Array.isArray(d) ? d : []))
+      .catch(() => setRewards([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="text-center pt-2">
+        <h2 className="text-xl font-bold text-foreground">Active Rewards</h2>
+        <p className="text-sm text-muted-foreground mt-1">Redeem your points for these rewards at any R1 station</p>
+      </div>
+
+      {loading ? (
+        <div className="flex justify-center py-10"><Spinner /></div>
+      ) : rewards.length === 0 ? (
+        <div className="neumorphic py-12 flex flex-col items-center gap-3 text-muted-foreground">
+          <span className="text-4xl">🎁</span>
+          <p className="font-semibold">No rewards available yet</p>
+          <p className="text-sm">Check back soon!</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {rewards.map(r => (
+            <div key={r.id} className="neumorphic overflow-hidden">
+              {r.imageUrl && (
+                <img src={r.imageUrl} alt={r.name} className="w-full h-40 object-cover" />
+              )}
+              <div className="p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <h3 className="font-bold text-foreground text-base">{r.name}</h3>
+                  <span className="shrink-0 bg-primary/10 text-primary font-bold text-sm px-3 py-1 rounded-full whitespace-nowrap">
+                    {r.pointsRequired.toLocaleString()} pts
+                  </span>
+                </div>
+                {r.description && (
+                  <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{r.description}</p>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── MECHANICS TAB ─────────────────────────────────────────────────────────
+
+function MechanicsTab() {
+  const [rates, setRates] = useState<PointRate[]>([]);
+  const [loading, setLoading] = useState(true);
+  const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+  useEffect(() => {
+    fetch(`${BASE}/api/point-rates`)
+      .then(r => r.json())
+      .then(d => setRates(Array.isArray(d) ? d : []))
+      .catch(() => setRates([]))
+      .finally(() => setLoading(false));
+  }, []);
+
+  const rateMap = Object.fromEntries(rates.map(r => [r.fuelType, r.multiplier]));
+
+  const fuelInfo: { key: string; label: string; icon: string; color: string }[] = [
+    { key: 'unleaded', label: 'Unleaded', icon: '⛽', color: 'bg-blue-50 text-blue-700' },
+    { key: 'diesel', label: 'Diesel', icon: '🚛', color: 'bg-amber-50 text-amber-700' },
+    { key: 'premium', label: 'Premium', icon: '✨', color: 'bg-purple-50 text-purple-700' },
+  ];
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="text-center pt-2">
+        <h2 className="text-xl font-bold text-foreground">How It Works</h2>
+        <p className="text-sm text-muted-foreground mt-1">Earn and redeem points at any R1 Fuel station</p>
+      </div>
+
+      {/* Earning rules */}
+      <div className="neumorphic p-5 space-y-4">
+        <h3 className="font-bold text-foreground flex items-center gap-2">⚡ Earning Points</h3>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          Every litre of fuel you purchase earns you loyalty points. The number of points depends on the fuel type:
+        </p>
+
+        {loading ? (
+          <div className="flex justify-center py-4"><Spinner /></div>
+        ) : (
+          <div className="space-y-2">
+            {fuelInfo.map(f => (
+              <div key={f.key} className="neumorphic-inset px-4 py-3 flex items-center justify-between">
+                <span className="font-semibold text-foreground flex items-center gap-2">
+                  <span>{f.icon}</span> {f.label}
+                </span>
+                <span className={`font-bold text-lg px-3 py-0.5 rounded-full ${f.color}`}>
+                  ×{rateMap[f.key] ?? '–'}
+                  <span className="text-xs font-normal ml-1">per litre</span>
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="neumorphic-inset px-4 py-3 rounded-2xl text-sm text-muted-foreground">
+          <strong className="text-foreground">Example:</strong> Buy 10L of Premium fuel →
+          10 × {rateMap['premium'] ?? 2} = <strong className="text-primary">{10 * (rateMap['premium'] ?? 2)} points</strong>
+        </div>
+      </div>
+
+      {/* Redeeming */}
+      <div className="neumorphic p-5 space-y-3">
+        <h3 className="font-bold text-foreground flex items-center gap-2">🎁 Redeeming Points</h3>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          Once you have enough points, you can redeem them for rewards at any R1 station. Just show your QR code to the station staff.
+        </p>
+        <div className="neumorphic-inset px-4 py-3 rounded-2xl text-sm text-muted-foreground">
+          <strong className="text-foreground">How to redeem:</strong>
+          <ol className="list-decimal list-inside mt-2 space-y-1">
+            <li>Visit any R1 station</li>
+            <li>Show your QR code from the Home tab</li>
+            <li>Ask staff to process your redemption</li>
+            <li>Enjoy your reward!</li>
+          </ol>
+        </div>
+      </div>
+
+      {/* How to join */}
+      <div className="neumorphic p-5 space-y-3">
+        <h3 className="font-bold text-foreground flex items-center gap-2">📝 How to Join</h3>
+        <p className="text-sm text-muted-foreground leading-relaxed">
+          Not yet a member? Register in the <strong>Register</strong> tab or ask any R1 station staff to enrol you. It's free and instant!
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// ── REGISTER TAB ──────────────────────────────────────────────────────────
+
+function RegisterTab() {
+  const [stations, setStations] = useState<Station[]>([]);
+  const [form, setForm] = useState({ fullName: '', phone: '', stationId: '' });
+  const [loading, setLoading] = useState(false);
+  const [success, setSuccess] = useState<{ fullName: string; qrCode: string; points: number } | null>(null);
+  const [error, setError] = useState('');
+  const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+  useEffect(() => {
+    fetch(`${BASE}/api/public/stations`)
+      .then(r => r.json())
+      .then(d => setStations(Array.isArray(d) ? d : []))
+      .catch(() => setStations([]));
+  }, []);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setError('');
+    if (!form.fullName.trim() || !form.phone || !form.stationId) {
+      setError('All fields are required.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const r = await fetch(`${BASE}/api/public/customers/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          fullName: form.fullName.trim(),
+          phone: form.phone,
+          stationId: parseInt(form.stationId),
+        }),
+      });
+      const data = await r.json();
+      if (!r.ok) { setError(data.error ?? 'Registration failed.'); return; }
+      setSuccess({ fullName: data.fullName, qrCode: data.qrCode, points: data.points });
+    } catch { setError('Network error. Please try again.'); }
+    finally { setLoading(false); }
+  }
+
+  if (success) {
+    return (
+      <div className="flex flex-col items-center gap-5 py-4">
+        <div className="text-center">
+          <div className="text-4xl mb-2">🎉</div>
+          <h2 className="text-xl font-bold text-foreground">Welcome, {success.fullName}!</h2>
+          <p className="text-sm text-muted-foreground mt-1">You're now a member of the R1 Loyalty Program</p>
+        </div>
+
+        <div className="neumorphic p-5 flex flex-col items-center gap-4 w-full">
+          <div className="neumorphic-inset p-4 rounded-2xl">
+            <QRCodeSVG
+              id="customer-qr-svg"
+              value={success.qrCode}
+              size={180}
+              bgColor="#ffffff"
+              fgColor="#1a1a2e"
+              level="M"
+            />
+          </div>
+          <div className="text-center">
+            <p className="text-sm text-muted-foreground">Your QR Code</p>
+            <p className="text-xs font-mono text-foreground mt-1">{success.qrCode}</p>
+          </div>
+          <button
+            onClick={() => downloadQR(success.qrCode, success.fullName)}
+            className="w-full h-12 rounded-full bg-primary text-white font-bold primary-glow"
+          >
+            ⬇ Download QR Code
+          </button>
+        </div>
+
+        <button
+          onClick={() => { setSuccess(null); setForm({ fullName: '', phone: '', stationId: '' }); }}
+          className="text-sm text-muted-foreground underline"
+        >
+          Register another account
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex flex-col gap-5">
+      <div className="text-center pt-2">
+        <h2 className="text-xl font-bold text-foreground">Register</h2>
+        <p className="text-sm text-muted-foreground mt-1">Join the R1 Loyalty Program — it's free!</p>
+      </div>
+
+      <form onSubmit={handleSubmit} className="neumorphic p-6 space-y-4">
+        <div className="space-y-1.5">
+          <label className="text-sm font-semibold text-foreground block">Full Name</label>
+          <input
+            type="text"
+            value={form.fullName}
+            onChange={e => setForm(f => ({ ...f, fullName: e.target.value }))}
+            placeholder="Juan Dela Cruz"
+            className="w-full h-13 rounded-2xl neumorphic-inset border-none bg-background px-5 text-base placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-sm font-semibold text-foreground block">PH Mobile Number</label>
+          <input
+            type="tel"
+            value={form.phone}
+            onChange={e => setForm(f => ({ ...f, phone: e.target.value }))}
+            placeholder="09171234567"
+            className="w-full h-13 rounded-2xl neumorphic-inset border-none bg-background px-5 text-base placeholder:text-muted-foreground/50 focus:outline-none focus:ring-2 focus:ring-primary"
+          />
+          <p className="text-xs text-muted-foreground px-1">Format: 09XXXXXXXXX</p>
+        </div>
+
+        <div className="space-y-1.5">
+          <label className="text-sm font-semibold text-foreground block">Nearest R1 Station</label>
+          <select
+            value={form.stationId}
+            onChange={e => setForm(f => ({ ...f, stationId: e.target.value }))}
+            className="w-full h-13 rounded-2xl neumorphic-inset border-none bg-background px-5 text-base text-foreground focus:outline-none focus:ring-2 focus:ring-primary"
+          >
+            <option value="">Select your nearest station…</option>
+            {stations.map(s => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
+          </select>
+        </div>
+
+        {error && (
+          <div className="neumorphic-inset px-4 py-3 rounded-xl text-sm text-destructive font-semibold">
+            {error}
+          </div>
+        )}
+
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full h-14 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 disabled:opacity-60 hover:bg-red-500 transition-colors mt-2"
+        >
+          {loading ? <Spinner /> : '📝 Register Now'}
+        </button>
+      </form>
+    </div>
+  );
+}
+
+// ── MAIN APP ──────────────────────────────────────────────────────────────
+
+const TABS = [
+  { id: 'home', label: 'Home', icon: '🏠' },
+  { id: 'rewards', label: 'Rewards', icon: '🎁' },
+  { id: 'mechanics', label: 'Mechanics', icon: 'ℹ️' },
+  { id: 'register', label: 'Register', icon: '📝' },
+] as const;
+
+type TabId = typeof TABS[number]['id'];
+
+export default function App() {
+  const [tab, setTab] = useState<TabId>('home');
+
+  return (
+    <div className="min-h-[100dvh] flex flex-col bg-background max-w-md mx-auto relative">
+      {/* Header */}
+      <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10">
+        <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center shrink-0 shadow-[0_4px_10px_rgba(245,56,56,0.35)]">
+          <span className="text-white font-bold text-sm">R1</span>
+        </div>
+        <div>
+          <h1 className="text-base font-bold text-foreground leading-tight">R1 Loyalty</h1>
+          <p className="text-xs text-muted-foreground leading-tight">Customer Portal</p>
+        </div>
+      </header>
+
+      {/* Content */}
+      <main className="flex-1 overflow-y-auto px-4 py-4 pb-24">
+        {tab === 'home' && <HomeTab />}
+        {tab === 'rewards' && <RewardsTab />}
+        {tab === 'mechanics' && <MechanicsTab />}
+        {tab === 'register' && <RegisterTab />}
+      </main>
+
+      {/* Bottom nav */}
+      <nav className="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md neumorphic rounded-none rounded-t-3xl px-2 py-2 flex z-10">
+        {TABS.map(t => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            className={`flex-1 flex flex-col items-center gap-0.5 py-2 rounded-2xl transition-all ${
+              tab === t.id
+                ? 'neumorphic-inset text-primary'
+                : 'text-muted-foreground'
+            }`}
+          >
+            <span className="text-xl">{t.icon}</span>
+            <span className="text-[11px] font-semibold">{t.label}</span>
+          </button>
+        ))}
+      </nav>
+    </div>
+  );
+}

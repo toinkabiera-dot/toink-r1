@@ -10,6 +10,10 @@ import StationDetail from "@/pages/stations/detail";
 import Customers from "@/pages/customers/index";
 import Analytics from "@/pages/analytics/index";
 import Settings from "@/pages/settings/index";
+import PointRates from "@/pages/point-rates/index";
+import Rewards from "@/pages/rewards/index";
+import Devices from "@/pages/devices/index";
+import Subaccounts from "@/pages/subaccounts/index";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -30,6 +34,10 @@ function Router() {
       <Route path="/stations/:id" component={StationDetail} />
       <Route path="/customers" component={Customers} />
       <Route path="/analytics" component={Analytics} />
+      <Route path="/point-rates" component={PointRates} />
+      <Route path="/rewards" component={Rewards} />
+      <Route path="/devices" component={Devices} />
+      <Route path="/subaccounts" component={Subaccounts} />
       <Route path="/settings" component={Settings} />
       <Route component={NotFound} />
     </Switch>
