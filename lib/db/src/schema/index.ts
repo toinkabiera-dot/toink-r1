@@ -55,3 +55,58 @@ export const transactionsTable = pgTable("transactions", {
 });
 
 export type Transaction = typeof transactionsTable.$inferSelect;
+
+// ── NEW TABLES ────────────────────────────────────────────────────────────
+
+export const pointRatesTable = pgTable("point_rates", {
+  id: serial("id").primaryKey(),
+  fuelType: text("fuel_type", { enum: ["unleaded", "diesel", "premium"] }).notNull().unique(),
+  multiplier: real("multiplier").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type PointRate = typeof pointRatesTable.$inferSelect;
+
+export const rewardsTable = pgTable("rewards", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  imageUrl: text("image_url"),
+  pointsRequired: real("points_required").notNull(),
+  description: text("description"),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type Reward = typeof rewardsTable.$inferSelect;
+
+export const stationDevicesTable = pgTable("station_devices", {
+  id: serial("id").primaryKey(),
+  stationId: integer("station_id").references(() => stationsTable.id, { onDelete: "cascade" }).notNull(),
+  deviceId: text("device_id").notNull(),
+  brandModel: text("brand_model"),
+  lastActive: timestamp("last_active").defaultNow().notNull(),
+  isActive: boolean("is_active").default(true).notNull(),
+});
+
+export type StationDevice = typeof stationDevicesTable.$inferSelect;
+
+export const stationSettingsTable = pgTable("station_settings", {
+  id: serial("id").primaryKey(),
+  stationId: integer("station_id").references(() => stationsTable.id, { onDelete: "cascade" }).notNull().unique(),
+  maxDevices: integer("max_devices").default(3).notNull(),
+});
+
+export type StationSettings = typeof stationSettingsTable.$inferSelect;
+
+export const adminSubaccountsTable = pgTable("admin_subaccounts", {
+  id: serial("id").primaryKey(),
+  username: text("username").notNull().unique(),
+  password: text("password").notNull(),
+  fullName: text("full_name").notNull(),
+  permissionsJson: text("permissions_json").notNull().default('{}'),
+  allowedStations: text("allowed_stations").notNull().default('[]'),
+  isActive: boolean("is_active").default(true).notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type AdminSubaccount = typeof adminSubaccountsTable.$inferSelect;

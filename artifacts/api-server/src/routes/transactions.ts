@@ -1,12 +1,18 @@
 import { Router } from "express";
 import { eq, desc, and, gte, lte } from "drizzle-orm";
-import { db, customersTable, transactionsTable, staffTable } from "@workspace/db";
+import { db, customersTable, transactionsTable, staffTable, pointRatesTable } from "@workspace/db";
 import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
 
 const router = Router();
 
-function calcPoints(fuelType: string, amount: number): number {
-  const multiplier = fuelType === "premium" ? 2 : 1;
+async function calcPoints(fuelType: string, amount: number): Promise<number> {
+  // Use live rates from DB; fall back to defaults if not seeded yet
+  const rates = await db.select().from(pointRatesTable);
+  const rateMap: Record<string, number> = { unleaded: 1, diesel: 1, premium: 2 };
+  for (const r of rates) {
+    rateMap[r.fuelType] = r.multiplier;
+  }
+  const multiplier = rateMap[fuelType] ?? 1;
   return amount * multiplier;
 }
 
@@ -23,7 +29,7 @@ router.post("/customers/:customerId/earn", async (req, res) => {
   if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
   const customer = customers[0];
 
-  const pointsEarned = calcPoints(fuelType, amount);
+  const pointsEarned = await calcPoints(fuelType, amount);
   const balanceAfter = customer.points + pointsEarned;
 
   await db.update(customersTable).set({ points: balanceAfter }).where(eq(customersTable.id, customerId));
