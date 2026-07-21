@@ -35,7 +35,7 @@ interface Station {
   name: string;
 }
 
-// ── QR Download ───────────────────────────────────────────────────────────
+// ── QR Download (used by RegisterTab) ─────────────────────────────────────
 
 function downloadQR(qrValue: string, name: string) {
   const svg = document.getElementById('customer-qr-svg');
@@ -57,6 +57,69 @@ function downloadQR(qrValue: string, name: string) {
     a.click();
   };
   img.src = 'data:image/svg+xml;base64,' + btoa(svgStr);
+}
+
+// ── Download as Image (used by HomeTab profile card) ───────────────────────
+// Output contains ONLY: logo · customer full name · QR code
+
+async function downloadAsImage(name: string) {
+  const svgEl = document.getElementById('home-profile-qr');
+  if (!svgEl) return;
+
+  const serializer = new XMLSerializer();
+  const svgStr = serializer.serializeToString(svgEl);
+
+  function loadImg(src: string): Promise<HTMLImageElement> {
+    return new Promise(resolve => {
+      const i = new Image();
+      i.crossOrigin = 'anonymous';
+      i.onload = () => resolve(i);
+      i.onerror = () => resolve(i); // proceed even if logo fails
+      i.src = src;
+    });
+  }
+
+  const [qrImg, logoImg] = await Promise.all([
+    loadImg('data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgStr)))),
+    loadImg(window.location.origin + '/customer/r1-logo.png'),
+  ]);
+
+  const W = 400;
+  const LOGO = 80;
+  const QR = 220;
+  const PAD = 36;
+  const NAME_H = 36;
+  const GAP = 14;
+  const H = PAD + LOGO + GAP + NAME_H + GAP + QR + PAD;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  // White background
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(0, 0, W, H);
+
+  // Logo centred at top
+  ctx.drawImage(logoImg, (W - LOGO) / 2, PAD, LOGO, LOGO);
+
+  // Customer name
+  ctx.font = 'bold 22px Inter, Arial, sans-serif';
+  ctx.fillStyle = '#1a1a2e';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, W / 2, PAD + LOGO + GAP + NAME_H / 2, W - PAD * 2);
+
+  // QR code
+  const qrX = (W - QR) / 2;
+  const qrY = PAD + LOGO + GAP + NAME_H + GAP;
+  ctx.drawImage(qrImg, qrX, qrY, QR, QR);
+
+  const a = document.createElement('a');
+  a.download = `r1-loyalty-${name.replace(/\s+/g, '-')}.png`;
+  a.href = canvas.toDataURL('image/png');
+  a.click();
 }
 
 // ── Shared UI ─────────────────────────────────────────────────────────────
@@ -138,10 +201,16 @@ function HomeTab() {
       {/* Profile card */}
       {selected && (
         <div className="neumorphic p-6 flex flex-col items-center gap-5">
-          {/* QR */}
+          {/* Logo */}
+          <img src="/customer/r1-logo.png" alt="R1 Loyalty" className="w-16 h-16 object-contain drop-shadow-md" />
+
+          {/* Customer full name */}
+          <p className="text-xl font-bold text-foreground text-center">{selected.full_name}</p>
+
+          {/* QR code */}
           <div className="neumorphic-inset p-4 rounded-2xl">
             <QRCodeSVG
-              id="customer-qr-svg"
+              id="home-profile-qr"
               value={selected.qr_code}
               size={180}
               bgColor="#ffffff"
@@ -150,31 +219,18 @@ function HomeTab() {
             />
           </div>
 
-          {/* Info */}
-          <div className="text-center w-full">
-            <p className="text-xl font-bold text-foreground">{selected.full_name}</p>
-            <p className="text-muted-foreground text-sm mt-0.5">{selected.phone}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">📍 {selected.station_name}</p>
-          </div>
-
-          {/* Points badge */}
+          {/* Points balance */}
           <div className="neumorphic-inset w-full px-5 py-3 flex items-center justify-between rounded-2xl">
             <span className="text-sm font-semibold text-muted-foreground">Loyalty Points</span>
             <span className="text-2xl font-bold text-primary">{selected.points.toLocaleString()}</span>
           </div>
 
-          {/* QR code value display */}
-          <div className="neumorphic-inset w-full px-4 py-3 rounded-2xl">
-            <p className="text-xs text-muted-foreground font-semibold mb-0.5">QR Code</p>
-            <p className="text-sm font-mono text-foreground break-all">{selected.qr_code}</p>
-          </div>
-
           {/* Download button */}
           <button
-            onClick={() => downloadQR(selected.qr_code, selected.full_name)}
+            onClick={() => downloadAsImage(selected.full_name)}
             className="w-full h-12 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
           >
-            ⬇ Download QR as Image
+            ⬇ Download as Image
           </button>
 
           <button
