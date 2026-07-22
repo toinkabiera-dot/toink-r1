@@ -4,12 +4,23 @@ A fuel-station loyalty system: staff use the Mobile Web app at each station to s
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+Workflows (managed by Replit — restart via the workflow panel or `WorkflowsRestart`):
+- `artifacts/api-server: API Server` — Express API, binds to `$PORT`
+- `artifacts/admin: web` — HQ Admin Web (Vite dev server), preview at `/admin/`
+- `artifacts/mobile: web` — Station Mobile Web (Vite dev server), preview at `/`
+- `artifacts/customer: web` — Customer Web (Vite dev server), preview at `/customer/`
+
+Other useful commands:
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- `pnpm --filter db run push` — push DB schema changes to dev database (drizzle-kit push)
+
+Environment:
+- `DATABASE_URL` — runtime-managed by Replit (PostgreSQL, auto-provisioned; do not set manually)
+- `SESSION_SECRET` — secret, already set
+- `UNISMS_API_KEY` — secret needed for SMS redemption flows (set via Replit Secrets)
+- `SMS_PIN_EXPIRE_MIN` / `UNISOFTSMS_SENDER_ID` — shared env vars, already set
 
 ## Stack
 
