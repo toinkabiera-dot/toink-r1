@@ -1,5 +1,6 @@
+import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, Smartphone, UserCog, Gauge } from "lucide-react";
+import { LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, Smartphone, UserCog, Gauge, Menu, X } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
 interface LayoutProps {
@@ -9,6 +10,7 @@ interface LayoutProps {
 export function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
   const { isMaster, permissions } = useAuth();
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -31,11 +33,46 @@ export function Layout({ children }: LayoutProps) {
 
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
+      {/* ── Hamburger button – mobile only ───────────────────────── */}
+      <button
+        className="md:hidden fixed top-4 left-4 z-50 w-11 h-11 flex items-center justify-center bg-card rounded-2xl shadow-neumorphic"
+        onClick={() => setMobileMenuOpen(true)}
+        aria-label="Open menu"
+      >
+        <Menu className="w-5 h-5 text-foreground" />
+      </button>
+
+      {/* ── Backdrop – mobile only, closes menu on outside tap ───── */}
+      {mobileMenuOpen && (
+        <div
+          className="md:hidden fixed inset-0 bg-black/30 z-30 backdrop-blur-sm"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
       {/* Sidebar */}
-      <aside className="w-full md:w-64 bg-card md:h-screen md:sticky top-0 shadow-neumorphic z-10 flex flex-col">
+      <aside
+        className={[
+          // ── existing desktop classes (unchanged) ──
+          "w-full md:w-64 bg-card md:h-screen md:sticky top-0 shadow-neumorphic z-10 flex flex-col",
+          // ── added mobile slide-in overlay ──
+          "max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-40 max-md:w-72",
+          "max-md:transition-transform max-md:duration-300 max-md:ease-in-out",
+          mobileMenuOpen ? "max-md:translate-x-0" : "max-md:-translate-x-full",
+        ].join(" ")}
+      >
         <div className="p-6 flex items-center justify-center border-b border-badge-outline">
           <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-12 h-12 object-contain drop-shadow-md" />
           <h1 className="ml-4 text-xl font-bold text-foreground">HQ Admin</h1>
+          {/* ── Close button inside sidebar header – mobile only ── */}
+          <button
+            className="md:hidden ml-auto w-9 h-9 flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-secondary/50 transition-colors"
+            onClick={() => setMobileMenuOpen(false)}
+            aria-label="Close menu"
+          >
+            <X className="w-5 h-5" />
+          </button>
         </div>
         
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
@@ -45,6 +82,7 @@ export function Layout({ children }: LayoutProps) {
             return (
               <Link key={item.href} href={item.href}>
                 <div
+                  onClick={() => setMobileMenuOpen(false)}
                   className={`flex items-center gap-3 px-4 py-2.5 rounded-2xl cursor-pointer transition-all ${
                     isActive 
                       ? "neumorphic-inset text-primary font-semibold" 
@@ -61,7 +99,7 @@ export function Layout({ children }: LayoutProps) {
       </aside>
 
       {/* Main Content */}
-      <main className="flex-1 p-6 md:p-10 max-w-7xl mx-auto w-full">
+      <main className="flex-1 p-6 md:p-10 max-w-7xl mx-auto w-full max-md:pt-20">
         {children}
       </main>
     </div>
