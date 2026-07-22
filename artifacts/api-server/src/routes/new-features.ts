@@ -378,6 +378,15 @@ router.get("/public/customers/search", async (req, res) => {
   const term = q.trim();
   const { ilike, or } = await import("drizzle-orm");
 
+  // Normalize the search term so +63/63/0/9 phone prefixes all match
+  // regardless of which format was stored during registration
+  const normalizedTerm = normalizePhone(term);
+
+  const phoneConditions = [ilike(customersTable.phone, `%${term}%`)];
+  if (normalizedTerm && normalizedTerm !== term) {
+    phoneConditions.push(ilike(customersTable.phone, `%${normalizedTerm}%`));
+  }
+
   const rows = await db
     .select({
       id: customersTable.id,
@@ -394,7 +403,7 @@ router.get("/public/customers/search", async (req, res) => {
     .where(
       or(
         ilike(customersTable.fullName, `%${term}%`),
-        ilike(customersTable.phone, `%${term}%`),
+        ...phoneConditions,
       )!,
     )
     .limit(20);

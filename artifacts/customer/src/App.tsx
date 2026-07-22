@@ -139,7 +139,7 @@ function HomeTab() {
   const [selected, setSelected] = useState<Customer | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+  const BASE = '';
 
   async function search(q: string) {
     if (q.trim().length < 2) { setResults([]); return; }
@@ -250,7 +250,7 @@ function HomeTab() {
 function RewardsTab() {
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [loading, setLoading] = useState(true);
-  const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+  const BASE = '';
 
   useEffect(() => {
     fetch(`${BASE}/api/rewards/active`)
@@ -306,7 +306,7 @@ function RewardsTab() {
 function MechanicsTab() {
   const [rates, setRates] = useState<PointRate[]>([]);
   const [loading, setLoading] = useState(true);
-  const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+  const BASE = '';
 
   useEffect(() => {
     fetch(`${BASE}/api/point-rates`)
@@ -398,7 +398,7 @@ function RegisterTab() {
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState<{ full_name: string; qr_code: string; points: number } | null>(null);
   const [error, setError] = useState('');
-  const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+  const BASE = '';
 
   useEffect(() => {
     fetch(`${BASE}/api/public/stations`)
