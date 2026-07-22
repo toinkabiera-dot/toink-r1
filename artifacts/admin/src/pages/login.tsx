@@ -8,7 +8,6 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
-import { ShieldAlert } from "lucide-react";
 
 const loginSchema = z.object({
   username: z.string().min(1, "Username is required"),
@@ -59,9 +58,7 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md neumorphic p-8 md:p-12 flex flex-col items-center">
-        <div className="w-16 h-16 rounded-full bg-primary flex items-center justify-center shadow-[0_8px_16px_rgba(245,56,56,0.3)] mb-6">
-          <ShieldAlert className="text-white w-8 h-8" />
-        </div>
+        <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-20 h-20 object-contain drop-shadow-md mb-6" />
         
         <h1 className="text-3xl font-bold text-foreground mb-2">HQ Command</h1>
         <p className="text-muted-foreground mb-8 text-center">Enter your credentials to access the command center.</p>
