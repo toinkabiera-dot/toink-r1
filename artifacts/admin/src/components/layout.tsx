@@ -98,7 +98,7 @@ export function Layout({ children }: LayoutProps) {
         </nav>
 
         {/* Logout button — shown for master admin or sub-accounts with canLogout permission */}
-        {(isMaster || permissions.canLogout) && (
+        {(!isMaster && permissions.canLogout) && (
           <div className="p-4 border-t border-badge-outline">
             <button
               onClick={() => { setMobileMenuOpen(false); logout(); }}
