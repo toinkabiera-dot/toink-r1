@@ -1,6 +1,7 @@
 import { useState, useMemo, useRef, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
+import { useAuth } from "@/lib/auth";
 import {
   useListAdminCustomers,
   getListAdminCustomersQueryKey,
