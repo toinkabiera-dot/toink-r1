@@ -13,6 +13,7 @@ import EarnPoints from "@/pages/earn";
 import RedeemPoints from "@/pages/redeem";
 import Scan from "@/pages/scan";
 import TransactionHistory from "@/pages/transactions";
+import FuelLevel from "@/pages/fuel-level";
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -37,6 +38,7 @@ function Router() {
         <Route path="/redeem/:customerId" component={RedeemPoints} />
         <Route path="/scan" component={Scan} />
         <Route path="/transactions" component={TransactionHistory} />
+        <Route path="/fuel-level" component={FuelLevel} />
         <Route path="/" component={Login} />
         <Route component={NotFound} />
       </Switch>

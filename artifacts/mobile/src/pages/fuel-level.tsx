@@ -1,0 +1,454 @@
+import { useState, useEffect, useCallback } from 'react';
+import { useLocation } from 'wouter';
+import { getStationSession, getStaffSession } from '@/lib/session';
+import { PinPad } from '@/components/PinPad';
+import { Button } from '@/components/ui/button';
+import { useToast } from '@/hooks/use-toast';
+import { ArrowLeft, Wifi, WifiOff, History, ChevronDown, ChevronUp, Loader2, Save } from 'lucide-react';
+
+// ── Constants ─────────────────────────────────────────────────────────────────
+
+const SHIFTS = [
+  { id: '06:00-13:00' as const, label: '6AM – 1PM' },
+  { id: '13:00-17:30' as const, label: '1PM – 5:30PM' },
+  { id: '17:30-06:00' as const, label: '5:30PM – 6AM' },
+];
+type ShiftId = '06:00-13:00' | '13:00-17:30' | '17:30-06:00';
+
+const FUEL_TYPES = [
+  { id: 'unleaded' as const, label: 'Unleaded', color: '#22c55e' },
+  { id: 'diesel' as const, label: 'Diesel', color: '#eab308' },
+  { id: 'premium' as const, label: 'Premium', color: '#ef4444' },
+];
+type FuelTypeId = 'unleaded' | 'diesel' | 'premium';
+
+const OFFLINE_KEY = 'fuelLevelOfflineQueue';
+
+// ── Offline helpers ───────────────────────────────────────────────────────────
+
+interface OfflineItem {
+  id: string;
+  stationId: number;
+  staffId: number;
+  shift: ShiftId;
+  shiftDate: string;
+  entries: {
+    fuelType: FuelTypeId;
+    beginningLevel: number;
+    sales: number;
+    calculatedEnding: number;
+    actualEnding: number;
+    variance: number;
+  }[];
+  savedAt: string;
+}
+
+function getQueue(): OfflineItem[] {
+  try { return JSON.parse(localStorage.getItem(OFFLINE_KEY) || '[]'); } catch { return []; }
+}
+function setQueue(q: OfflineItem[]) { localStorage.setItem(OFFLINE_KEY, JSON.stringify(q)); }
+function enqueue(item: OfflineItem) {
+  // Replace any existing entry for same station+shift+date
+  const q = getQueue().filter(i => !(i.stationId === item.stationId && i.shift === item.shift && i.shiftDate === item.shiftDate));
+  setQueue([...q, item]);
+}
+
+// ── Helpers ───────────────────────────────────────────────────────────────────
+
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function calcEnd(begin: string, sales: string): number | null {
+  const b = parseFloat(begin), s = parseFloat(sales);
+  if (isNaN(b) || isNaN(s)) return null;
+  return Math.max(0, b - s);
+}
+
+function calcVariance(calcEnding: number | null, actualEnding: string): number | null {
+  if (calcEnding === null) return null;
+  const a = parseFloat(actualEnding);
+  if (isNaN(a)) return null;
+  return a - calcEnding;
+}
+
+// ── Component ─────────────────────────────────────────────────────────────────
+
+interface FuelEntry { beginningLevel: string; sales: string; actualEnding: string; }
+
+type Entries = Record<FuelTypeId, FuelEntry>;
+
+const defaultEntries = (): Entries => ({
+  unleaded: { beginningLevel: '', sales: '', actualEnding: '' },
+  diesel:   { beginningLevel: '', sales: '', actualEnding: '' },
+  premium:  { beginningLevel: '', sales: '', actualEnding: '' },
+});
+
+export default function FuelLevel() {
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const station = getStationSession();
+
+  const [showPin, setShowPin] = useState(!getStaffSession());
+  const [shift, setShift] = useState<ShiftId>('06:00-13:00');
+  const [shiftDate, setShiftDate] = useState(todayStr());
+  const [entries, setEntries] = useState<Entries>(defaultEntries());
+  const [autoFillLoading, setAutoFillLoading] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [isOnline, setIsOnline] = useState(navigator.onLine);
+  const [pendingSync, setPendingSync] = useState(getQueue().length > 0);
+  const [history, setHistory] = useState<any[]>([]);
+  const [showHistory, setShowHistory] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(false);
+
+  // Online/offline tracking
+  useEffect(() => {
+    const up = () => { setIsOnline(true); };
+    const dn = () => setIsOnline(false);
+    window.addEventListener('online', up);
+    window.addEventListener('offline', dn);
+    return () => { window.removeEventListener('online', up); window.removeEventListener('offline', dn); };
+  }, []);
+
+  // Sync offline queue when online
+  const syncQueue = useCallback(async () => {
+    const q = getQueue();
+    if (!q.length) return;
+    const remaining: OfflineItem[] = [];
+    let synced = 0;
+    for (const item of q) {
+      try {
+        const r = await fetch('/api/fuel-levels/batch', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(item),
+        });
+        if (r.ok) { synced++; } else { remaining.push(item); }
+      } catch { remaining.push(item); }
+    }
+    setQueue(remaining);
+    setPendingSync(remaining.length > 0);
+    if (synced > 0) toast({ title: `${synced} offline shift${synced > 1 ? 's' : ''} synced`, description: 'Data uploaded successfully.' });
+  }, [toast]);
+
+  useEffect(() => { if (isOnline && pendingSync) syncQueue(); }, [isOnline, pendingSync, syncQueue]);
+
+  // Auto-fill beginning levels from previous shift's ending
+  const loadPreviousEnding = useCallback(async (s: ShiftId, date: string) => {
+    if (!station?.stationId) return;
+    setAutoFillLoading(true);
+    try {
+      const r = await fetch(`/api/fuel-levels/station/${station.stationId}/previous-ending?shift=${encodeURIComponent(s)}&shiftDate=${date}`);
+      if (r.ok) {
+        const data = await r.json();
+        setEntries(prev => {
+          const next = { ...prev };
+          (Object.keys(next) as FuelTypeId[]).forEach(ft => {
+            if (data[ft] !== null && data[ft] !== undefined) {
+              next[ft] = { ...next[ft], beginningLevel: String(data[ft]) };
+            }
+          });
+          return next;
+        });
+      }
+    } catch { /* ignore */ }
+    setAutoFillLoading(false);
+  }, [station?.stationId]);
+
+  useEffect(() => {
+    if (!showPin) loadPreviousEnding(shift, shiftDate);
+  }, [shift, shiftDate, showPin, loadPreviousEnding]);
+
+  // Update a field for a fuel type; auto-update actualEnding when begin/sales change
+  const updateEntry = (ft: FuelTypeId, field: keyof FuelEntry, value: string) => {
+    setEntries(prev => {
+      const entry = { ...prev[ft], [field]: value };
+      if (field === 'beginningLevel' || field === 'sales') {
+        const c = calcEnd(
+          field === 'beginningLevel' ? value : entry.beginningLevel,
+          field === 'sales' ? value : entry.sales
+        );
+        if (c !== null) entry.actualEnding = c.toFixed(2);
+      }
+      return { ...prev, [ft]: entry };
+    });
+  };
+
+  const handleSave = async () => {
+    const staff = getStaffSession();
+    if (!station || !staff) { setShowPin(true); return; }
+
+    // Validate all fields filled
+    for (const ft of FUEL_TYPES) {
+      const e = entries[ft.id];
+      if (!e.beginningLevel || !e.sales || !e.actualEnding) {
+        toast({ title: 'Incomplete', description: `Fill all fields for ${ft.label}.`, variant: 'destructive' });
+        return;
+      }
+    }
+
+    const payload: OfflineItem = {
+      id: `${station.stationId}-${shift}-${shiftDate}-${Date.now()}`,
+      stationId: station.stationId,
+      staffId: staff.staffId,
+      shift,
+      shiftDate,
+      entries: FUEL_TYPES.map(ft => {
+        const e = entries[ft.id];
+        const beginningLevel = parseFloat(e.beginningLevel);
+        const sales = parseFloat(e.sales);
+        const calculatedEnding = Math.max(0, beginningLevel - sales);
+        const actualEnding = parseFloat(e.actualEnding);
+        const variance = actualEnding - calculatedEnding;
+        return { fuelType: ft.id, beginningLevel, sales, calculatedEnding, actualEnding, variance };
+      }),
+      savedAt: new Date().toISOString(),
+    };
+
+    if (!navigator.onLine) {
+      enqueue(payload);
+      setPendingSync(true);
+      toast({ title: 'Saved offline ✓', description: 'Will sync automatically when online.' });
+      return;
+    }
+
+    setSaving(true);
+    try {
+      const r = await fetch('/api/fuel-levels/batch', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (r.ok) {
+        toast({ title: 'Shift saved ✓', description: `${SHIFTS.find(s => s.id === shift)?.label} logged.` });
+        // Reset sales only; keep beginning levels (ending becomes next beginning)
+        setEntries(prev => {
+          const next = { ...prev };
+          (Object.keys(next) as FuelTypeId[]).forEach(ft => {
+            next[ft] = { beginningLevel: next[ft].actualEnding, sales: '', actualEnding: '' };
+          });
+          return next;
+        });
+        if (showHistory) loadHistory();
+      } else {
+        throw new Error('Server error');
+      }
+    } catch {
+      enqueue(payload);
+      setPendingSync(true);
+      toast({ title: 'Saved offline ✓', description: 'Connection issue — will sync when restored.' });
+    }
+    setSaving(false);
+  };
+
+  const loadHistory = async () => {
+    if (!station?.stationId) return;
+    setHistoryLoading(true);
+    try {
+      const r = await fetch(`/api/fuel-levels/station/${station.stationId}/history`);
+      if (r.ok) setHistory(await r.json());
+    } catch { /* ignore */ }
+    setHistoryLoading(false);
+    setShowHistory(true);
+  };
+
+  return (
+    <div className="min-h-[100dvh] flex flex-col p-4">
+      {/* Header */}
+      <div className="flex items-center mb-6 mt-4">
+        <Button variant="ghost" onClick={() => setLocation('/dashboard')}
+          className="mr-4 w-12 h-12 rounded-full neumorphic text-foreground active:neumorphic-inset">
+          <ArrowLeft className="w-6 h-6" />
+        </Button>
+        <div className="flex-1">
+          <h1 className="text-xl font-bold text-foreground">Fuel Level Log</h1>
+          <p className="text-xs text-muted-foreground font-medium">{station?.stationName}</p>
+        </div>
+        <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold ${isOnline ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
+          {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
+          {isOnline ? (pendingSync ? 'Syncing…' : 'Online') : 'Offline'}
+        </div>
+      </div>
+
+      {/* Date */}
+      <div className="mb-4">
+        <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 block">Shift Date</label>
+        <input type="date" value={shiftDate} onChange={e => setShiftDate(e.target.value)}
+          className="w-full h-12 px-4 rounded-2xl neumorphic-inset border-none bg-background text-foreground font-semibold text-sm" />
+      </div>
+
+      {/* Shift picker */}
+      <div className="mb-6">
+        <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 block">Select Shift</label>
+        <div className="grid grid-cols-3 gap-2">
+          {SHIFTS.map(s => (
+            <button key={s.id} onClick={() => setShift(s.id)}
+              className={`h-14 rounded-2xl text-xs font-bold transition-all leading-tight px-1 ${shift === s.id ? 'bg-primary text-primary-foreground primary-glow' : 'neumorphic text-muted-foreground'}`}>
+              {s.label}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {autoFillLoading && (
+        <div className="flex items-center gap-2 text-sm text-muted-foreground mb-4">
+          <Loader2 className="w-4 h-4 animate-spin" />
+          Auto-filling from previous shift…
+        </div>
+      )}
+
+      {/* Fuel entries */}
+      <div className="space-y-4 mb-6">
+        {FUEL_TYPES.map(ft => {
+          const e = entries[ft.id];
+          const ce = calcEnd(e.beginningLevel, e.sales);
+          const v = calcVariance(ce, e.actualEnding);
+          return (
+            <div key={ft.id} className="neumorphic p-4 rounded-3xl">
+              <div className="flex items-center gap-2 mb-4">
+                <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: ft.color }} />
+                <h3 className="font-bold text-base text-foreground">{ft.label}</h3>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                {/* Beginning */}
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Beginning (L)</label>
+                  <input type="number" inputMode="decimal" value={e.beginningLevel}
+                    onChange={ev => updateEntry(ft.id, 'beginningLevel', ev.target.value)}
+                    className="w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    placeholder="0.00" min="0" step="0.01" />
+                </div>
+
+                {/* Sales */}
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Sales (L)</label>
+                  <input type="number" inputMode="decimal" value={e.sales}
+                    onChange={ev => updateEntry(ft.id, 'sales', ev.target.value)}
+                    className="w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    placeholder="0.00" min="0" step="0.01" />
+                </div>
+
+                {/* Calculated ending (read-only) */}
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Calc. Ending (L)</label>
+                  <div className="h-12 px-3 rounded-xl neumorphic flex items-center text-lg font-bold text-muted-foreground select-none">
+                    {ce !== null ? ce.toFixed(2) : '—'}
+                  </div>
+                </div>
+
+                {/* Actual ending (editable) */}
+                <div>
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Actual Ending (L)</label>
+                  <input type="number" inputMode="decimal" value={e.actualEnding}
+                    onChange={ev => updateEntry(ft.id, 'actualEnding', ev.target.value)}
+                    className="w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
+                    placeholder="0.00" min="0" step="0.01" />
+                </div>
+              </div>
+
+              {/* Variance badge */}
+              {v !== null && (
+                <div className={`mt-3 px-4 py-2 rounded-xl flex items-center justify-between ${
+                  Math.abs(v) <= 0.01 ? 'bg-green-50 text-green-700'
+                  : v > 0 ? 'bg-blue-50 text-blue-700'
+                  : 'bg-red-50 text-red-700'}`}>
+                  <span className="text-xs font-bold uppercase tracking-wider">
+                    {Math.abs(v) <= 0.01 ? '✓ Balanced' : v > 0 ? 'Overage' : 'Shortage'}
+                  </span>
+                  {Math.abs(v) > 0.01 && (
+                    <span className="font-black text-base">{v > 0 ? '+' : ''}{v.toFixed(2)}L</span>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Save button */}
+      <Button onClick={handleSave} disabled={saving}
+        className="w-full h-16 rounded-full bg-primary text-primary-foreground text-xl font-bold primary-glow border-none hover:bg-primary/90 disabled:opacity-50 mb-6 flex items-center justify-center gap-2">
+        {saving ? <Loader2 className="w-7 h-7 animate-spin" /> : <><Save className="w-6 h-6" /> Save Shift</>}
+      </Button>
+
+      {/* Offline queue badge */}
+      {pendingSync && (
+        <div className="mb-4 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 text-sm font-semibold flex items-center gap-2">
+          <WifiOff className="w-4 h-4 shrink-0" />
+          {getQueue().length} shift{getQueue().length > 1 ? 's' : ''} queued — will auto-sync when online
+        </div>
+      )}
+
+      {/* History toggle */}
+      <button
+        onClick={() => { if (showHistory) setShowHistory(false); else loadHistory(); }}
+        className="flex items-center justify-between w-full neumorphic px-5 py-4 mb-4 active:neumorphic-inset transition-all rounded-3xl">
+        <div className="flex items-center gap-3">
+          <History className="w-5 h-5 text-primary" />
+          <span className="font-bold text-foreground">Shift History</span>
+        </div>
+        {showHistory ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
+      </button>
+
+      {showHistory && (
+        <div className="space-y-3 pb-8">
+          {historyLoading ? (
+            <div className="flex justify-center p-6"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
+          ) : history.length === 0 ? (
+            <div className="text-center p-6 text-muted-foreground text-sm">No history yet.</div>
+          ) : (
+            (() => {
+              // Group by shiftDate + shift
+              const grouped = new Map<string, any[]>();
+              for (const row of history) {
+                const k = `${row.shiftDate}||${row.shift}`;
+                if (!grouped.has(k)) grouped.set(k, []);
+                grouped.get(k)!.push(row);
+              }
+              return Array.from(grouped.entries()).slice(0, 25).map(([key, items]) => {
+                const [date, shiftId] = key.split('||');
+                const shiftLabel = SHIFTS.find(s => s.id === shiftId)?.label ?? shiftId;
+                return (
+                  <div key={key} className="neumorphic p-4 rounded-2xl">
+                    <div className="flex justify-between items-center mb-3">
+                      <span className="font-bold text-sm text-foreground">{date}</span>
+                      <span className="text-xs font-semibold text-muted-foreground bg-input px-2 py-1 rounded-full">{shiftLabel}</span>
+                    </div>
+                    <div className="grid grid-cols-3 gap-2">
+                      {items.map((item: any) => {
+                        const ftColor = FUEL_TYPES.find(f => f.id === item.fuelType)?.color ?? '#888';
+                        const v = item.variance ?? 0;
+                        return (
+                          <div key={item.id} className="neumorphic-inset rounded-xl p-2 text-center">
+                            <div className="flex items-center justify-center gap-1 mb-1">
+                              <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ftColor }} />
+                              <span className="text-[10px] font-bold capitalize text-foreground">{item.fuelType}</span>
+                            </div>
+                            <div className="text-sm font-black text-foreground">{Number(item.actualEnding).toFixed(1)}L</div>
+                            {Math.abs(v) > 0.05 && (
+                              <div className={`text-[10px] font-semibold ${v > 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                                {v > 0 ? '+' : ''}{Number(v).toFixed(1)}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })}
+                    </div>
+                    {items[0]?.staffName && (
+                      <div className="mt-2 text-[10px] text-muted-foreground text-right">{items[0].staffName}</div>
+                    )}
+                  </div>
+                );
+              });
+            })()
+          )}
+        </div>
+      )}
+
+      <PinPad open={showPin} onOpenChange={(open) => {
+        if (!open && !getStaffSession()) setLocation('/dashboard');
+        setShowPin(open);
+      }} onSuccess={() => setShowPin(false)} />
+    </div>
+  );
+}

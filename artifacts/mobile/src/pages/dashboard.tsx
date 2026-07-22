@@ -4,7 +4,7 @@ import { getStationSession } from '@/lib/session';
 import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCustomersQueryKey } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History } from 'lucide-react';
+import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, Gauge } from 'lucide-react';
 
 export default function Dashboard() {
   const station = getStationSession();
@@ -53,6 +53,10 @@ export default function Dashboard() {
         <Link href="/transactions" className="col-span-2 flex items-center justify-center gap-3 p-5 neumorphic text-foreground active:neumorphic-inset transition-all">
           <History className="w-7 h-7 text-primary" />
           <span className="font-semibold text-base">Transaction History</span>
+        </Link>
+        <Link href="/fuel-level" className="col-span-2 flex items-center justify-center gap-3 p-5 neumorphic text-foreground active:neumorphic-inset transition-all">
+          <Gauge className="w-7 h-7 text-primary" />
+          <span className="font-semibold text-base">Fuel Level</span>
         </Link>
       </div>
       <div className="flex-1 flex flex-col space-y-4">

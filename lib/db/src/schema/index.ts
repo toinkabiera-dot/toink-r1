@@ -110,3 +110,33 @@ export const adminSubaccountsTable = pgTable("admin_subaccounts", {
 });
 
 export type AdminSubaccount = typeof adminSubaccountsTable.$inferSelect;
+
+// ── FUEL MANAGEMENT TABLES ────────────────────────────────────────────────────
+
+export const fuelLevelsTable = pgTable("fuel_levels", {
+  id: serial("id").primaryKey(),
+  stationId: integer("station_id").references(() => stationsTable.id, { onDelete: "cascade" }).notNull(),
+  staffId: integer("staff_id").references(() => staffTable.id).notNull(),
+  shift: text("shift", { enum: ["06:00-13:00", "13:00-17:30", "17:30-06:00"] }).notNull(),
+  shiftDate: text("shift_date").notNull(),
+  fuelType: text("fuel_type", { enum: ["unleaded", "diesel", "premium"] }).notNull(),
+  beginningLevel: real("beginning_level").notNull(),
+  sales: real("sales").notNull(),
+  calculatedEnding: real("calculated_ending").notNull(),
+  actualEnding: real("actual_ending").notNull(),
+  variance: real("variance").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type FuelLevel = typeof fuelLevelsTable.$inferSelect;
+
+export const stationTankSettingsTable = pgTable("station_tank_settings", {
+  id: serial("id").primaryKey(),
+  stationId: integer("station_id").references(() => stationsTable.id, { onDelete: "cascade" }).notNull().unique(),
+  unleadedLimit: real("unleaded_limit").default(6000).notNull(),
+  dieselLimit: real("diesel_limit").default(6000).notNull(),
+  premiumLimit: real("premium_limit").default(6000).notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type StationTankSettings = typeof stationTankSettingsTable.$inferSelect;

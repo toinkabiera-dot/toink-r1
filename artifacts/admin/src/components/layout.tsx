@@ -1,5 +1,5 @@
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, Smartphone, UserCog } from "lucide-react";
+import { LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, Smartphone, UserCog, Gauge } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
 interface LayoutProps {
@@ -17,6 +17,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
     { href: "/point-rates", label: "Point Rates", icon: Zap, permission: "adjustPointRates" },
     { href: "/rewards", label: "Rewards", icon: Gift, permission: "manageRewards" },
+    { href: "/fuel-level", label: "Fuel Level", icon: Gauge },
     { href: "/devices", label: "Devices", icon: Smartphone },
     { href: "/subaccounts", label: "Sub-Accounts", icon: UserCog, masterOnly: true },
     { href: "/settings", label: "Settings", icon: Settings, masterOnly: true },
