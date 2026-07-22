@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, UserCog, Plus, Pencil, Trash2, X, ShieldCheck } from "lucide-react";
+import { Loader2, UserCog, Plus, Pencil, Trash2, X, ShieldCheck, LogOut } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
 import { useListStations } from "@workspace/api-client-react";
@@ -47,7 +47,7 @@ function Modal({ open, onClose, title, children }: { open: boolean; onClose: () 
 }
 
 export default function SubaccountsPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, logout } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { data: stations } = useListStations({});
@@ -182,9 +182,14 @@ export default function SubaccountsPage() {
             <h1 className="text-3xl font-bold text-foreground">Sub-Account Permission Control</h1>
             <p className="text-muted-foreground mt-1">Create and manage business owner accounts with scoped station access</p>
           </div>
-          <Button onClick={openAdd} className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold">
-            <Plus className="w-4 h-4 mr-2" /> New Account
-          </Button>
+          <div className="flex gap-2">
+            <Button onClick={openAdd} className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold">
+              <Plus className="w-4 h-4 mr-2" /> New Account
+            </Button>
+            <Button onClick={logout} variant="outline" className="h-11 rounded-2xl font-bold">
+              <LogOut className="w-4 h-4 mr-2" /> Log Out
+            </Button>
+          </div>
         </div>
 
         {/* Master admin note */}
