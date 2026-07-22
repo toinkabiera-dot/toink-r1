@@ -26,6 +26,7 @@ const PERMISSION_LABELS: Record<string, string> = {
   manageStaff: "Add/Manage Staff",
   adjustPointRates: "Adjust Fuel Point Rates",
   manageRewards: "Manage Rewards",
+  canLogout: "Log Out",
 };
 
 function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {

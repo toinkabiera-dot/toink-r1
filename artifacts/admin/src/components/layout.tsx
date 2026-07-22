@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, Smartphone, UserCog, Gauge, Menu, X } from "lucide-react";
+import { LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, Smartphone, UserCog, Gauge, Menu, X, LogOut } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
 interface LayoutProps {
@@ -96,6 +96,19 @@ export function Layout({ children }: LayoutProps) {
             );
           })}
         </nav>
+
+        {/* Logout button — shown for master admin or sub-accounts with canLogout permission */}
+        {(isMaster || permissions.canLogout) && (
+          <div className="p-4 border-t border-badge-outline">
+            <button
+              onClick={() => { setMobileMenuOpen(false); logout(); }}
+              className="flex items-center gap-3 px-4 py-2.5 rounded-2xl cursor-pointer transition-all w-full text-muted-foreground hover:bg-secondary/50 hover:text-destructive"
+            >
+              <LogOut className="w-5 h-5 shrink-0" />
+              <span className="text-sm">Log Out</span>
+            </button>
+          </div>
+        )}
       </aside>
 
       {/* Main Content */}
