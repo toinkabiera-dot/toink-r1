@@ -26,11 +26,15 @@ interface StationSetting {
 }
 
 export default function DevicesPage() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, isMaster, allowedStations: allowedStationIds } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
 
-  const { data: stations } = useListStations({});
+  const { data: allStations } = useListStations({});
+  // Sub-accounts only see their assigned stations
+  const stations = allStations && !isMaster && allowedStationIds.length > 0
+    ? allStations.filter(s => allowedStationIds.includes(s.id))
+    : allStations;
   const [selectedStation, setSelectedStation] = useState<string>("");
   const [devices, setDevices] = useState<Device[]>([]);
   const [settings, setSettings] = useState<StationSetting[]>([]);

@@ -3,7 +3,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useLocation } from "wouter";
 import { useAdminLogin } from "@workspace/api-client-react";
-import { setAdminToken } from "@/lib/auth";
+import { setAdminToken, setAdminSession } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -36,6 +36,12 @@ export default function Login() {
       {
         onSuccess: (result) => {
           setAdminToken(result.token);
+          setAdminSession({
+            isMaster: (result as any).isMaster ?? true,
+            fullName: (result as any).fullName ?? "HQ Admin",
+            allowedStations: (result as any).allowedStations ?? [],
+            permissions: (result as any).permissions ?? {},
+          });
           toast({ title: "Login successful" });
           setLocation("/dashboard");
         },

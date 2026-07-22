@@ -1,6 +1,7 @@
-import { useState } from "react";
+import { useState, useMemo } from "react";
 import { useLocation } from "wouter";
 import { Layout } from "@/components/layout";
+import { useAuth } from "@/lib/auth";
 import { 
   useListStations, 
   getListStationsQueryKey,
@@ -41,6 +42,7 @@ export default function Stations() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
+  const { isMaster, allowedStations: allowedStationIds } = useAuth();
   
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -51,9 +53,17 @@ export default function Stations() {
   // Form states
   const [formData, setFormData] = useState<StationInput>({ name: "", username: "", password: "" });
 
-  const { data: stations, isLoading: loadingStations } = useListStations({
+  const { data: allStations, isLoading: loadingStations } = useListStations({
     query: { queryKey: getListStationsQueryKey() }
   });
+
+  // Sub-accounts only see their assigned stations
+  const stations = useMemo(() =>
+    !isMaster && allowedStationIds.length > 0
+      ? (allStations ?? []).filter(s => allowedStationIds.includes(s.id))
+      : allStations,
+    [allStations, isMaster, allowedStationIds],
+  );
 
   const { data: summaries } = useGetStationsSummary({
     query: { queryKey: getGetStationsSummaryQueryKey() }

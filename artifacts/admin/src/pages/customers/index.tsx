@@ -206,9 +206,17 @@ export default function Customers() {
     },
   });
 
-  const { data: stations } = useListStations({
+  const { isMaster, allowedStations: allowedStationIds } = useAuth();
+  const { data: allStations } = useListStations({
     query: { queryKey: getListStationsQueryKey() },
   });
+  // Sub-accounts only see their assigned stations
+  const stations = useMemo(() =>
+    !isMaster && allowedStationIds.length > 0
+      ? (allStations ?? []).filter(s => allowedStationIds.includes(s.id))
+      : allStations,
+    [allStations, isMaster, allowedStationIds],
+  );
 
   const selectedStation = stations?.find(s => s.id === selectedStationId);
 

@@ -1,5 +1,6 @@
 import { Link, useLocation } from "wouter";
 import { LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, Smartphone, UserCog } from "lucide-react";
+import { useAuth } from "@/lib/auth";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -7,18 +8,25 @@ interface LayoutProps {
 
 export function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
+  const { isMaster, permissions } = useAuth();
 
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/stations", label: "Stations", icon: Store },
     { href: "/customers", label: "Customers", icon: Users },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
-    { href: "/point-rates", label: "Point Rates", icon: Zap },
-    { href: "/rewards", label: "Rewards", icon: Gift },
+    { href: "/point-rates", label: "Point Rates", icon: Zap, permission: "adjustPointRates" },
+    { href: "/rewards", label: "Rewards", icon: Gift, permission: "manageRewards" },
     { href: "/devices", label: "Devices", icon: Smartphone },
-    { href: "/subaccounts", label: "Sub-Accounts", icon: UserCog },
-    { href: "/settings", label: "Settings", icon: Settings },
+    { href: "/subaccounts", label: "Sub-Accounts", icon: UserCog, masterOnly: true },
+    { href: "/settings", label: "Settings", icon: Settings, masterOnly: true },
   ];
+
+  const visibleNavItems = navItems.filter((item) => {
+    if (item.masterOnly) return isMaster;
+    if (item.permission) return isMaster || !!permissions[item.permission];
+    return true;
+  });
 
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
@@ -30,7 +38,7 @@ export function Layout({ children }: LayoutProps) {
         </div>
         
         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
-          {navItems.map((item) => {
+          {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = location === item.href || location.startsWith(`${item.href}/`);
             return (

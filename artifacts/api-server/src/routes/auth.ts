@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { eq, and } from "drizzle-orm";
-import { db, stationsTable, staffTable, stationDevicesTable, stationSettingsTable } from "@workspace/db";
+import { db, stationsTable, staffTable, stationDevicesTable, stationSettingsTable, adminSubaccountsTable } from "@workspace/db";
 import { StationLoginBody, AdminLoginBody, VerifyPinBody } from "@workspace/api-zod";
 
 const router = Router();
@@ -109,10 +109,48 @@ router.post("/auth/admin-login", async (req, res) => {
     return res.status(400).json({ error: "Invalid request body" });
   }
   const { username, password } = parsed.data;
-  if (username !== ADMIN_USERNAME || password !== ADMIN_PASSWORD) {
+
+  // ── 1. Check master admin first (existing logic, unchanged) ──────────────
+  if (username === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
+    return res.json({
+      token: "admin-token",
+      isMaster: true,
+      fullName: "HQ Admin",
+      allowedStations: [] as number[],
+      permissions: {} as Record<string, boolean>,
+    });
+  }
+
+  // ── 2. Check sub-accounts table ───────────────────────────────────────────
+  const found = await db
+    .select()
+    .from(adminSubaccountsTable)
+    .where(
+      and(
+        eq(adminSubaccountsTable.username, username),
+        eq(adminSubaccountsTable.password, password),
+        eq(adminSubaccountsTable.isActive, true),
+      ),
+    )
+    .limit(1);
+
+  if (!found[0]) {
     return res.status(401).json({ error: "Invalid admin credentials" });
   }
-  return res.json({ token: "admin-token" });
+
+  const acc = found[0];
+  let allowedStations: number[] = [];
+  let permissions: Record<string, boolean> = {};
+  try { allowedStations = JSON.parse(acc.allowedStations); } catch {}
+  try { permissions = JSON.parse(acc.permissionsJson); } catch {}
+
+  return res.json({
+    token: `subaccount-${acc.id}-token`,
+    isMaster: false,
+    fullName: acc.fullName,
+    allowedStations,
+    permissions,
+  });
 });
 
 router.post("/auth/verify-pin", async (req, res) => {
