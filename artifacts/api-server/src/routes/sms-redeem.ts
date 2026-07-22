@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { eq } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable } from "@workspace/db";
-import { generatePin, storePin, validatePin, markPinUsed, sendSms } from "../lib/sms-verification";
+import { generatePin, storePin, validatePin, markPinUsed, deletePin, sendSms } from "../lib/sms-verification";
 
 const router = Router();
 
@@ -74,7 +74,7 @@ router.post("/confirm-redeem", async (req, res) => {
     });
   }
 
-  await markPinUsed(Number(customerId));
+  await deletePin(Number(customerId)); // delete immediately — never kept after successful use
 
   const customers = await db
     .select()
