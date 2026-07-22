@@ -1,65 +1,66 @@
-# R1 Loyalty
+# R1 Loyalty — Fuel Station Loyalty System
 
-A fuel-station loyalty system: staff use the Mobile Web app at each station to scan/enroll customers and record fuel purchases for points, while HQ uses the Admin Web app to manage stations, customers, and analytics network-wide.
+## Project Overview
 
-## Run & Operate
+A multi-app loyalty platform for R1 fuel stations. Customers earn points on fuel purchases and can redeem them for rewards. The system has three user-facing frontends and one shared API backend.
 
-Workflows (managed by Replit — restart via the workflow panel or `WorkflowsRestart`):
-- `artifacts/api-server: API Server` — Express API, binds to `$PORT`
-- `artifacts/admin: web` — HQ Admin Web (Vite dev server), preview at `/admin/`
-- `artifacts/mobile: web` — Station Mobile Web (Vite dev server), preview at `/`
-- `artifacts/customer: web` — Customer Web (Vite dev server), preview at `/customer/`
+## Architecture
 
-Other useful commands:
-- `pnpm run typecheck` — full typecheck across all packages
-- `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter db run push` — push DB schema changes to dev database (drizzle-kit push)
+| Artifact | Path | Preview |
+|---|---|---|
+| Mobile Station Portal | `artifacts/mobile` | `/` |
+| Admin HQ Command | `artifacts/admin` | `/admin/` |
+| Customer Web | `artifacts/customer` | `/customer/` |
+| API Server (Express) | `artifacts/api-server` | `/api` |
+| Mockup Sandbox | `artifacts/mockup-sandbox` | `/__mockup` |
 
-Environment:
-- `DATABASE_URL` — runtime-managed by Replit (PostgreSQL, auto-provisioned; do not set manually)
-- `SESSION_SECRET` — secret, already set
-- `UNISMS_API_KEY` — secret needed for SMS redemption flows (set via Replit Secrets)
-- `SMS_PIN_EXPIRE_MIN` / `UNISOFTSMS_SENDER_ID` — shared env vars, already set
+Shared libraries live under `lib/`:
+- `lib/db` — Drizzle ORM schema + PostgreSQL connection (`@workspace/db`)
+- `lib/api-client-react` — React Query hooks for the API
+- `lib/api-zod` — Zod schemas for API validation
+- `lib/api-spec` — OpenAPI spec
 
-## Stack
+## Database
 
-- pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+Uses Replit's built-in PostgreSQL. Schema is managed via Drizzle Kit:
 
-## Where things live
+```bash
+cd lib/db && pnpm run push        # push schema to dev DB
+cd lib/db && pnpm run push-force  # force push (destructive)
+```
 
-- `artifacts/admin` — HQ Admin Web (React + Vite, served at `/admin/`): Dashboard, Stations, Customers, Analytics, Settings.
-- `artifacts/mobile` — Station Mobile Web (React + Vite, served at `/`): staff login/PIN, scan, earn/redeem, customer lookup.
-- `artifacts/api-server` — Express API, all routes under `/api`. Admin-only routes live in `src/routes/admin.ts`.
-- `lib/db` — Drizzle schema (`src/schema/index.ts`) — source of truth for `stations`, `customers`, `staff`, `transactions` tables.
-- `lib/api-spec/openapi.yaml` — source-of-truth API contract; run `pnpm --filter @workspace/api-spec run codegen` after editing it to regenerate Zod schemas + React Query hooks.
+Schema is defined in `lib/db/src/schema/index.ts`. Tables:
+- `stations`, `staff`, `customers`, `transactions`
+- `point_rates`, `rewards`, `station_devices`, `station_settings`, `admin_subaccounts`
+- `fuel_levels`, `station_tank_settings`
 
-## Architecture decisions
+`DATABASE_URL` and all `PG*` env vars are runtime-managed by Replit — do not set manually.
 
-- Points rule is LOCKED: Unleaded ×1, Diesel ×1, Premium ×2 — do not change without explicit instruction.
-- HQ admin batch actions (delete/add/minus points on Customers page) are gated by a two-step password modal: step 1 calls `POST /admin/verify-password` for immediate UX feedback, step 2 submits the actual batch mutation which re-validates the password server-side (`ADMIN_PASSWORD` const, duplicated in `auth.ts` and `admin.ts` — keep in sync).
-- CSV import is chunked client-side into ≤100-row batches (`AdminImportCustomersBody.rows` maxItems 100) and calls `/admin/customers/import` per chunk; a JSON backup of the target station's customers is written to `backups/` before each import.
-- CSV export (`GET /admin/customers/export`) does not require a password — it's read-only.
+## Running the Project
 
-## Product
+All workflows are configured. Start them via the Replit workflow panel or:
 
-- Mobile Web (station staff): PIN login, scan/enroll customers, record earn/redeem transactions, offline sync.
-- Admin Web (HQ): dashboard, station management, network-wide customer directory with batch actions, analytics, and a Settings page (Import/Export CSV, About, Account).
+```bash
+# API server (builds then runs)
+pnpm --filter @workspace/api-server run dev
 
-## User preferences
+# Admin frontend
+pnpm --filter @workspace/admin run dev
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+# Mobile/Station frontend
+pnpm --filter @workspace/mobile run dev
 
-## Gotchas
+# Customer frontend
+pnpm --filter @workspace/customer run dev
+```
 
-- After editing `artifacts/api-server/src/routes/*.ts`, restart the `artifacts/api-server: API Server` workflow before testing — the dev script only rebuilds the esbuild bundle (`dist/index.mjs`) on workflow (re)start, not on save.
-- Do not modify Dashboard/Stations/POS/staff login/PIN/offline-sync/DB tables/station isolation/live feed/transaction logic without explicit instruction — these are considered stable, locked areas.
+## Key Notes
 
-## Pointers
+- Admin password is currently hardcoded in `artifacts/api-server/src/routes/new-features.ts` as `ADMIN_PASSWORD`
+- Session secret is stored in the `SESSION_SECRET` environment secret
+- SMS verification is in `artifacts/api-server/src/lib/sms-verification.ts`
+- The API server rebuilds its bundle on every `dev` start (esbuild, ~350ms)
 
-- See the `pnpm-workspace` skill for workspace structure, TypeScript setup, and package details
+## User Preferences
+
+(Add user preferences here as they are communicated.)
