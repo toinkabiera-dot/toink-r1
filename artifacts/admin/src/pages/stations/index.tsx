@@ -141,15 +141,17 @@ export default function Stations() {
             <h1 className="text-3xl font-bold text-foreground">Stations</h1>
             <p className="text-muted-foreground mt-1">Manage network locations</p>
           </div>
-          <Button 
-            onClick={() => {
-              setFormData({ name: "", username: "", password: "" });
-              setIsCreateOpen(true);
-            }}
-            className="h-12 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold px-6 shadow-[0_4px_10px_rgba(245,56,56,0.3)]"
-          >
-            <Plus className="mr-2 h-5 w-5" /> Add Station
-          </Button>
+          {isMaster && (
+            <Button 
+              onClick={() => {
+                setFormData({ name: "", username: "", password: "" });
+                setIsCreateOpen(true);
+              }}
+              className="h-12 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold px-6 shadow-[0_4px_10px_rgba(245,56,56,0.3)]"
+            >
+              <Plus className="mr-2 h-5 w-5" /> Add Station
+            </Button>
+          )}
         </div>
 
         <div className="relative">
