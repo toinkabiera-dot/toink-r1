@@ -352,10 +352,17 @@ router.post("/auth/subaccount-login", async (req, res) => {
   if (!account || account.password !== password) {
     return res.status(401).json({ error: "Invalid credentials" });
   }
-  const { password: _pw, ...safe } = account;
+  let allowedStations: number[] = [];
+  let permissions: Record<string, boolean> = {};
+  try { allowedStations = JSON.parse(account.allowedStations || "[]"); } catch {}
+  try { permissions = JSON.parse(account.permissionsJson || "{}"); } catch {}
+
   return res.json({
     token: `subaccount-${account.id}-token`,
-    account: safe,
+    isMaster: false,
+    fullName: account.fullName,
+    allowedStations,
+    permissions,
   });
 });
 

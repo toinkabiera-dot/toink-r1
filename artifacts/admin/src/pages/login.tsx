@@ -8,6 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { useState } from "react";
 
 const loginSchema = z.object({
   username: z.string().min(1, "Username is required"),
@@ -20,6 +21,7 @@ export default function Login() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const loginMutation = useAdminLogin();
+  const [submitting, setSubmitting] = useState(false);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -30,6 +32,7 @@ export default function Login() {
   });
 
   const onSubmit = (data: LoginFormValues) => {
+    // Try master admin login first; on failure fall back to sub-account login.
     loginMutation.mutate(
       { data },
       {
@@ -44,12 +47,35 @@ export default function Login() {
           toast({ title: "Login successful" });
           setLocation("/dashboard");
         },
-        onError: () => {
-          toast({ 
-            title: "Login failed", 
+        onError: async () => {
+          // Master login failed — try sub-account login
+          setSubmitting(true);
+          try {
+            const r = await fetch("/api/auth/subaccount-login", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(data),
+            });
+            if (r.ok) {
+              const result = await r.json();
+              setAdminToken(result.token);
+              setAdminSession({
+                isMaster: false,
+                fullName: result.fullName ?? "",
+                allowedStations: result.allowedStations ?? [],
+                permissions: result.permissions ?? {},
+              });
+              toast({ title: "Login successful" });
+              setLocation("/dashboard");
+              return;
+            }
+          } catch {}
+          toast({
+            title: "Login failed",
             description: "Invalid credentials. Please try again.",
-            variant: "destructive"
+            variant: "destructive",
           });
+          setSubmitting(false);
         },
       }
     );
@@ -105,9 +131,9 @@ export default function Login() {
             <Button 
               type="submit" 
               className="w-full h-14 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold text-lg shadow-[0_8px_20px_rgba(245,56,56,0.4)] hover:shadow-[0_4px_10px_rgba(245,56,56,0.4)] transition-all mt-4"
-              disabled={loginMutation.isPending}
+              disabled={loginMutation.isPending || submitting}
             >
-              {loginMutation.isPending ? "Authenticating..." : "Access Command Center"}
+              {(loginMutation.isPending || submitting) ? "Authenticating..." : "Access Command Center"}
             </Button>
           </form>
         </Form>

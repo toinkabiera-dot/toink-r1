@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useParams, useLocation } from "wouter";
 import { Layout } from "@/components/layout";
+import { useAuth } from "@/lib/auth";
 import { 
   useGetStation, 
   getGetStationQueryKey,
@@ -47,6 +48,8 @@ export default function StationDetail() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const queryClient = useQueryClient();
+  const { isMaster, permissions } = useAuth();
+  const canManageStaff = isMaster || !!permissions.manageStaff;
 
   const [activeTab, setActiveTab] = useState<"staff" | "transactions">("staff");
   
@@ -183,15 +186,17 @@ export default function StationDetail() {
           <div className="flex flex-col gap-6 mt-4">
             <div className="flex justify-between items-center">
               <h2 className="text-xl font-bold text-foreground">Staff Members</h2>
-              <Button 
-                onClick={() => {
-                  setStaffForm({ fullName: "", pinCode: "" });
-                  setIsStaffCreateOpen(true);
-                }}
-                className="h-10 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold"
-              >
-                <Plus className="mr-2 h-4 w-4" /> Add Staff
-              </Button>
+              {canManageStaff && (
+                <Button 
+                  onClick={() => {
+                    setStaffForm({ fullName: "", pinCode: "" });
+                    setIsStaffCreateOpen(true);
+                  }}
+                  className="h-10 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold"
+                >
+                  <Plus className="mr-2 h-4 w-4" /> Add Staff
+                </Button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -216,14 +221,16 @@ export default function StationDetail() {
                         </Badge>
                       </div>
                     </div>
-                    <div className="flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                      <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:text-primary hover:bg-primary/10" onClick={() => openStaffEdit(staff)}>
-                        <Edit2 className="w-4 h-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:text-destructive hover:bg-destructive/10" onClick={() => openStaffDelete(staff)}>
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
+                    {canManageStaff && (
+                      <div className="flex flex-col gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:text-primary hover:bg-primary/10" onClick={() => openStaffEdit(staff)}>
+                          <Edit2 className="w-4 h-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:text-destructive hover:bg-destructive/10" onClick={() => openStaffDelete(staff)}>
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 ))
               )}
