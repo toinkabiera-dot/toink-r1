@@ -1,6 +1,7 @@
 import { useState, useRef } from "react";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
+import { QRCodeSVG } from "qrcode.react";
 import { Layout } from "@/components/layout";
 import {
   useListStations,
@@ -25,6 +26,7 @@ import {
   LogOut,
   RefreshCw,
   FileSpreadsheet,
+  QrCode,
 } from "lucide-react";
 
 const CHUNK_SIZE = 100;
@@ -170,6 +172,59 @@ function SectionCard({
         </div>
       </div>
       {children}
+    </div>
+  );
+}
+
+// ── QR Code Access section ───────────────────────────────────────────────────
+
+function QrAccessSection() {
+  const origin = window.location.origin;
+  const portals = [
+    {
+      label: "Admin Panel",
+      url: `${origin}/admin/`,
+      emoji: "🛠️",
+    },
+    {
+      label: "Mobile Web",
+      url: `${origin}/`,
+      emoji: "📱",
+    },
+    {
+      label: "Customer Web",
+      url: `${origin}/customer/`,
+      emoji: "🙋",
+    },
+  ];
+
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      {portals.map(({ label, url, emoji }) => (
+        <div key={label} className="neumorphic-inset rounded-2xl p-5 flex flex-col items-center gap-3">
+          <p className="text-sm font-bold text-foreground flex items-center gap-1.5">
+            <span>{emoji}</span>
+            {label}
+          </p>
+          <div className="bg-white p-3 rounded-xl shadow-sm">
+            <QRCodeSVG
+              value={url}
+              size={140}
+              bgColor="#ffffff"
+              fgColor="#1a1a2e"
+              level="M"
+            />
+          </div>
+          <a
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-[11px] text-primary font-mono break-all text-center hover:underline leading-relaxed"
+          >
+            {url}
+          </a>
+        </div>
+      ))}
     </div>
   );
 }
@@ -605,6 +660,15 @@ export default function Settings() {
             </div>
           </div>
           {exportError && <p className="text-sm text-destructive font-medium">{exportError}</p>}
+        </SectionCard>
+
+        {/* ── QR Code Access ── */}
+        <SectionCard
+          icon={<QrCode className="w-5 h-5" />}
+          title="QR Code Access"
+          description="Scan or share these QR codes to open each portal directly on any device"
+        >
+          <QrAccessSection />
         </SectionCard>
 
         {/* About */}

@@ -166,6 +166,9 @@ importers:
 
   artifacts/admin:
     dependencies:
+      qrcode.react:
+        specifier: ^4.0.1
+        version: 4.2.0(react@19.1.0)
       xlsx:
         specifier: ^0.18.5
         version: 0.18.5
