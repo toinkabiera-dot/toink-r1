@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
+import { Home, Gift, Info, UserPlus } from 'lucide-react';
 import './index.css';
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -540,14 +541,14 @@ function RegisterTab() {
 
 // ── MAIN APP ──────────────────────────────────────────────────────────────
 
-const TABS = [
-  { id: 'home', label: 'Home', icon: '🏠' },
-  { id: 'rewards', label: 'Rewards', icon: '🎁' },
-  { id: 'mechanics', label: 'Mechanics', icon: 'ℹ️' },
-  { id: 'register', label: 'Register', icon: '📝' },
-] as const;
+type TabId = 'home' | 'rewards' | 'mechanics' | 'register';
 
-type TabId = typeof TABS[number]['id'];
+const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
+  { id: 'home',      label: 'Home',      icon: Home     },
+  { id: 'rewards',   label: 'Rewards',   icon: Gift     },
+  { id: 'mechanics', label: 'Mechanics', icon: Info     },
+  { id: 'register',  label: 'Register',  icon: UserPlus },
+];
 
 export default function App() {
   const [tab, setTab] = useState<TabId>('home');
@@ -583,7 +584,7 @@ export default function App() {
                 : 'text-muted-foreground'
             }`}
           >
-            <span className="text-xl">{t.icon}</span>
+            <t.icon className="w-5 h-5" strokeWidth={2} />
             <span className="text-[11px] font-semibold">{t.label}</span>
           </button>
         ))}
