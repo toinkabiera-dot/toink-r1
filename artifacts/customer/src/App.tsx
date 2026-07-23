@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import './index.css';
 
@@ -60,66 +61,45 @@ function downloadQR(qrValue: string, name: string) {
 }
 
 // ── Download as Image (used by HomeTab profile card) ───────────────────────
-// Output contains ONLY: logo · customer full name · QR code
+// Captures: logo + name + QR card only. Points row, button, search link excluded.
 
-async function downloadAsImage(name: string) {
-  const svgEl = document.getElementById('home-profile-qr');
-  if (!svgEl) return;
+async function downloadAsImage(
+  name: string,
+  cardRef: React.RefObject<HTMLDivElement | null>,
+  pointsRef: React.RefObject<HTMLDivElement | null>,
+  btnRef: React.RefObject<HTMLButtonElement | null>,
+  searchRef: React.RefObject<HTMLButtonElement | null>,
+) {
+  const card = cardRef.current;
+  if (!card) return;
 
-  const serializer = new XMLSerializer();
-  const svgStr = serializer.serializeToString(svgEl);
+  // Elements to hide before capture
+  const toHide: (HTMLElement | null)[] = [
+    pointsRef.current,
+    btnRef.current,
+    searchRef.current,
+  ];
 
-  function loadImg(src: string): Promise<HTMLImageElement> {
-    return new Promise(resolve => {
-      const i = new Image();
-      i.crossOrigin = 'anonymous';
-      i.onload = () => resolve(i);
-      i.onerror = () => resolve(i); // proceed even if logo fails
-      i.src = src;
+  // Hide them
+  toHide.forEach(el => { if (el) el.style.display = 'none'; });
+
+  try {
+    const canvas = await html2canvas(card, {
+      scale: 2,
+      useCORS: true,
+      allowTaint: true,
+      backgroundColor: '#ffffff',
     });
+
+    const safeName = name.replace(/\s+/g, '_');
+    const a = document.createElement('a');
+    a.download = `R1-Loyalty-Card-${safeName}.png`;
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+  } finally {
+    // Always restore hidden elements
+    toHide.forEach(el => { if (el) el.style.display = ''; });
   }
-
-  const [qrImg, logoImg] = await Promise.all([
-    loadImg('data:image/svg+xml;base64,' + btoa(unescape(encodeURIComponent(svgStr)))),
-    loadImg(window.location.origin + '/customer/r1-logo.png'),
-  ]);
-
-  const W = 400;
-  const LOGO = 80;
-  const QR = 220;
-  const PAD = 36;
-  const NAME_H = 36;
-  const GAP = 14;
-  const H = PAD + LOGO + GAP + NAME_H + GAP + QR + PAD;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
-
-  // White background
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, W, H);
-
-  // Logo centred at top
-  ctx.drawImage(logoImg, (W - LOGO) / 2, PAD, LOGO, LOGO);
-
-  // Customer name
-  ctx.font = 'bold 22px Inter, Arial, sans-serif';
-  ctx.fillStyle = '#1a1a2e';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(name, W / 2, PAD + LOGO + GAP + NAME_H / 2, W - PAD * 2);
-
-  // QR code
-  const qrX = (W - QR) / 2;
-  const qrY = PAD + LOGO + GAP + NAME_H + GAP;
-  ctx.drawImage(qrImg, qrX, qrY, QR, QR);
-
-  const a = document.createElement('a');
-  a.download = `r1-loyalty-${name.replace(/\s+/g, '-')}.png`;
-  a.href = canvas.toDataURL('image/png');
-  a.click();
 }
 
 // ── Shared UI ─────────────────────────────────────────────────────────────
@@ -138,6 +118,10 @@ function HomeTab() {
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<Customer | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const pointsRef = useRef<HTMLDivElement>(null);
+  const dlBtnRef = useRef<HTMLButtonElement>(null);
+  const searchBtnRef = useRef<HTMLButtonElement>(null);
 
   const BASE = '';
 
@@ -200,7 +184,7 @@ function HomeTab() {
 
       {/* Profile card */}
       {selected && (
-        <div className="neumorphic p-6 flex flex-col items-center gap-5">
+        <div ref={cardRef} className="neumorphic p-6 flex flex-col items-center gap-5">
           {/* Logo */}
           <img src="/customer/r1-logo.png" alt="R1 Loyalty" className="w-16 h-16 object-contain drop-shadow-md" />
 
@@ -219,21 +203,24 @@ function HomeTab() {
             />
           </div>
 
-          {/* Points balance */}
-          <div className="neumorphic-inset w-full px-5 py-3 flex items-center justify-between rounded-2xl">
+          {/* Points balance — hidden during download */}
+          <div ref={pointsRef} className="neumorphic-inset w-full px-5 py-3 flex items-center justify-between rounded-2xl">
             <span className="text-sm font-semibold text-muted-foreground">Loyalty Points</span>
             <span className="text-2xl font-bold text-primary">{selected.points.toLocaleString()}</span>
           </div>
 
-          {/* Download button */}
+          {/* Download button — hidden during download */}
           <button
-            onClick={() => downloadAsImage(selected.full_name)}
+            ref={dlBtnRef}
+            onClick={() => downloadAsImage(selected.full_name, cardRef, pointsRef, dlBtnRef, searchBtnRef)}
             className="w-full h-12 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
           >
             ⬇ Download as Image
           </button>
 
+          {/* Search again — hidden during download */}
           <button
+            ref={searchBtnRef}
             onClick={() => { setSelected(null); setQuery(''); }}
             className="text-sm text-muted-foreground underline"
           >

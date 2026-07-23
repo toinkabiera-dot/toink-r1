@@ -1,0 +1,32 @@
+Context: I have an existing Replit web project for the "R1 Fuel/Oil Loyalty Customer Portal" (mobile-first UI, exactly like the attached screenshot).
+
+Current Problem: The existing "↓ Download as Image" red button only captures and downloads the standalone QR code (like the 2nd attached image). This is wrong.
+
+Required Fix: Rewrite the download button functionality so when a customer clicks it, the downloaded PNG image matches this exact spec:
+✅ INCLUDE in the downloaded image (preserve all original styling, padding, rounded corners, colors, and centering):
+  1. The circular R1 FUEL/OIL logo at the top center
+  2. The customer’s full name in bold uppercase (e.g. CRISTINE NARCISO) centered below the logo
+  3. The full QR code inside its rounded white container, centered below the name
+  4. The light gray/white card background and soft shadows of the main customer card wrapper
+
+❌ EXCLUDE COMPLETELY from the downloaded image (do NOT show these at all):
+  1. The entire "Loyalty Points" container/row (the rounded box with "Loyalty Points" text and the red number — remove this whole section entirely before capturing)
+  2. The red "↓ Download as Image" button itself
+  3. The "Search again" link below the button
+  4. The top browser URL bar, status bar, and header with "R1 Loyalty / Customer Portal"
+  5. The entire bottom navigation bar (Home / Rewards / Mechanics / Register icons and labels)
+  6. Any other UI elements outside the core logo + name + QR card block
+
+Technical Rules for Implementation (use these in my Replit code):
+1. Use the html2canvas library (add this CDN script to your HTML if missing: https://cdn.jsdelivr.net/npm/html2canvas@1.4.1/dist/html2canvas.min.js)
+2. Target the main customer card wrapper div as the capture area
+3. Before running html2canvas:
+   - Temporarily set display: none on the points container, download button, search again link, bottom nav, and top header
+   - Add temporary extra padding to the card if needed so no content gets cut off
+4. Use these html2canvas options for sharp, clean output:
+   { scale: 2, useCORS: true, allowTaint: true, backgroundColor: "#ffffff" }
+5. After the image is generated: immediately restore all hidden elements so the portal UI looks normal again for the user
+6. Auto-download the file with this filename format: R1-Loyalty-Card-[CUSTOMER_NAME].png (replace spaces in the name with underscores, e.g. R1-Loyalty-Card-CRISTINE_NARCISO.png)
+7. Test on mobile viewports to ensure no text/logo/QR is cropped, and all original styling (fonts, colors, rounded corners, alignment) is 100% preserved in the PNG
+
+Final Check: The downloaded image must look identical to the top card in my first screenshot — just with the entire Loyalty Points box deleted, no other UI elements visible.
