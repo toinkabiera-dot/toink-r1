@@ -42,7 +42,7 @@ export default function Stations() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
-  const { isMaster, allowedStations: allowedStationIds } = useAuth();
+  const { isMaster, permissions, allowedStations: allowedStationIds } = useAuth();
   
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
@@ -141,7 +141,7 @@ export default function Stations() {
             <h1 className="text-3xl font-bold text-foreground">Stations</h1>
             <p className="text-muted-foreground mt-1">Manage network locations</p>
           </div>
-          {isMaster && (
+          {(isMaster || permissions.addStation) && (
             <Button 
               onClick={() => {
                 setFormData({ name: "", username: "", password: "" });
