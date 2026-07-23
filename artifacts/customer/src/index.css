@@ -72,3 +72,65 @@
 }
 
 @import "./modal-perf.css";
+
+/* ═══════════════════════════════════════════════════════════════
+   Entrance + Hover Animations
+   — fade out + slide up + scale down on load
+   — staggered timing per element (re-triggers on tab switch)
+   — card hover lift
+════════════════════════════════════════════════════════════════ */
+@keyframes r1-entrance {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+/* ── Tab content sections stagger in ────────────────────── */
+main > div > * {
+  animation: r1-entrance 0.38s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+main > div > *:nth-child(1) { animation-delay:   0ms; }
+main > div > *:nth-child(2) { animation-delay: 100ms; }
+main > div > *:nth-child(3) { animation-delay: 200ms; }
+main > div > *:nth-child(4) { animation-delay: 300ms; }
+main > div > *:nth-child(5) { animation-delay: 400ms; }
+
+/* ── List items inside space-y containers ────────────────── */
+main .space-y-4 > *,
+main .space-y-3 > *,
+main .space-y-2 > * {
+  animation: r1-entrance 0.38s cubic-bezier(0.4, 0, 0.2, 1) both;
+}
+main .space-y-4 > *:nth-child(1),
+main .space-y-3 > *:nth-child(1),
+main .space-y-2 > *:nth-child(1) { animation-delay:  80ms; }
+main .space-y-4 > *:nth-child(2),
+main .space-y-3 > *:nth-child(2),
+main .space-y-2 > *:nth-child(2) { animation-delay: 180ms; }
+main .space-y-4 > *:nth-child(3),
+main .space-y-3 > *:nth-child(3),
+main .space-y-2 > *:nth-child(3) { animation-delay: 280ms; }
+main .space-y-4 > *:nth-child(4),
+main .space-y-3 > *:nth-child(4),
+main .space-y-2 > *:nth-child(4) { animation-delay: 380ms; }
+main .space-y-4 > *:nth-child(5),
+main .space-y-3 > *:nth-child(5),
+main .space-y-2 > *:nth-child(5) { animation-delay: 480ms; }
+
+/* ── Card hover lift — inside main only ──────────────────── */
+main .neumorphic {
+  transition:
+    transform  0.3s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+main .neumorphic:hover {
+  transform: translateY(-3px) scale(1.01);
+  box-shadow:
+    10px 10px 26px rgba(163, 177, 198, 0.72),
+    -10px -10px 26px rgba(255, 255, 255, 0.95);
+}
