@@ -398,7 +398,7 @@ export default function Settings() {
                   type="file"
                   accept=".csv,.xlsx,.xls,text/csv"
                   onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
-                  className="w-full h-12 rounded-2xl neumorphic-inset border-none bg-background px-3 text-sm file:mr-3 file:h-8 file:px-3 file:rounded-xl file:border-0 file:bg-primary file:text-primary-foreground file:font-semibold file:text-xs"
+                  className="w-full h-12 rounded-2xl neumorphic-inset border-none bg-background px-3 text-sm file:mr-3 file:h-8 file:px-3 file:rounded-xl file:border-0 file:bg-primary file:text-primary-foreground file:font-semibold file:text-xs file:mt-2"
                 />
               </div>
             </div>
