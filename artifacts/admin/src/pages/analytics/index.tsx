@@ -298,14 +298,14 @@ export default function Analytics() {
           </div>
 
           {/* Time presets */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Period</label>
-            <div className="flex gap-1 neumorphic-inset rounded-2xl p-1">
+          <div className="flex flex-col gap-1 sm:gap-1.5">
+            <label className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider">Period</label>
+            <div className="flex gap-0.5 sm:gap-1 neumorphic-inset rounded-xl sm:rounded-2xl p-0.5 sm:p-1">
               {PRESETS.map(p => (
                 <button
                   key={p.key}
                   onClick={() => setPreset(p.key)}
-                  className={`px-3 py-2 rounded-xl text-xs font-bold transition-all ${
+                  className={`px-1.5 py-1 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold transition-all ${
                     preset === p.key
                       ? "bg-primary text-white shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
