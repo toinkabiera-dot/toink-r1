@@ -1,5 +1,6 @@
 import { useState, useRef } from "react";
 import Papa from "papaparse";
+import * as XLSX from "xlsx";
 import { Layout } from "@/components/layout";
 import {
   useListStations,
@@ -23,11 +24,97 @@ import {
   AlertTriangle,
   LogOut,
   RefreshCw,
+  FileSpreadsheet,
 } from "lucide-react";
 
 const CHUNK_SIZE = 100;
 
-type ParsedRow = { fullName: string; phone: string; points: number };
+// ── PH phone normalization ───────────────────────────────────────────────────
+// Mirrors the backend normalizePhone — converts to 09XXXXXXXXX format
+function normalizePhone(raw: string): string | null {
+  let phone = raw.trim().replace(/[\s\-()]/g, "");
+  if (phone.startsWith("+63")) phone = "0" + phone.slice(3);
+  else if (phone.startsWith("63") && phone.length === 12) phone = "0" + phone.slice(2);
+  else if (phone.startsWith("9") && phone.length === 10) phone = "0" + phone;
+  if (!/^09\d{9}$/.test(phone)) return null;
+  return phone;
+}
+
+// ── Types ────────────────────────────────────────────────────────────────────
+
+type PreviewRow = {
+  rowNum: number;
+  rawPhone: string;
+  normalizedPhone: string | null;
+  rawName: string;   // empty string → backend will auto-generate Profile X
+  points: number | null;
+  valid: boolean;
+  errorReason?: string;
+};
+
+// Rows sent to the API (fullName can be "" → backend auto-generates)
+type ImportRow = { fullName: string; phone: string; points: number };
+
+// ── Parse any file into positional rows (A=phone, B=name, C=points) ─────────
+
+function parsePositionalRows(rawRows: string[][]): PreviewRow[] {
+  return rawRows
+    .filter((cols) => cols.some((c) => c.trim() !== ""))
+    .map((cols, idx) => {
+      const rowNum = idx + 1;
+      const rawPhone = (cols[0] ?? "").trim();
+      const rawName  = (cols[1] ?? "").trim();
+      const rawPts   = (cols[2] ?? "").trim();
+
+      if (!rawPhone) {
+        return { rowNum, rawPhone, normalizedPhone: null, rawName, points: null, valid: false, errorReason: "Missing phone number" };
+      }
+
+      const normalizedPhone = normalizePhone(rawPhone);
+      if (!normalizedPhone) {
+        return { rowNum, rawPhone, normalizedPhone: null, rawName, points: null, valid: false, errorReason: `Invalid PH number: "${rawPhone}"` };
+      }
+
+      const points = rawPts === "" ? null : parseFloat(rawPts);
+      if (points === null || isNaN(points) || points < 0) {
+        return { rowNum, rawPhone, normalizedPhone, rawName, points: null, valid: false, errorReason: `Invalid points: "${rawPts}" (must be ≥ 0)` };
+      }
+
+      return { rowNum, rawPhone, normalizedPhone, rawName, points, valid: true };
+    });
+}
+
+function parseCSVFile(file: File): Promise<PreviewRow[]> {
+  return new Promise((resolve, reject) => {
+    Papa.parse<string[]>(file, {
+      header: false,
+      skipEmptyLines: true,
+      complete: (result) => resolve(parsePositionalRows(result.data)),
+      error: (err) => reject(new Error(`CSV parse error: ${err.message}`)),
+    });
+  });
+}
+
+function parseExcelFile(file: File): Promise<PreviewRow[]> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target!.result as ArrayBuffer);
+        const wb = XLSX.read(data, { type: "array" });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const raw = XLSX.utils.sheet_to_json<string[]>(ws, { header: 1, defval: "" }) as string[][];
+        resolve(parsePositionalRows(raw));
+      } catch (err) {
+        reject(new Error(`Excel parse error: ${(err as Error).message}`));
+      }
+    };
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+// ── UI helpers ───────────────────────────────────────────────────────────────
 
 function Modal({
   open,
@@ -44,7 +131,7 @@ function Modal({
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-md neumorphic rounded-3xl p-6 bg-background">
+      <div className="relative z-10 w-full max-w-2xl neumorphic rounded-3xl p-6 bg-background">
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-xl font-bold text-foreground">{title}</h2>
           <button
@@ -87,6 +174,8 @@ function SectionCard({
   );
 }
 
+// ── Main component ───────────────────────────────────────────────────────────
+
 export default function Settings() {
   const { logout } = useAuth();
   const [, setLocation] = useLocation();
@@ -95,68 +184,75 @@ export default function Settings() {
     query: { queryKey: getListStationsQueryKey() },
   });
 
-  // ── Import CSV state ────────────────────────────────────────────────────
+  // ── Import state ─────────────────────────────────────────────────────────
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [importStationId, setImportStationId] = useState<string>("");
-  const [parsedRows, setParsedRows] = useState<ParsedRow[]>([]);
-  const [parseError, setParseError] = useState("");
   const [fileName, setFileName] = useState("");
+  const [parseError, setParseError] = useState("");
+  const [parsing, setParsing] = useState(false);
+
+  // Preview step
+  const [previewRows, setPreviewRows] = useState<PreviewRow[]>([]);
+  const [showPreview, setShowPreview] = useState(false);
+
+  // Confirm step
   const [importPassword, setImportPassword] = useState("");
   const [importProgress, setImportProgress] = useState<{ done: number; total: number } | null>(null);
-  const [importResult, setImportResult] = useState<{ imported: number; skipped: number; errors: string[] } | null>(null);
+  const [importResult, setImportResult] = useState<{ imported: number; updated: number; skipped: number; errors: string[] } | null>(null);
+
   const importMutation = useAdminImportCustomers();
 
-  const handleFileSelect = (file: File) => {
+  const validRows   = previewRows.filter((r) => r.valid);
+  const invalidRows = previewRows.filter((r) => !r.valid);
+
+  const handleFileSelect = async (file: File) => {
     setFileName(file.name);
     setParseError("");
     setImportResult(null);
-    Papa.parse<Record<string, string>>(file, {
-      header: true,
-      skipEmptyLines: true,
-      complete: (result) => {
-        const rows: ParsedRow[] = [];
-        for (const row of result.data) {
-          const fullName = (row.fullName ?? row.name ?? row.FullName ?? "").trim();
-          const phone = (row.phone ?? row.Phone ?? "").trim();
-          const pointsRaw = row.points ?? row.Points ?? "0";
-          const points = parseFloat(pointsRaw);
-          if (!fullName || !phone) continue;
-          rows.push({ fullName, phone, points: isNaN(points) ? 0 : points });
-        }
-        if (rows.length === 0) {
-          setParseError("No valid rows found. Expected columns: fullName, phone, points.");
-        }
-        setParsedRows(rows);
-      },
-      error: (err) => {
-        setParseError(`Failed to parse CSV: ${err.message}`);
-        setParsedRows([]);
-      },
-    });
+    setPreviewRows([]);
+    setShowPreview(false);
+    setParsing(true);
+    try {
+      const ext = file.name.split(".").pop()?.toLowerCase() ?? "";
+      let rows: PreviewRow[];
+      if (ext === "xlsx" || ext === "xls") {
+        rows = await parseExcelFile(file);
+      } else {
+        rows = await parseCSVFile(file);
+      }
+      if (rows.length === 0) {
+        setParseError("No data rows found. Check the file has content.");
+      } else {
+        setPreviewRows(rows);
+        setShowPreview(true);
+      }
+    } catch (err) {
+      setParseError((err as Error).message);
+    } finally {
+      setParsing(false);
+    }
   };
 
   const handleImport = async () => {
     setParseError("");
-    if (!importStationId) {
-      setParseError("Select a station to assign these customers to.");
-      return;
-    }
-    if (!importPassword.trim()) {
-      setParseError("Enter the HQ admin password.");
-      return;
-    }
-    if (parsedRows.length === 0) {
-      setParseError("No rows to import.");
-      return;
-    }
+    if (!importStationId) { setParseError("Select a station first."); return; }
+    if (!importPassword.trim()) { setParseError("Enter the HQ admin password."); return; }
+    if (validRows.length === 0) { setParseError("No valid rows to import."); return; }
 
     const stationId = parseInt(importStationId, 10);
-    const chunks: ParsedRow[][] = [];
-    for (let i = 0; i < parsedRows.length; i += CHUNK_SIZE) {
-      chunks.push(parsedRows.slice(i, i + CHUNK_SIZE));
+    const allImportRows: ImportRow[] = validRows.map((r) => ({
+      fullName: r.rawName, // "" → backend auto-generates Profile X
+      phone: r.normalizedPhone!,
+      points: r.points!,
+    }));
+
+    const chunks: ImportRow[][] = [];
+    for (let i = 0; i < allImportRows.length; i += CHUNK_SIZE) {
+      chunks.push(allImportRows.slice(i, i + CHUNK_SIZE));
     }
 
     let imported = 0;
+    let updated = 0;
     let skipped = 0;
     const errors: string[] = [];
     setImportProgress({ done: 0, total: chunks.length });
@@ -165,9 +261,10 @@ export default function Settings() {
       try {
         const res = await importMutation.mutateAsync({
           data: { stationId, rows: chunks[i], password: importPassword },
-        });
+        }) as { imported: number; updated?: number; skipped: number; errors: string[] };
         imported += res.imported;
-        skipped += res.skipped;
+        updated  += res.updated ?? 0;
+        skipped  += res.skipped;
         errors.push(...res.errors);
       } catch {
         errors.push(`Batch ${i + 1} failed to import.`);
@@ -175,26 +272,48 @@ export default function Settings() {
       setImportProgress({ done: i + 1, total: chunks.length });
     }
 
-    setImportResult({ imported, skipped, errors });
+    setImportResult({ imported, updated, skipped, errors });
     setImportProgress(null);
-    setParsedRows([]);
+    setPreviewRows([]);
+    setShowPreview(false);
     setFileName("");
+    setImportPassword("");
     if (fileInputRef.current) fileInputRef.current.value = "";
   };
 
-  // ── Export CSV state ────────────────────────────────────────────────────
+  const handleReset = () => {
+    setPreviewRows([]);
+    setShowPreview(false);
+    setFileName("");
+    setParseError("");
+    setImportResult(null);
+    setImportPassword("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  // ── Export state ─────────────────────────────────────────────────────────
   const [exportStationId, setExportStationId] = useState<string>("");
   const [exporting, setExporting] = useState(false);
   const [exportError, setExportError] = useState("");
 
-  const handleExport = async () => {
+  const fetchExportRows = async () => {
+    return adminExportCustomers(
+      exportStationId ? { stationId: parseInt(exportStationId, 10) } : undefined,
+    );
+  };
+
+  const handleExportCSV = async () => {
     setExportError("");
     setExporting(true);
     try {
-      const rows = await adminExportCustomers(
-        exportStationId ? { stationId: parseInt(exportStationId, 10) } : undefined
-      );
-      const csv = Papa.unparse(rows);
+      const rows = await fetchExportRows();
+      // Fixed column order: Phone | Name | Points
+      const csvData = rows.map((r) => ({
+        "Phone Number": r.phone,
+        "Customer Name": r.fullName,
+        "Current Points": r.points,
+      }));
+      const csv = Papa.unparse(csvData);
       const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
@@ -211,19 +330,36 @@ export default function Settings() {
     }
   };
 
-  // ── Account popup ───────────────────────────────────────────────────────
+  const handleExportExcel = async () => {
+    setExportError("");
+    setExporting(true);
+    try {
+      const rows = await fetchExportRows();
+      // Fixed column order: A=Phone, B=Name, C=Points
+      const aoa = [
+        ["Phone Number", "Customer Name", "Current Points"],
+        ...rows.map((r) => [r.phone, r.fullName, r.points]),
+      ];
+      const ws = XLSX.utils.aoa_to_sheet(aoa);
+      // Set column widths
+      ws["!cols"] = [{ wch: 16 }, { wch: 28 }, { wch: 14 }];
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Customers");
+      XLSX.writeFile(wb, `r1-loyalty-customers-${new Date().toISOString().slice(0, 10)}.xlsx`);
+    } catch {
+      setExportError("Failed to export customers. Try again.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  // ── Account popup ─────────────────────────────────────────────────────────
   const [accountOpen, setAccountOpen] = useState(false);
 
-  const handleLogout = () => {
-    setAccountOpen(false);
-    logout();
-  };
+  const handleLogout = () => { setAccountOpen(false); logout(); };
+  const handleChangeAccount = () => { setAccountOpen(false); removeAdminToken(); setLocation("/login"); };
 
-  const handleChangeAccount = () => {
-    setAccountOpen(false);
-    removeAdminToken();
-    setLocation("/login");
-  };
+  // ── Render ────────────────────────────────────────────────────────────────
 
   return (
     <Layout>
@@ -233,44 +369,48 @@ export default function Settings() {
           <p className="text-muted-foreground mt-1">Data management, app info, and account</p>
         </div>
 
-        {/* Import CSV */}
+        {/* ── Import CSV / Excel ── */}
         <SectionCard
           icon={<UploadCloud className="w-5 h-5" />}
-          title="Import CSV"
-          description="Bulk-add customers from a CSV file (columns: fullName, phone, points)"
+          title="Import CSV / Excel"
+          description="Bulk-add/update customers from CSV or Excel (.xlsx/.xls). Required column order: A = Phone Number, B = Customer Name, C = Points"
         >
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="space-y-1.5 flex-1">
-              <Label className="text-sm font-semibold text-foreground">Assign to Station</Label>
-              <select
-                value={importStationId}
-                onChange={(e) => setImportStationId(e.target.value)}
-                className="w-full h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm font-semibold text-foreground"
-              >
-                <option value="">Select a station...</option>
-                {stations?.map((s) => (
-                  <option key={s.id} value={s.id}>{s.name}</option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1.5 flex-1">
-              <Label className="text-sm font-semibold text-foreground">CSV File</Label>
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".csv,text/csv"
-                onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
-                className="w-full h-12 rounded-2xl neumorphic-inset border-none bg-background px-3 text-sm file:mr-3 file:h-8 file:px-3 file:rounded-xl file:border-0 file:bg-primary file:text-primary-foreground file:font-semibold file:text-xs"
-              />
-            </div>
-          </div>
-
-          {fileName && !parseError && parsedRows.length > 0 && (
-            <div className="text-sm font-semibold text-emerald-600 bg-emerald-50 border border-emerald-200 px-4 py-2.5 rounded-xl flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-              {fileName}: {parsedRows.length} row{parsedRows.length !== 1 ? "s" : ""} ready to import
+          {/* Station + file picker */}
+          {!showPreview && (
+            <div className="flex flex-col sm:flex-row gap-4">
+              <div className="space-y-1.5 flex-1">
+                <Label className="text-sm font-semibold text-foreground">Assign to Station</Label>
+                <select
+                  value={importStationId}
+                  onChange={(e) => setImportStationId(e.target.value)}
+                  className="w-full h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm font-semibold text-foreground"
+                >
+                  <option value="">Select a station...</option>
+                  {stations?.map((s) => (
+                    <option key={s.id} value={s.id}>{s.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5 flex-1">
+                <Label className="text-sm font-semibold text-foreground">CSV / Excel File</Label>
+                <input
+                  ref={fileInputRef}
+                  type="file"
+                  accept=".csv,.xlsx,.xls,text/csv"
+                  onChange={(e) => e.target.files?.[0] && handleFileSelect(e.target.files[0])}
+                  className="w-full h-12 rounded-2xl neumorphic-inset border-none bg-background px-3 text-sm file:mr-3 file:h-8 file:px-3 file:rounded-xl file:border-0 file:bg-primary file:text-primary-foreground file:font-semibold file:text-xs"
+                />
+              </div>
             </div>
           )}
+
+          {parsing && (
+            <div className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Parsing file...
+            </div>
+          )}
+
           {parseError && (
             <div className="text-sm font-semibold text-destructive bg-destructive/10 border border-destructive/20 px-4 py-2.5 rounded-xl flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -278,31 +418,127 @@ export default function Settings() {
             </div>
           )}
 
-          {parsedRows.length > 0 && (
-            <div className="space-y-1.5">
-              <Label className="text-sm font-semibold text-foreground">HQ Admin Password</Label>
-              <Input
-                type="password"
-                value={importPassword}
-                onChange={(e) => setImportPassword(e.target.value)}
-                className="h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm max-w-xs"
-                placeholder="Required to import"
-              />
+          {/* ── Preview table ── */}
+          {showPreview && previewRows.length > 0 && (
+            <div className="space-y-3">
+              {/* Summary badges */}
+              <div className="flex flex-wrap gap-2 text-sm font-semibold">
+                <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-xl">
+                  ✓ {validRows.length} valid row{validRows.length !== 1 ? "s" : ""} to import
+                </span>
+                {invalidRows.length > 0 && (
+                  <span className="bg-destructive/10 text-destructive border border-destructive/20 px-3 py-1 rounded-xl">
+                    ✗ {invalidRows.length} invalid row{invalidRows.length !== 1 ? "s" : ""} (will be skipped)
+                  </span>
+                )}
+                <span className="text-xs text-muted-foreground self-center">— from {fileName}</span>
+              </div>
+
+              {/* Table */}
+              <div className="overflow-x-auto rounded-2xl neumorphic-inset max-h-72 overflow-y-auto">
+                <table className="w-full text-xs">
+                  <thead className="sticky top-0 bg-background/95 backdrop-blur-sm">
+                    <tr className="border-b border-border/40">
+                      <th className="text-left px-3 py-2 font-bold text-muted-foreground">#</th>
+                      <th className="text-left px-3 py-2 font-bold text-muted-foreground">Phone</th>
+                      <th className="text-left px-3 py-2 font-bold text-muted-foreground">Name</th>
+                      <th className="text-left px-3 py-2 font-bold text-muted-foreground">Points</th>
+                      <th className="text-left px-3 py-2 font-bold text-muted-foreground">Status</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {previewRows.map((row) => (
+                      <tr
+                        key={row.rowNum}
+                        className={`border-b border-border/20 ${row.valid ? "" : "bg-destructive/5"}`}
+                      >
+                        <td className="px-3 py-1.5 text-muted-foreground">{row.rowNum}</td>
+                        <td className="px-3 py-1.5 font-mono">
+                          {row.normalizedPhone ?? (
+                            <span className="text-destructive">{row.rawPhone || "(empty)"}</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-1.5">
+                          {row.rawName || (
+                            row.valid
+                              ? <span className="italic text-muted-foreground">auto-name</span>
+                              : <span className="text-muted-foreground">—</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-1.5">
+                          {row.points !== null ? row.points : (
+                            <span className="text-destructive">{(previewRows[row.rowNum - 1] as any)?.rawPts ?? "—"}</span>
+                          )}
+                        </td>
+                        <td className="px-3 py-1.5">
+                          {row.valid ? (
+                            <span className="text-emerald-600 font-semibold">✓ Valid</span>
+                          ) : (
+                            <span className="text-destructive font-semibold" title={row.errorReason}>✗ {row.errorReason}</span>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+
+              {/* Password + action buttons */}
+              {validRows.length > 0 && (
+                <div className="space-y-3 pt-1">
+                  <div className="space-y-1.5">
+                    <Label className="text-sm font-semibold text-foreground">HQ Admin Password</Label>
+                    <Input
+                      type="password"
+                      value={importPassword}
+                      onChange={(e) => setImportPassword(e.target.value)}
+                      className="h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm max-w-xs"
+                      placeholder="Required to confirm import"
+                    />
+                  </div>
+                  <div className="flex gap-3 flex-wrap">
+                    <Button
+                      onClick={handleImport}
+                      disabled={!!importProgress}
+                      className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold w-fit"
+                    >
+                      {importProgress
+                        ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Importing {importProgress.done}/{importProgress.total}...</>
+                        : <><UploadCloud className="w-4 h-4 mr-2" />Confirm Import ({validRows.length} rows)</>
+                      }
+                    </Button>
+                    <Button
+                      variant="outline"
+                      onClick={handleReset}
+                      disabled={!!importProgress}
+                      className="h-11 rounded-2xl font-semibold"
+                    >
+                      Cancel
+                    </Button>
+                  </div>
+                </div>
+              )}
+
+              {validRows.length === 0 && (
+                <div className="flex gap-3">
+                  <Button variant="outline" onClick={handleReset} className="h-11 rounded-2xl font-semibold">
+                    Choose a different file
+                  </Button>
+                </div>
+              )}
             </div>
           )}
 
-          {importProgress && (
-            <div className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
-              <Loader2 className="w-4 h-4 animate-spin" />
-              Importing batch {importProgress.done} of {importProgress.total}...
-            </div>
-          )}
-
+          {/* Import result */}
           {importResult && (
             <div className="text-sm bg-background/60 border border-border/50 rounded-xl px-4 py-3 space-y-1">
-              <p className="font-bold text-foreground">
-                Imported {importResult.imported}, skipped {importResult.skipped}
-              </p>
+              <div className="flex flex-wrap gap-3">
+                <p className="font-bold text-foreground">
+                  ✓ {importResult.imported} new
+                  {importResult.updated > 0 && ` · ${importResult.updated} updated`}
+                  {importResult.skipped > 0 && ` · ${importResult.skipped} skipped`}
+                </p>
+              </div>
               {importResult.errors.length > 0 && (
                 <ul className="text-xs text-destructive list-disc pl-5 max-h-32 overflow-y-auto">
                   {importResult.errors.map((e, i) => <li key={i}>{e}</li>)}
@@ -311,21 +547,23 @@ export default function Settings() {
             </div>
           )}
 
-          <Button
-            onClick={handleImport}
-            disabled={parsedRows.length === 0 || !!importProgress}
-            className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold w-fit"
-          >
-            {importProgress ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <UploadCloud className="w-4 h-4 mr-2" />}
-            Import Customers
-          </Button>
+          {/* Initial "Import Customers" button — shown before file is chosen */}
+          {!showPreview && !parsing && previewRows.length === 0 && (
+            <Button
+              disabled
+              className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold w-fit opacity-50 cursor-default"
+            >
+              <UploadCloud className="w-4 h-4 mr-2" />
+              Import Customers
+            </Button>
+          )}
         </SectionCard>
 
-        {/* Export CSV */}
+        {/* ── Export CSV / Excel ── */}
         <SectionCard
           icon={<Download className="w-5 h-5" />}
-          title="Export CSV"
-          description="Download all customers, optionally filtered by station"
+          title="Export CSV / Excel"
+          description="Download all customers (filtered by station) as CSV or Excel. Column order: Phone Number | Customer Name | Current Points"
         >
           <div className="flex flex-col sm:flex-row gap-4 items-start sm:items-end">
             <div className="space-y-1.5 flex-1 max-w-xs">
@@ -341,14 +579,30 @@ export default function Settings() {
                 ))}
               </select>
             </div>
-            <Button
-              onClick={handleExport}
-              disabled={exporting}
-              className="h-12 rounded-2xl bg-primary text-primary-foreground font-bold"
-            >
-              {exporting ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <Download className="w-4 h-4 mr-2" />}
-              Export CSV
-            </Button>
+            <div className="flex gap-3 flex-wrap">
+              <Button
+                onClick={handleExportCSV}
+                disabled={exporting}
+                className="h-12 rounded-2xl bg-primary text-primary-foreground font-bold"
+              >
+                {exporting
+                  ? <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  : <Download className="w-4 h-4 mr-2" />
+                }
+                Export CSV
+              </Button>
+              <Button
+                onClick={handleExportExcel}
+                disabled={exporting}
+                className="h-12 rounded-2xl bg-primary text-primary-foreground font-bold"
+              >
+                {exporting
+                  ? <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  : <FileSpreadsheet className="w-4 h-4 mr-2" />
+                }
+                Export Excel
+              </Button>
+            </div>
           </div>
           {exportError && <p className="text-sm text-destructive font-medium">{exportError}</p>}
         </SectionCard>

@@ -498,7 +498,7 @@ router.post("/admin/customers/batch-points", async (req, res) => {
   return res.json({ updated: updatedRows.length });
 });
 
-// ── CSV import (client-parsed with Papa Parse, sent in batches of <=100 rows) ──
+// ── CSV / Excel import (client-parsed, sent in batches of <=100 rows) ────────
 router.post("/admin/customers/import", async (req, res) => {
   const parsed = AdminImportCustomersBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
@@ -510,59 +510,88 @@ router.post("/admin/customers/import", async (req, res) => {
 
   await backupCustomersBeforeImport(stationId);
 
-  const existingPhones = new Set(
-    (await db.select({ phone: customersTable.phone }).from(customersTable)).map(r => r.phone),
+  // Load existing customers for deduplication
+  const existingCustomers = new Map(
+    (await db.select({ phone: customersTable.phone, id: customersTable.id, points: customersTable.points })
+      .from(customersTable))
+      .map(r => [r.phone, r]),
   );
+
+  // Load existing "Profile X" numbers so we never duplicate them
+  const profileRows = await db
+    .select({ fullName: customersTable.fullName })
+    .from(customersTable)
+    .where(ilike(customersTable.fullName, "Profile %"));
+  const usedProfileNums = new Set<number>();
+  for (const r of profileRows) {
+    const m = r.fullName.match(/^Profile (\d+)$/i);
+    if (m) usedProfileNums.add(parseInt(m[1]));
+  }
+  let nextProfileNum = 1;
+  function allocateProfileNum(): number {
+    while (usedProfileNums.has(nextProfileNum) && nextProfileNum <= 99999) nextProfileNum++;
+    const n = nextProfileNum++;
+    usedProfileNums.add(n);
+    return n;
+  }
 
   const errors: string[] = [];
   let imported = 0;
+  let updated = 0;
   let skipped = 0;
 
   for (let i = 0; i < rows.length; i++) {
     const rowNum = i + 1;
     const row = rows[i];
-    const fullName = row.fullName?.trim();
+    let fullName = row.fullName?.trim() ?? "";
     const normalizedPhone = normalizePhone(row.phone ?? "");
     const points = Number(row.points);
 
-    if (!fullName) {
-      errors.push(`Row ${rowNum}: missing full_name`);
-      skipped++;
-      continue;
-    }
     if (!normalizedPhone) {
       errors.push(`Row ${rowNum}: invalid phone "${row.phone}"`);
       skipped++;
       continue;
     }
-    if (isNaN(points)) {
-      errors.push(`Row ${rowNum}: total_points must be numeric`);
-      skipped++;
-      continue;
-    }
-    if (existingPhones.has(normalizedPhone)) {
-      errors.push(`Row ${rowNum}: duplicate phone ${normalizedPhone} (skipped)`);
+    if (isNaN(points) || points < 0) {
+      errors.push(`Row ${rowNum}: points must be a non-negative number`);
       skipped++;
       continue;
     }
 
-    try {
-      await db.insert(customersTable).values({
-        stationId,
-        fullName,
-        phone: normalizedPhone,
-        points,
-        qrCode: generateQrCode(),
-      });
-      existingPhones.add(normalizedPhone);
-      imported++;
-    } catch (err) {
-      errors.push(`Row ${rowNum}: failed to insert (${(err as Error).message})`);
-      skipped++;
+    // Auto-generate Profile X when name is blank
+    if (!fullName) {
+      fullName = `Profile ${allocateProfileNum()}`;
+    }
+
+    const existing = existingCustomers.get(normalizedPhone);
+    if (existing) {
+      // DEDUPLICATION: add imported points to current balance
+      const newPoints = existing.points + points;
+      await db
+        .update(customersTable)
+        .set({ points: newPoints })
+        .where(eq(customersTable.id, existing.id));
+      existingCustomers.set(normalizedPhone, { ...existing, points: newPoints });
+      updated++;
+    } else {
+      try {
+        await db.insert(customersTable).values({
+          stationId,
+          fullName,
+          phone: normalizedPhone,
+          points,
+          qrCode: generateQrCode(),
+        });
+        existingCustomers.set(normalizedPhone, { phone: normalizedPhone, id: -1, points });
+        imported++;
+      } catch (err) {
+        errors.push(`Row ${rowNum}: failed to insert (${(err as Error).message})`);
+        skipped++;
+      }
     }
   }
 
-  return res.json({ imported, skipped, errors });
+  return res.json({ imported, updated, skipped, errors });
 });
 
 // ── CSV export ────────────────────────────────────────────────────────────
