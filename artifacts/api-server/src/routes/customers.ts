@@ -2,6 +2,7 @@ import { Router } from "express";
 import { eq, and, ilike, or, asc, desc, ne } from "drizzle-orm";
 import { db, customersTable } from "@workspace/db";
 import { CreateCustomerBody } from "@workspace/api-zod";
+import { requireStation } from "../middleware/requireStation";
 import crypto from "crypto";
 
 const router = Router();
@@ -51,14 +52,16 @@ router.get("/stations/:stationId/customers", async (req, res) => {
   return res.json(customers);
 });
 
-router.post("/stations/:stationId/customers", async (req, res) => {
-  const stationId = parseInt(req.params.stationId);
-  if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
-
+// requireStation: stationId used to record the registering branch comes from the
+// verified JWT — not from the URL param — so it cannot be spoofed.
+router.post("/stations/:stationId/customers", requireStation, async (req, res) => {
   const parsed = CreateCustomerBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
 
-  // Check for duplicate phone number globally
+  // Use verified stationId from JWT (audit: which station registered this customer)
+  const stationId = req.verifiedStation!.stationId;
+
+  // Enforce unique phone number system-wide
   const existing = await db
     .select({ id: customersTable.id })
     .from(customersTable)

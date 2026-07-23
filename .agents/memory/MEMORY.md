@@ -1,3 +1,7 @@
-- [API server stale dist after route edits](api-server-stale-build.md) — restart the api-server workflow (rebuilds bundle) before curl-testing newly added Express routes, or you'll see false "Cannot POST/GET" 404s.
+- [JWT station auth](jwt-station-auth.md) — station login issues signed JWTs; stationId on writes comes from verified token only, never from request body.
+- [Universal customer model](universal-customers.md) — per-branch stationId filter removed from customer list/search; stationId on customer row is audit-only.
+- [Offline sync idempotency](offline-idempotency.md) — earn/redeem accept optional idempotencyKey; duplicate submissions return original transaction instead of double-crediting.
+- [Station performance endpoint](station-performance.md) — GET /stations/:stationId/performance returns daily/monthly breakdown scoped to that station's own transactions.
+- [API server stale dist after route edits](api-server-stale-build.md) — restart the api-server workflow (rebuilds bundle) before curl-testing newly added Express routes.
 - [New-features routes already complete](new-features-routes.md) — all 5 new tables have full CRUD + public endpoints in artifacts/api-server/src/routes/new-features.ts; do not duplicate.
 - [Fuel Level & Shift Log module](fuel-level-module.md) — new module added without touching existing code; offline sync, SVG gauges, shift auto-fill patterns.

@@ -1,0 +1,41 @@
+import { Request, Response, NextFunction } from "express";
+import { verifyStationToken, StationTokenPayload } from "../lib/jwt";
+
+// Augment Express Request so TypeScript knows about the verified fields
+declare global {
+  namespace Express {
+    interface Request {
+      /** The station ID extracted from the verified JWT — never from the request body. */
+      verifiedStation?: StationTokenPayload;
+    }
+  }
+}
+
+/**
+ * Middleware that enforces a valid signed station JWT on the request.
+ *
+ * On success: attaches req.verifiedStation = { stationId, stationName }
+ * On failure: responds 401 immediately — the handler never runs.
+ *
+ * The stationId in req.verifiedStation is cryptographically guaranteed to be
+ * the station that logged in. Handlers MUST use this value for all writes and
+ * MUST NOT trust any stationId supplied in the request body.
+ */
+export function requireStation(req: Request, res: Response, next: NextFunction): void {
+  const authHeader = req.headers["authorization"];
+  if (!authHeader || !authHeader.startsWith("Bearer ")) {
+    res.status(401).json({ error: "Missing or malformed Authorization header" });
+    return;
+  }
+
+  const token = authHeader.slice("Bearer ".length).trim();
+  const payload = verifyStationToken(token);
+
+  if (!payload) {
+    res.status(401).json({ error: "Invalid or expired station token" });
+    return;
+  }
+
+  req.verifiedStation = payload;
+  next();
+}

@@ -2,6 +2,7 @@ import { Router } from "express";
 import { eq, and } from "drizzle-orm";
 import { db, stationsTable, staffTable, stationDevicesTable, stationSettingsTable, adminSubaccountsTable } from "@workspace/db";
 import { StationLoginBody, AdminLoginBody, VerifyPinBody } from "@workspace/api-zod";
+import { signStationToken } from "../lib/jwt";
 
 const router = Router();
 
@@ -92,6 +93,11 @@ router.post("/auth/station-login", async (req, res) => {
     }
   }
 
+  // Issue a signed JWT — stationId is embedded and cryptographically verified on
+  // every subsequent earn/redeem/add-customer request. Stations cannot forge or
+  // alter their stationId without invalidating the signature.
+  const token = signStationToken(safeStation.id, safeStation.name);
+
   return res.json({
     station: {
       id: safeStation.id,
@@ -99,7 +105,7 @@ router.post("/auth/station-login", async (req, res) => {
       username: safeStation.username,
       createdAt: safeStation.createdAt,
     },
-    token: `station-${safeStation.id}-token`,
+    token,
   });
 });
 

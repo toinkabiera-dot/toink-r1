@@ -2,6 +2,7 @@ import { Router } from "express";
 import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable, pointRatesTable } from "@workspace/db";
 import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
+import { requireStation } from "../middleware/requireStation";
 
 const router = Router();
 
@@ -16,14 +17,19 @@ async function calcPoints(fuelType: string, amount: number): Promise<number> {
   return amount * multiplier;
 }
 
-router.post("/customers/:customerId/earn", async (req, res) => {
+// requireStation verifies the JWT and attaches req.verifiedStation.
+// The stationId for the transaction is taken ONLY from the verified token —
+// never from the request body — so a station cannot assign points to another branch.
+router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   const customerId = parseInt(req.params.customerId);
   if (isNaN(customerId)) return res.status(400).json({ error: "Invalid customerId" });
 
   const parsed = EarnPointsBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
 
-  const { stationId, staffId, fuelType, amount } = parsed.data;
+  // stationId comes from the verified JWT — ignore any stationId in the body
+  const stationId = req.verifiedStation!.stationId;
+  const { staffId, fuelType, amount } = parsed.data;
 
   // Offline-sync duplicate protection: if client supplies an idempotencyKey,
   // return the existing transaction instead of inserting a duplicate.
@@ -89,14 +95,16 @@ router.post("/customers/:customerId/earn", async (req, res) => {
   });
 });
 
-router.post("/customers/:customerId/redeem", async (req, res) => {
+router.post("/customers/:customerId/redeem", requireStation, async (req, res) => {
   const customerId = parseInt(req.params.customerId);
   if (isNaN(customerId)) return res.status(400).json({ error: "Invalid customerId" });
 
   const parsed = RedeemPointsBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
 
-  const { stationId, staffId, pointsToRedeem } = parsed.data;
+  // stationId comes from the verified JWT — ignore any stationId in the body
+  const stationId = req.verifiedStation!.stationId;
+  const { staffId, pointsToRedeem } = parsed.data;
 
   // Offline-sync duplicate protection
   const idempotencyKey = typeof req.body.idempotencyKey === "string" && req.body.idempotencyKey.trim()
