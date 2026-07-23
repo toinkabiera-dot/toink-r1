@@ -191,14 +191,16 @@ export default function Stations() {
                         <p className="text-sm text-muted-foreground">@{station.username}</p>
                       </div>
                     </div>
-                    <div className="flex opacity-0 group-hover:opacity-100 transition-opacity gap-2 bg-card p-1 rounded-xl">
-                      <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:text-primary hover:bg-primary/10" onClick={(e) => openEdit(station, e)}>
-                        <Edit2 className="w-4 h-4" />
-                      </Button>
-                      <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:text-destructive hover:bg-destructive/10" onClick={(e) => openDelete(station, e)}>
-                        <Trash2 className="w-4 h-4" />
-                      </Button>
-                    </div>
+                    {(isMaster || permissions.editStations) && (
+                      <div className="flex opacity-0 group-hover:opacity-100 transition-opacity gap-2 bg-card p-1 rounded-xl">
+                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:text-primary hover:bg-primary/10" onClick={(e) => openEdit(station, e)}>
+                          <Edit2 className="w-4 h-4" />
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:text-destructive hover:bg-destructive/10" onClick={(e) => openDelete(station, e)}>
+                          <Trash2 className="w-4 h-4" />
+                        </Button>
+                      </div>
+                    )}
                   </div>
                   
                   <div className="grid grid-cols-3 gap-4 mt-auto border-t border-badge-outline pt-4 z-10 relative">
