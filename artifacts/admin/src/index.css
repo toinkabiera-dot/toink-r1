@@ -135,6 +135,18 @@
    — staggered timing per element
    — card hover lift
 ════════════════════════════════════════════════════════════════ */
+/* Circular gauge pop-in */
+@keyframes gauge-entrance {
+  from {
+    opacity: 0;
+    transform: scale(0.75) translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
 @keyframes r1-entrance {
   from {
     opacity: 0;

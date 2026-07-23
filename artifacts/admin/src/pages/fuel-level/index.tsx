@@ -66,10 +66,10 @@ function getLimit(ts: TankSettings, ft: FuelId): number {
 // ── Circular gauge ────────────────────────────────────────────────────────────
 
 function CircularGauge({
-  label, value, limit, identityColor, onClick,
+  label, value, limit, identityColor, onClick, index = 0,
 }: {
   label: string; value: number | null; limit: number;
-  identityColor: string; onClick: () => void;
+  identityColor: string; onClick: () => void; index?: number;
 }) {
   const pct = value !== null ? Math.min(Math.max(value / limit, 0), 1) : 0;
   const r = 38;
@@ -81,10 +81,14 @@ function CircularGauge({
   return (
     <button
       onClick={onClick}
-      className="flex flex-col items-center gap-2 p-3 rounded-2xl hover:bg-background/60 transition-colors cursor-pointer group w-full"
+      className="flex flex-col items-center gap-1.5 p-2 sm:p-3 rounded-2xl hover:bg-background/60 hover:scale-[1.04] transition-[transform,background-color] duration-300 cursor-pointer group w-full"
       title={`View 30-day chart for ${label}`}
+      style={{
+        animation: 'gauge-entrance 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) both',
+        animationDelay: `${index * 130}ms`,
+      }}
     >
-      <svg width="96" height="96" viewBox="0 0 96 96">
+      <svg viewBox="0 0 96 96" className="w-full h-auto max-w-[110px]">
         {/* Outer identity ring */}
         <circle cx="48" cy="48" r="46" fill="none" stroke={identityColor} strokeWidth="2.5" opacity="0.35" />
         {/* Track */}
@@ -318,10 +322,11 @@ export default function FuelLevelDashboard() {
                 </div>
 
                 {/* Gauges */}
-                <div className="grid grid-cols-3 gap-1 px-3 pb-4">
-                  {FUEL_CFG.map(ft => (
+                <div className="grid grid-cols-3 gap-2 sm:gap-3 px-3 pb-4">
+                  {FUEL_CFG.map((ft, i) => (
                     <CircularGauge
                       key={ft.id}
+                      index={i}
                       label={ft.label}
                       value={s.currentLevels[ft.id] ?? null}
                       limit={getLimit(s.tankSettings, ft.id)}
