@@ -207,7 +207,8 @@ export default function Customers() {
     },
   });
 
-  const { isMaster, allowedStations: allowedStationIds } = useAuth();
+  const { isMaster, permissions, allowedStations: allowedStationIds } = useAuth();
+  const canEditCustomers = isMaster || !!permissions.editCustomers;
   const { data: allStations } = useListStations({
     query: { queryKey: getListStationsQueryKey() },
   });
@@ -482,49 +483,51 @@ export default function Customers() {
           )}
         </div>
 
-        {/* Batch toolbar */}
-        <div className="neumorphic p-4 flex flex-wrap items-center gap-3">
-          <button
-            onClick={toggleSelectAll}
-            disabled={!customers?.length}
-            className="flex items-center gap-2 h-11 px-4 rounded-2xl neumorphic text-sm font-semibold text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <CheckSquare className={`w-4 h-4 ${allVisibleSelected ? "text-primary" : "text-muted-foreground"}`} />
-            {allVisibleSelected ? "Uncheck All" : "Check All"}
-          </button>
+        {/* Batch toolbar — only visible when sub-account has editCustomers permission */}
+        {canEditCustomers && (
+          <div className="neumorphic p-4 flex flex-wrap items-center gap-3">
+            <button
+              onClick={toggleSelectAll}
+              disabled={!customers?.length}
+              className="flex items-center gap-2 h-11 px-4 rounded-2xl neumorphic text-sm font-semibold text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <CheckSquare className={`w-4 h-4 ${allVisibleSelected ? "text-primary" : "text-muted-foreground"}`} />
+              {allVisibleSelected ? "Uncheck All" : "Check All"}
+            </button>
 
-          <span className="text-sm font-semibold text-muted-foreground">
-            {selectedIds.size} selected
-          </span>
+            <span className="text-sm font-semibold text-muted-foreground">
+              {selectedIds.size} selected
+            </span>
 
-          <div className="flex items-center gap-2 sm:ml-auto flex-wrap">
-            <Button
-              variant="outline"
-              disabled={selectedIds.size === 0}
-              onClick={() => openBatchAction("delete")}
-              className="h-11 rounded-2xl border-destructive/40 text-destructive hover:bg-destructive/10 font-semibold"
-            >
-              <Trash2 className="w-4 h-4 mr-2" />
-              Delete Selected
-            </Button>
-            <Button
-              disabled={selectedIds.size === 0}
-              onClick={() => openBatchAction("add")}
-              className="h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-            >
-              <PlusCircle className="w-4 h-4 mr-2" />
-              Add Points
-            </Button>
-            <Button
-              disabled={selectedIds.size === 0}
-              onClick={() => openBatchAction("minus")}
-              className="h-11 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-semibold"
-            >
-              <MinusCircle className="w-4 h-4 mr-2" />
-              Minus Points
-            </Button>
+            <div className="flex items-center gap-2 sm:ml-auto flex-wrap">
+              <Button
+                variant="outline"
+                disabled={selectedIds.size === 0}
+                onClick={() => openBatchAction("delete")}
+                className="h-11 rounded-2xl border-destructive/40 text-destructive hover:bg-destructive/10 font-semibold"
+              >
+                <Trash2 className="w-4 h-4 mr-2" />
+                Delete Selected
+              </Button>
+              <Button
+                disabled={selectedIds.size === 0}
+                onClick={() => openBatchAction("add")}
+                className="h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+              >
+                <PlusCircle className="w-4 h-4 mr-2" />
+                Add Points
+              </Button>
+              <Button
+                disabled={selectedIds.size === 0}
+                onClick={() => openBatchAction("minus")}
+                className="h-11 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-semibold"
+              >
+                <MinusCircle className="w-4 h-4 mr-2" />
+                Minus Points
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* Table */}
         <div className="neumorphic p-0 overflow-hidden rounded-3xl">
@@ -532,13 +535,15 @@ export default function Customers() {
             <table className="w-full text-sm text-left">
               <thead className="border-b border-border/50">
                 <tr className="bg-background/40">
-                  <th className={`${thClass} rounded-tl-3xl w-10`}>
-                    <Checkbox
-                      checked={allVisibleSelected}
-                      onCheckedChange={toggleSelectAll}
-                      disabled={!customers?.length}
-                    />
-                  </th>
+                  {canEditCustomers && (
+                    <th className={`${thClass} rounded-tl-3xl w-10`}>
+                      <Checkbox
+                        checked={allVisibleSelected}
+                        onCheckedChange={toggleSelectAll}
+                        disabled={!customers?.length}
+                      />
+                    </th>
+                  )}
                   <th className={thClass}>QR ID</th>
                   <th className={thClass}>
                     <button onClick={() => toggleSort("phone")} className="flex items-center gap-1 hover:text-foreground transition-colors">
@@ -558,14 +563,16 @@ export default function Customers() {
                   <th className={thClass}>Points Added Today</th>
                   <th className={thClass}>Staff (Today)</th>
                   <th className={thClass}>Station</th>
-                  <th className={`${thClass} rounded-tr-3xl text-center`}>Actions</th>
+                  {canEditCustomers && (
+                    <th className={`${thClass} rounded-tr-3xl text-center`}>Actions</th>
+                  )}
                 </tr>
               </thead>
               <tbody>
                 {isLoading ? (
                   Array(6).fill(0).map((_, i) => (
                     <tr key={i} className="border-b border-border/30">
-                      {Array(9).fill(0).map((_, j) => (
+                      {Array(canEditCustomers ? 9 : 7).fill(0).map((_, j) => (
                         <td key={j} className={tdClass}>
                           <Skeleton className="h-5 w-full max-w-[120px]" />
                         </td>
@@ -574,7 +581,7 @@ export default function Customers() {
                   ))
                 ) : customers?.length === 0 ? (
                   <tr>
-                    <td colSpan={9} className="py-20 text-center">
+                    <td colSpan={canEditCustomers ? 9 : 7} className="py-20 text-center">
                       <Users className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
                       <p className="text-muted-foreground font-semibold">No customers found</p>
                       {(searchTerm || selectedStationId !== undefined) && (
@@ -589,12 +596,14 @@ export default function Customers() {
                       className={`border-b border-border/30 last:border-0 hover:bg-primary/5 transition-colors ${idx % 2 === 0 ? "" : "bg-background/20"} ${selectedIds.has(customer.id) ? "bg-primary/5" : ""}`}
                     >
                       {/* Checkbox */}
-                      <td className={tdClass}>
-                        <Checkbox
-                          checked={selectedIds.has(customer.id)}
-                          onCheckedChange={() => toggleSelectOne(customer.id)}
-                        />
-                      </td>
+                      {canEditCustomers && (
+                        <td className={tdClass}>
+                          <Checkbox
+                            checked={selectedIds.has(customer.id)}
+                            onCheckedChange={() => toggleSelectOne(customer.id)}
+                          />
+                        </td>
+                      )}
 
                       {/* QR ID */}
                       <td className={tdClass}>
@@ -654,15 +663,17 @@ export default function Customers() {
                       </td>
 
                       {/* Actions */}
-                      <td className={`${tdClass} text-center`}>
-                        <KebabMenu
-                          customer={customer as AdminCustomerRow}
-                          onEdit={openEdit}
-                          onAdd={openAdd}
-                          onMinus={openMinus}
-                          onDelete={openDelete}
-                        />
-                      </td>
+                      {canEditCustomers && (
+                        <td className={`${tdClass} text-center`}>
+                          <KebabMenu
+                            customer={customer as AdminCustomerRow}
+                            onEdit={openEdit}
+                            onAdd={openAdd}
+                            onMinus={openMinus}
+                            onDelete={openDelete}
+                          />
+                        </td>
+                      )}
                     </tr>
                   ))
                 )}
