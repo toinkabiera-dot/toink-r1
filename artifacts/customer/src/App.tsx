@@ -69,19 +69,23 @@ async function downloadAsImage(
   pointsRef: React.RefObject<HTMLDivElement | null>,
   btnRef: React.RefObject<HTMLButtonElement | null>,
   searchRef: React.RefObject<HTMLButtonElement | null>,
+  stationRef: React.RefObject<HTMLParagraphElement | null>,
 ) {
   const card = cardRef.current;
   if (!card) return;
 
-  // Elements to hide before capture
+  // Hide these during capture
   const toHide: (HTMLElement | null)[] = [
     pointsRef.current,
     btnRef.current,
     searchRef.current,
   ];
 
-  // Hide them
+  // Show station label only during capture
+  const stationEl = stationRef.current;
+
   toHide.forEach(el => { if (el) el.style.display = 'none'; });
+  if (stationEl) stationEl.style.display = 'block';
 
   try {
     const canvas = await html2canvas(card, {
@@ -97,8 +101,8 @@ async function downloadAsImage(
     a.href = canvas.toDataURL('image/png');
     a.click();
   } finally {
-    // Always restore hidden elements
     toHide.forEach(el => { if (el) el.style.display = ''; });
+    if (stationEl) stationEl.style.display = 'none';
   }
 }
 
@@ -122,6 +126,7 @@ function HomeTab() {
   const pointsRef = useRef<HTMLDivElement>(null);
   const dlBtnRef = useRef<HTMLButtonElement>(null);
   const searchBtnRef = useRef<HTMLButtonElement>(null);
+  const stationRef = useRef<HTMLParagraphElement>(null);
 
   const BASE = '';
 
@@ -191,6 +196,15 @@ function HomeTab() {
           {/* Customer full name */}
           <p className="text-xl font-bold text-foreground text-center">{selected.full_name}</p>
 
+          {/* Station name — hidden in UI, shown only in downloaded image */}
+          <p
+            ref={stationRef}
+            style={{ display: 'none' }}
+            className="text-sm font-semibold text-muted-foreground text-center tracking-wide"
+          >
+            📍 {selected.station_name ?? 'R1 Station'}
+          </p>
+
           {/* QR code */}
           <div className="neumorphic-inset p-4 rounded-2xl">
             <QRCodeSVG
@@ -212,7 +226,7 @@ function HomeTab() {
           {/* Download button — hidden during download */}
           <button
             ref={dlBtnRef}
-            onClick={() => downloadAsImage(selected.full_name, cardRef, pointsRef, dlBtnRef, searchBtnRef)}
+            onClick={() => downloadAsImage(selected.full_name, cardRef, pointsRef, dlBtnRef, searchBtnRef, stationRef)}
             className="w-full h-12 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
           >
             ⬇ Download as Image
