@@ -1,0 +1,80 @@
+/* ============================================================
+   R1 Loyalty Admin — Modal Performance Optimization
+   Additive-only. Zero existing code modified.
+
+   Strategy:
+     • Kill backdrop-filter:blur   — biggest mobile perf win;
+       forces a compositor re-sample of every pixel behind the
+       overlay on every frame. Gone = smooth.
+     • will-change on overlay/content — signals compositor to
+       hoist elements to their own GPU layer before animation.
+     • contain: layout style on content — stops modal inner
+       changes from triggering full-page layout recalculation.
+     • 120 ms animation duration — snappy but polished on any
+       device; tw-animate-css default is ~150 ms.
+   ============================================================ */
+
+/* ── 1. Disable ALL backdrop-blur ──────────────────────────
+   Covers every Tailwind v4 backdrop-blur-* utility class
+   AND any class whose name contains "backdrop-blur".
+   Uses !important so it beats Tailwind's generated rules
+   regardless of cascade order.                              */
+[class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* ── 2. Promote Radix overlay to own compositor layer ──────
+   Overlays only animate opacity (fade in/out), so only
+   will-change: opacity is needed — no transform hoist.      */
+[data-radix-dialog-overlay],
+[data-radix-alert-dialog-overlay],
+[data-radix-drawer-overlay],
+[data-radix-sheet-overlay],
+[data-radix-dropdown-menu-content],
+[data-radix-popover-content] {
+  will-change: opacity;
+}
+
+/* ── 3. Promote Radix modal content to GPU layer ───────────
+   Signals the compositor to create a dedicated layer for
+   the panel before the animation begins. Avoids a mid-
+   animation layer-promotion jank on first open.             */
+[data-radix-dialog-content],
+[data-radix-alert-dialog-content],
+[data-radix-drawer-content],
+[data-radix-sheet-content] {
+  will-change: transform, opacity;
+}
+
+/* ── 4. Faster, snappier open/close timings ───────────────
+   120 ms is below the ~150 ms perception threshold for
+   "is this lagging?" — feels instant on low-end phones
+   while still having the polished ease.                     */
+[data-radix-dialog-content],
+[data-radix-alert-dialog-content],
+[data-radix-dialog-overlay],
+[data-radix-alert-dialog-overlay],
+[data-radix-drawer-content],
+[data-radix-drawer-overlay] {
+  animation-duration: 120ms !important;
+}
+
+/* ── 5. Contain layout inside modal panels ────────────────
+   Prevents input focus, list re-renders, or text changes
+   inside a modal from forcing a layout pass on the whole
+   page behind it.                                           */
+[data-radix-dialog-content],
+[data-radix-alert-dialog-content] {
+  contain: layout style;
+}
+
+/* ── 6. Ensure custom neumorphic backdrops get GPU layer ──
+   Admin custom modals use a pattern:
+     .fixed.inset-0 > .absolute (backdrop) + .relative (panel)
+   The .absolute backdrop only fades; the .relative panel
+   only needs will-change on the parent .fixed container so
+   the compositor keeps the stacking context stable.         */
+.fixed.inset-0[class*="z-50"] {
+  will-change: opacity;
+}

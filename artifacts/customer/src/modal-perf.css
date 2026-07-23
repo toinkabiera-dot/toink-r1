@@ -1,0 +1,65 @@
+/* ============================================================
+   R1 Loyalty Customer — Modal Performance Optimization
+   Additive-only. Zero existing code modified.
+
+   Strategy:
+     • Kill backdrop-filter:blur   — biggest mobile perf win
+     • will-change on overlay/content — GPU layer pre-hoist
+     • contain: layout style on content — no full-page reflow
+     • 120 ms animation duration — feels instant on any phone
+   ============================================================ */
+
+/* ── 1. Disable ALL backdrop-blur ──────────────────────────
+   Covers every Tailwind v4 backdrop-blur-* utility class.
+   !important beats Tailwind's generated rules at any order. */
+[class*="backdrop-blur"] {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+/* ── 2. Promote Radix overlay to own compositor layer ──────
+   Overlays only fade; only opacity needs hoisting.          */
+[data-radix-dialog-overlay],
+[data-radix-alert-dialog-overlay],
+[data-radix-drawer-overlay],
+[data-radix-sheet-overlay],
+[data-radix-dropdown-menu-content],
+[data-radix-popover-content] {
+  will-change: opacity;
+}
+
+/* ── 3. Promote Radix modal content to GPU layer ───────────
+   Pre-creates the compositor layer before animation begins,
+   preventing mid-animation promotion jank.                  */
+[data-radix-dialog-content],
+[data-radix-alert-dialog-content],
+[data-radix-drawer-content],
+[data-radix-sheet-content] {
+  will-change: transform, opacity;
+}
+
+/* ── 4. Faster, snappier open/close timings ───────────────
+   120 ms: below the ~150 ms "is this lagging?" threshold.
+   Polished ease still present; instant feel on low-end.     */
+[data-radix-dialog-content],
+[data-radix-alert-dialog-content],
+[data-radix-dialog-overlay],
+[data-radix-alert-dialog-overlay],
+[data-radix-drawer-content],
+[data-radix-drawer-overlay] {
+  animation-duration: 120ms !important;
+}
+
+/* ── 5. Contain layout inside modal panels ────────────────
+   Input focus / list updates inside the modal don't force
+   a layout pass on the full page behind it.                 */
+[data-radix-dialog-content],
+[data-radix-alert-dialog-content] {
+  contain: layout style;
+}
+
+/* ── 6. Fixed overlay containers — stable GPU stacking ────
+   Keeps the stacking context stable during open/close.      */
+.fixed.inset-0[class*="z-50"] {
+  will-change: opacity;
+}

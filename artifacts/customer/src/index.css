@@ -70,3 +70,5 @@
 .primary-glow {
   box-shadow: 0 6px 20px rgba(245, 56, 56, 0.35);
 }
+
+@import "./modal-perf.css";

@@ -127,3 +127,5 @@
   @apply bg-background shadow-neumorphic-inset rounded-3xl border border-transparent;
 }
 
+@import "./modal-perf.css";
+

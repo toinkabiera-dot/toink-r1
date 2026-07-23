@@ -217,3 +217,5 @@
 button, a, input, select {
   min-height: 48px;
 }
+
+@import "./modal-perf.css";
