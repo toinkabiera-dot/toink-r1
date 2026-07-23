@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq, desc, and, gte, lte } from "drizzle-orm";
+import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable, pointRatesTable } from "@workspace/db";
 import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
 
@@ -25,6 +25,35 @@ router.post("/customers/:customerId/earn", async (req, res) => {
 
   const { stationId, staffId, fuelType, amount } = parsed.data;
 
+  // Offline-sync duplicate protection: if client supplies an idempotencyKey,
+  // return the existing transaction instead of inserting a duplicate.
+  const idempotencyKey = typeof req.body.idempotencyKey === "string" && req.body.idempotencyKey.trim()
+    ? req.body.idempotencyKey.trim()
+    : null;
+
+  if (idempotencyKey) {
+    const existing = await db
+      .select()
+      .from(transactionsTable)
+      .where(eq(transactionsTable.idempotencyKey, idempotencyKey))
+      .limit(1);
+    if (existing[0]) {
+      const cust = await db.select().from(customersTable).where(eq(customersTable.id, customerId)).limit(1);
+      const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
+      return res.status(200).json({
+        transaction: {
+          ...existing[0],
+          customerName: cust[0]?.fullName ?? null,
+          customerPhone: cust[0]?.phone ?? null,
+          customerQrCode: cust[0]?.qrCode ?? null,
+          staffName: staffRow[0]?.fullName ?? null,
+        },
+        newBalance: existing[0].balanceAfter,
+        deduplicated: true,
+      });
+    }
+  }
+
   const customers = await db.select().from(customersTable).where(eq(customersTable.id, customerId)).limit(1);
   if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
   const customer = customers[0];
@@ -43,6 +72,7 @@ router.post("/customers/:customerId/earn", async (req, res) => {
     amount,
     pointsEarned,
     balanceAfter,
+    idempotencyKey,
   }).returning();
 
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
@@ -68,6 +98,34 @@ router.post("/customers/:customerId/redeem", async (req, res) => {
 
   const { stationId, staffId, pointsToRedeem } = parsed.data;
 
+  // Offline-sync duplicate protection
+  const idempotencyKey = typeof req.body.idempotencyKey === "string" && req.body.idempotencyKey.trim()
+    ? req.body.idempotencyKey.trim()
+    : null;
+
+  if (idempotencyKey) {
+    const existing = await db
+      .select()
+      .from(transactionsTable)
+      .where(eq(transactionsTable.idempotencyKey, idempotencyKey))
+      .limit(1);
+    if (existing[0]) {
+      const cust = await db.select().from(customersTable).where(eq(customersTable.id, customerId)).limit(1);
+      const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
+      return res.status(200).json({
+        transaction: {
+          ...existing[0],
+          customerName: cust[0]?.fullName ?? null,
+          customerPhone: cust[0]?.phone ?? null,
+          customerQrCode: cust[0]?.qrCode ?? null,
+          staffName: staffRow[0]?.fullName ?? null,
+        },
+        newBalance: existing[0].balanceAfter,
+        deduplicated: true,
+      });
+    }
+  }
+
   const customers = await db.select().from(customersTable).where(eq(customersTable.id, customerId)).limit(1);
   if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
   const customer = customers[0];
@@ -88,6 +146,7 @@ router.post("/customers/:customerId/redeem", async (req, res) => {
     amount: null,
     pointsEarned: -pointsToRedeem,
     balanceAfter,
+    idempotencyKey,
   }).returning();
 
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
@@ -183,6 +242,88 @@ router.get("/stations/:stationId/transactions", async (req, res) => {
     .limit(limit);
 
   return res.json(rows);
+});
+
+// ── Station Performance Tracking ─────────────────────────────────────────────
+// Returns this station's own transaction totals, filterable by date range,
+// staff member, and customer. All data is scoped strictly to this stationId.
+router.get("/stations/:stationId/performance", async (req, res) => {
+  const stationId = parseInt(req.params.stationId);
+  if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
+
+  const { dateFrom, dateTo, staffId: staffIdStr, customerId: customerIdStr } = req.query as {
+    dateFrom?: string;
+    dateTo?: string;
+    staffId?: string;
+    customerId?: string;
+  };
+
+  const staffId = staffIdStr ? parseInt(staffIdStr) : null;
+  const customerId = customerIdStr ? parseInt(customerIdStr) : null;
+
+  // Always scope to this station's own transactions only
+  const conditions: ReturnType<typeof eq>[] = [eq(transactionsTable.stationId, stationId)];
+
+  if (dateFrom) {
+    const from = new Date(dateFrom + "T00:00:00.000Z");
+    if (!isNaN(from.getTime())) conditions.push(gte(transactionsTable.createdAt, from));
+  }
+  if (dateTo) {
+    const to = new Date(dateTo + "T23:59:59.999Z");
+    if (!isNaN(to.getTime())) conditions.push(lte(transactionsTable.createdAt, to));
+  }
+  if (staffId && !isNaN(staffId)) conditions.push(eq(transactionsTable.staffId, staffId));
+  if (customerId && !isNaN(customerId)) conditions.push(eq(transactionsTable.customerId, customerId));
+
+  const whereClause = and(...conditions);
+
+  // Overall totals for the filtered period
+  const [totals] = await db.select({
+    totalPointsGiven:    sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn'   THEN ${transactionsTable.pointsEarned}        ELSE 0 END), 0)`,
+    totalPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END), 0)`,
+    totalTransactions:   sql<number>`COUNT(*)`,
+    earnCount:           sql<number>`COUNT(*) FILTER (WHERE ${transactionsTable.type}='earn')`,
+    redeemCount:         sql<number>`COUNT(*) FILTER (WHERE ${transactionsTable.type}='redeem')`,
+  }).from(transactionsTable).where(whereClause);
+
+  const netPoints = Number(totals.totalPointsGiven) - Number(totals.totalPointsRedeemed);
+
+  // Daily breakdown
+  const dailySeries = await db.select({
+    date:               sql<string>`DATE_TRUNC('day', ${transactionsTable.createdAt})::date`,
+    pointsGiven:        sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn'   THEN ${transactionsTable.pointsEarned}        ELSE 0 END), 0)`,
+    pointsRedeemed:     sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END), 0)`,
+    transactionCount:   sql<number>`COUNT(*)`,
+  }).from(transactionsTable)
+    .where(whereClause)
+    .groupBy(sql`DATE_TRUNC('day', ${transactionsTable.createdAt})::date`)
+    .orderBy(sql`DATE_TRUNC('day', ${transactionsTable.createdAt})::date`);
+
+  // Monthly breakdown
+  const monthlySeries = await db.select({
+    month:              sql<string>`DATE_TRUNC('month', ${transactionsTable.createdAt})::date`,
+    pointsGiven:        sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn'   THEN ${transactionsTable.pointsEarned}        ELSE 0 END), 0)`,
+    pointsRedeemed:     sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END), 0)`,
+    transactionCount:   sql<number>`COUNT(*)`,
+  }).from(transactionsTable)
+    .where(whereClause)
+    .groupBy(sql`DATE_TRUNC('month', ${transactionsTable.createdAt})::date`)
+    .orderBy(sql`DATE_TRUNC('month', ${transactionsTable.createdAt})::date`);
+
+  return res.json({
+    stationId,
+    filters: { dateFrom: dateFrom ?? null, dateTo: dateTo ?? null, staffId, customerId },
+    summary: {
+      totalPointsGiven:    Number(totals.totalPointsGiven),
+      totalPointsRedeemed: Number(totals.totalPointsRedeemed),
+      netPoints,
+      totalTransactions:   Number(totals.totalTransactions),
+      earnCount:           Number(totals.earnCount),
+      redeemCount:         Number(totals.redeemCount),
+    },
+    daily:   dailySeries.map(r => ({ ...r, netPoints: Number(r.pointsGiven) - Number(r.pointsRedeemed) })),
+    monthly: monthlySeries.map(r => ({ ...r, netPoints: Number(r.pointsGiven) - Number(r.pointsRedeemed) })),
+  });
 });
 
 export default router;

@@ -51,6 +51,9 @@ export const transactionsTable = pgTable("transactions", {
   amount: real("amount"),
   pointsEarned: real("points_earned").notNull(),
   balanceAfter: real("balance_after").notNull(),
+  // Offline-sync duplicate protection: clients supply a stable UUID per transaction attempt.
+  // The server rejects (409) any second insert with the same key for the same station.
+  idempotencyKey: text("idempotency_key").unique(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

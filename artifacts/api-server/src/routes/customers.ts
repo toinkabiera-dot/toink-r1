@@ -11,6 +11,10 @@ function generateQrCode(stationId: number, phone: string): string {
   return `R1-${stationId}-${hash.toUpperCase()}`;
 }
 
+// GLOBAL CUSTOMER ACCESS: All stations can search and view ALL customers.
+// stationId in the URL is accepted for backwards compatibility but is NOT used
+// to filter results. The stationId on each customer record indicates who registered
+// them (audit only) — it does not restrict access from other stations.
 router.get("/stations/:stationId/customers", async (req, res) => {
   const stationId = parseInt(req.params.stationId);
   if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
@@ -30,23 +34,20 @@ router.get("/stations/:stationId/customers", async (req, res) => {
   const sortCol = allowedSortCols[sortBy ?? "id"] ?? customersTable.id;
   const direction = sortDir === "desc" ? desc : asc;
 
-  let query = db
+  // Search across ALL customers system-wide (universal customer model)
+  const customers = await db
     .select()
     .from(customersTable)
     .where(
       search
-        ? and(
-            eq(customersTable.stationId, stationId),
-            or(
-              ilike(customersTable.fullName, `%${search}%`),
-              ilike(customersTable.phone, `%${search}%`),
-            ),
+        ? or(
+            ilike(customersTable.fullName, `%${search}%`),
+            ilike(customersTable.phone, `%${search}%`),
           )
-        : eq(customersTable.stationId, stationId),
+        : undefined,
     )
     .orderBy(direction(sortCol));
 
-  const customers = await query;
   return res.json(customers);
 });
 
@@ -131,15 +132,14 @@ router.get("/customers/scan/:qrCode", async (req, res) => {
   return res.json(customers[0]);
 });
 
+// GLOBAL search by phone — no station restriction (universal customer model)
 router.get("/customers/search/:phone", async (req, res) => {
   const { phone } = req.params;
-  const stationId = parseInt(req.query.stationId as string);
-  if (isNaN(stationId)) return res.status(400).json({ error: "stationId required" });
 
   const customers = await db
     .select()
     .from(customersTable)
-    .where(and(eq(customersTable.phone, phone), eq(customersTable.stationId, stationId)))
+    .where(eq(customersTable.phone, phone))
     .limit(1);
   if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
   return res.json(customers[0]);
