@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, Smartphone, UserCog, Gauge, Menu, X, LogOut } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -11,6 +11,8 @@ export function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
   const { isMaster, permissions, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [mobileMenuHidden, setMobileMenuHidden] = useState(false);
+  const lastScrollY = useRef(0);
 
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -31,16 +33,38 @@ export function Layout({ children }: LayoutProps) {
     return true;
   });
 
+  useEffect(() => {
+    const handleScroll = () => {
+      const currentScrollY = window.scrollY;
+      const scrollDelta = currentScrollY - lastScrollY.current;
+
+      if (mobileMenuOpen) {
+        setMobileMenuHidden(true);
+      } else if (Math.abs(scrollDelta) >= 4) {
+        setMobileMenuHidden(scrollDelta > 0 && currentScrollY > 16);
+      }
+
+      lastScrollY.current = currentScrollY;
+    };
+
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
+  }, [mobileMenuOpen]);
+
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
       {/* ── Hamburger button – mobile only ───────────────────────── */}
-      <button
-        className="md:hidden fixed top-4 left-4 z-50 w-11 h-11 flex items-center justify-center bg-card rounded-2xl shadow-neumorphic"
-        onClick={() => setMobileMenuOpen(true)}
-        aria-label="Open menu"
-      >
-        <Menu className="w-5 h-5 text-foreground" />
-      </button>
+      {!mobileMenuOpen && (
+        <button
+          className={`md:hidden fixed top-4 left-4 z-50 w-11 h-11 flex items-center justify-center bg-card rounded-2xl shadow-neumorphic transition-transform duration-200 ${
+            mobileMenuHidden ? "-translate-y-16" : "translate-y-0"
+          }`}
+          onClick={() => setMobileMenuOpen(true)}
+          aria-label="Open menu"
+        >
+          <Menu className="w-5 h-5 text-foreground" />
+        </button>
+      )}
 
       {/* ── Backdrop – mobile only, closes menu on outside tap ───── */}
       {mobileMenuOpen && (

@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Bell, X, CheckCheck } from "lucide-react";
 import { initFCM, listenForegroundMessages, type FCMMessage } from "@/lib/fcm";
 import { useAuth } from "@/lib/auth";
+import { useLocation } from "wouter";
 
 function eventEmoji(type: string) {
   switch (type) {
@@ -31,6 +32,7 @@ function NotificationItem({ msg }: { msg: FCMMessage }) {
 
 export function NotificationCenter() {
   const { isMaster } = useAuth();
+  const [location] = useLocation();
   const [notifications, setNotifications] = useState<FCMMessage[]>([]);
   const [open, setOpen] = useState(false);
   const [popup, setPopup] = useState<FCMMessage | null>(null);
@@ -45,11 +47,11 @@ export function NotificationCenter() {
   }, []);
 
   useEffect(() => {
-    if (!isMaster) return;
+    if (!isMaster || location !== "/dashboard") return;
     initFCM();
     const unsub = listenForegroundMessages(push);
     return unsub;
-  }, [isMaster, push]);
+  }, [isMaster, location, push]);
 
   // Close panel on outside click
   useEffect(() => {
@@ -63,7 +65,7 @@ export function NotificationCenter() {
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
-  if (!isMaster) return null;
+  if (!isMaster || location !== "/dashboard") return null;
 
   const unread = notifications.length;
 
