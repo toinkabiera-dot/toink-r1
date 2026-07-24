@@ -10,6 +10,7 @@ import smsRedeemRouter from "./sms-redeem";
 import qrLandingRouter from "./qr-landing";
 import newFeaturesRouter from "./new-features";
 import fuelLevelsRouter from "./fuel-levels";
+import notificationsRouter from "./notifications";
 
 const router: IRouter = Router();
 
@@ -24,5 +25,6 @@ router.use(smsRedeemRouter);
 router.use("/qr", qrLandingRouter);
 router.use(newFeaturesRouter);
 router.use(fuelLevelsRouter);
+router.use(notificationsRouter);
 
 export default router;

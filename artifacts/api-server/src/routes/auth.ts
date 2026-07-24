@@ -3,6 +3,7 @@ import { eq, and } from "drizzle-orm";
 import { db, stationsTable, staffTable, stationDevicesTable, stationSettingsTable, adminSubaccountsTable } from "@workspace/db";
 import { StationLoginBody, AdminLoginBody, VerifyPinBody } from "@workspace/api-zod";
 import { signStationToken } from "../lib/jwt";
+import { sendPushNotification } from "../lib/fcm";
 
 const router = Router();
 
@@ -79,6 +80,11 @@ router.post("/auth/station-login", async (req, res) => {
         lastActive: new Date(),
         isActive: true,
       });
+      sendPushNotification(
+        "📱 New Device Logged In",
+        `A new device connected to station "${safeStation.name}"${brandModel ? ` (${brandModel})` : ""}.`,
+        { type: "new_device", stationId: String(safeStation.id) },
+      ).catch(() => {});
     } else {
       // Existing device — update lastActive and ensure it's active
       await db

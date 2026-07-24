@@ -3,6 +3,7 @@ import { eq, and, ilike, or, asc, desc, ne } from "drizzle-orm";
 import { db, customersTable } from "@workspace/db";
 import { CreateCustomerBody } from "@workspace/api-zod";
 import { requireStation } from "../middleware/requireStation";
+import { sendPushNotification } from "../lib/fcm";
 import crypto from "crypto";
 
 const router = Router();
@@ -76,6 +77,11 @@ router.post("/stations/:stationId/customers", requireStation, async (req, res) =
     .insert(customersTable)
     .values({ ...parsed.data, stationId, qrCode, points: 0 })
     .returning();
+  sendPushNotification(
+    "👤 New Customer Registered",
+    `${customer.fullName || "A new customer"} (${customer.phone}) has been registered.`,
+    { type: "new_customer", customerId: String(customer.id) },
+  ).catch(() => {});
   return res.status(201).json(customer);
 });
 

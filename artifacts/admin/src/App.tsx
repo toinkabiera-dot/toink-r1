@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
+import { NotificationCenter } from "@/components/NotificationCenter";
 import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
 import Stations from "@/pages/stations/index";
@@ -56,6 +57,7 @@ function App() {
           <Router />
         </WouterRouter>
         <Toaster />
+        <NotificationCenter />
       </TooltipProvider>
     </QueryClientProvider>
   );

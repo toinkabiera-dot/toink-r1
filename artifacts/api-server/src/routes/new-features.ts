@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { sendPushNotification } from "../lib/fcm";
 import { eq, and, desc } from "drizzle-orm";
 import {
   db,
@@ -451,6 +452,12 @@ router.post("/public/customers/register", async (req, res) => {
       qrCode: generateQrCode(),
     })
     .returning();
+
+  sendPushNotification(
+    "👤 New Customer Registered",
+    `${customer.fullName} (${customer.phone}) registered online.`,
+    { type: "new_customer", customerId: String(customer.id) },
+  ).catch(() => {});
 
   res.setHeader("Cache-Control", "no-store");
   return res.status(201).json({

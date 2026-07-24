@@ -3,6 +3,7 @@ import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable, pointRatesTable } from "@workspace/db";
 import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
 import { requireStation } from "../middleware/requireStation";
+import { sendPushNotification } from "../lib/fcm";
 
 const router = Router();
 
@@ -158,6 +159,12 @@ router.post("/customers/:customerId/redeem", requireStation, async (req, res) =>
   }).returning();
 
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
+
+  sendPushNotification(
+    "🎁 Reward Redeemed",
+    `${customer.fullName} redeemed ${pointsToRedeem} points. New balance: ${balanceAfter}.`,
+    { type: "redemption", customerId: String(customerId) },
+  ).catch(() => {});
 
   return res.json({
     transaction: {

@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import Papa from "papaparse";
 import * as XLSX from "xlsx";
 import { QRCodeSVG } from "qrcode.react";
@@ -27,6 +27,8 @@ import {
   RefreshCw,
   FileSpreadsheet,
   QrCode,
+  Bell,
+  Gauge,
 } from "lucide-react";
 
 const CHUNK_SIZE = 100;
@@ -173,6 +175,159 @@ function SectionCard({
       </div>
       {children}
     </div>
+  );
+}
+
+// ── Notification Settings section ────────────────────────────────────────────
+
+function NotificationSettingsSection() {
+  const [threshold, setThreshold] = useState<string>("");
+  const [pushStatus, setPushStatus] = useState<"idle" | "loading" | "enabled" | "denied" | "error">("idle");
+  const [tokenCount, setTokenCount] = useState<number | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [saveMsg, setSaveMsg] = useState("");
+
+  useEffect(() => {
+    fetch("/api/notifications/settings")
+      .then((r) => r.json())
+      .then((data: { fuelThreshold: number; tokenCount: number }) => {
+        setThreshold(String(data.fuelThreshold));
+        setTokenCount(data.tokenCount);
+        if (data.tokenCount > 0) setPushStatus("enabled");
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleEnable = async () => {
+    setPushStatus("loading");
+    try {
+      const { initFCM } = await import("@/lib/fcm");
+      const token = await initFCM();
+      if (token) {
+        setPushStatus("enabled");
+        setTokenCount((prev) => (prev ?? 0) + 1);
+      } else {
+        setPushStatus("denied");
+      }
+    } catch {
+      setPushStatus("error");
+    }
+  };
+
+  const handleSaveThreshold = async () => {
+    const val = parseFloat(threshold);
+    if (isNaN(val) || val < 0) { setSaveMsg("Enter a valid number (≥ 0)."); return; }
+    setSaving(true);
+    try {
+      await fetch("/api/notifications/fuel-threshold", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ threshold: val }),
+      });
+      setSaveMsg("✓ Threshold saved!");
+    } catch {
+      setSaveMsg("Failed to save. Try again.");
+    } finally {
+      setSaving(false);
+      setTimeout(() => setSaveMsg(""), 3500);
+    }
+  };
+
+  return (
+    <SectionCard
+      icon={<Bell className="w-5 h-5" />}
+      title="Push Notifications"
+      description="Get instant browser and mobile alerts for key events at your stations."
+    >
+      {/* Browser push registration */}
+      <div className="neumorphic-inset rounded-2xl px-4 py-3 flex items-center justify-between gap-4">
+        <div>
+          <p className="text-sm font-semibold text-foreground">Browser Push Alerts</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            {tokenCount !== null && tokenCount > 0
+              ? `${tokenCount} browser${tokenCount > 1 ? "s" : ""} registered`
+              : "No browser registered yet"}
+          </p>
+        </div>
+        {pushStatus === "enabled" ? (
+          <span className="flex items-center gap-1.5 text-sm font-semibold text-emerald-600 shrink-0">
+            <CheckCircle2 className="w-4 h-4" /> Active
+          </span>
+        ) : (
+          <Button
+            size="sm"
+            onClick={handleEnable}
+            disabled={pushStatus === "loading"}
+            className="rounded-xl h-9 px-4 font-bold shrink-0"
+          >
+            {pushStatus === "loading"
+              ? <Loader2 className="w-4 h-4 animate-spin" />
+              : "Enable Alerts"}
+          </Button>
+        )}
+      </div>
+
+      {pushStatus === "denied" && (
+        <p className="text-xs text-destructive font-medium px-1">
+          ⚠️ Permission denied — allow notifications in your browser settings, then try again.
+        </p>
+      )}
+      {pushStatus === "error" && (
+        <p className="text-xs text-destructive font-medium px-1">
+          ⚠️ Setup failed. Ensure <code className="bg-muted px-1 rounded text-[10px]">VITE_FIREBASE_VAPID_KEY</code> and <code className="bg-muted px-1 rounded text-[10px]">FCM_SERVER_KEY</code> are set.
+        </p>
+      )}
+
+      {/* Fuel threshold */}
+      <div className="space-y-2">
+        <Label className="text-sm font-semibold text-foreground flex items-center gap-1.5">
+          <Gauge className="w-4 h-4" /> Fuel Low Alert Threshold (litres)
+        </Label>
+        <div className="flex gap-2">
+          <Input
+            type="number"
+            min="0"
+            value={threshold}
+            onChange={(e) => setThreshold(e.target.value)}
+            placeholder="e.g. 500"
+            className="h-11 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm"
+          />
+          <Button
+            onClick={handleSaveThreshold}
+            disabled={saving}
+            className="h-11 rounded-2xl font-bold px-5 shrink-0"
+          >
+            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save"}
+          </Button>
+        </div>
+        {saveMsg && (
+          <p className={`text-xs font-semibold px-1 ${saveMsg.startsWith("✓") ? "text-emerald-600" : "text-destructive"}`}>
+            {saveMsg}
+          </p>
+        )}
+        <p className="text-xs text-muted-foreground px-1">
+          Alert fires when any fuel type's ending level drops below this value.
+        </p>
+      </div>
+
+      {/* Event triggers guide */}
+      <div className="neumorphic-inset rounded-2xl px-4 py-3">
+        <p className="text-xs font-semibold text-foreground mb-2">Notification triggers</p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          {[
+            ["👤", "New customer registered"],
+            ["🎁", "Reward points redeemed"],
+            ["⚠️", "Fuel drops below threshold"],
+            ["📱", "New device logged in"],
+            ["⛽", "New station added"],
+          ].map(([emoji, label]) => (
+            <div key={label} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span>{emoji}</span> {label}
+            </div>
+          ))}
+        </div>
+      </div>
+    </SectionCard>
   );
 }
 
@@ -423,6 +578,9 @@ export default function Settings() {
           <h1 className="text-3xl font-bold text-foreground">Settings</h1>
           <p className="text-muted-foreground mt-1">Data management, app info, and account</p>
         </div>
+
+        {/* ── Push Notifications ── */}
+        <NotificationSettingsSection />
 
         {/* ── Import CSV / Excel ── */}
         <SectionCard

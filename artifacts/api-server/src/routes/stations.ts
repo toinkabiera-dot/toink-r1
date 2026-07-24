@@ -2,6 +2,7 @@ import { Router } from "express";
 import { eq } from "drizzle-orm";
 import { db, stationsTable } from "@workspace/db";
 import { CreateStationBody, UpdateStationBody } from "@workspace/api-zod";
+import { sendPushNotification } from "../lib/fcm";
 
 const router = Router();
 
@@ -30,6 +31,11 @@ router.post("/stations", async (req, res) => {
     username: stationsTable.username,
     createdAt: stationsTable.createdAt,
   });
+  sendPushNotification(
+    "⛽ New Station Added",
+    `Station "${station.name}" has been added to the system.`,
+    { type: "new_station", stationId: String(station.id) },
+  ).catch(() => {});
   return res.status(201).json(station);
 });
 

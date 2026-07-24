@@ -1,0 +1,68 @@
+import { getMessaging, getToken, onMessage, type MessagePayload } from "firebase/messaging";
+import { firebaseApp } from "./firebase";
+
+export type FCMMessage = {
+  title: string;
+  body: string;
+  type: string;
+  timestamp: number;
+};
+
+const VAPID_KEY = import.meta.env.VITE_FIREBASE_VAPID_KEY ?? "";
+const BASE_URL = import.meta.env.BASE_URL ?? "/admin/";
+
+let _messaging: ReturnType<typeof getMessaging> | null = null;
+function messaging() {
+  if (!_messaging) _messaging = getMessaging(firebaseApp);
+  return _messaging;
+}
+
+/** Request notification permission, register SW, get FCM token, save to server. */
+export async function initFCM(): Promise<string | null> {
+  if (!("Notification" in window)) return null;
+  if (!VAPID_KEY) {
+    console.info("[FCM] VITE_FIREBASE_VAPID_KEY not set — push notifications disabled until configured.");
+    return null;
+  }
+  try {
+    const permission = await Notification.requestPermission();
+    if (permission !== "granted") return null;
+
+    const swReg = await navigator.serviceWorker.register(
+      `${BASE_URL}firebase-messaging-sw.js`,
+      { scope: BASE_URL }
+    );
+    await navigator.serviceWorker.ready;
+
+    const token = await getToken(messaging(), {
+      vapidKey: VAPID_KEY,
+      serviceWorkerRegistration: swReg,
+    });
+
+    if (token) {
+      // Persist token on server so it can receive push notifications
+      await fetch("/api/notifications/fcm-token", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      }).catch(() => {});
+    }
+
+    return token || null;
+  } catch (e) {
+    console.warn("[FCM] init error:", e);
+    return null;
+  }
+}
+
+/** Listen for push messages while the app is in the foreground. */
+export function listenForegroundMessages(handler: (msg: FCMMessage) => void) {
+  return onMessage(messaging(), (payload: MessagePayload) => {
+    handler({
+      title: payload.notification?.title ?? "R1 Loyalty Alert",
+      body: payload.notification?.body ?? "",
+      type: (payload.data?.type as string) ?? "info",
+      timestamp: Date.now(),
+    });
+  });
+}
