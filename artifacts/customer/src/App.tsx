@@ -188,49 +188,156 @@ async function downloadQR(qrValue: string, name: string) {
 }
 
 // ── Download as Image (used by HomeTab profile card) ───────────────────────
-// Captures: logo + name + QR card only. Points row, button, search link excluded.
+// Pure canvas render — avoids html2canvas CORS / taint issues inside Replit proxy.
 
-async function downloadAsImage(
-  name: string,
-  cardRef: React.RefObject<HTMLDivElement | null>,
-  pointsRef: React.RefObject<HTMLDivElement | null>,
-  btnRef: React.RefObject<HTMLButtonElement | null>,
-  searchRef: React.RefObject<HTMLButtonElement | null>,
-  stationRef: React.RefObject<HTMLParagraphElement | null>,
-) {
-  const card = cardRef.current;
-  if (!card) return;
+async function downloadAsImage(name: string, qrCode: string, stationName: string | null) {
+  const W = 600, H = 820;
+  const BG     = '#E0E5EC';
+  const DARK_S = '#B8C6D6';
+  const LITE_S = '#FFFFFF';
+  const INK    = '#2d3748';
+  const MUTED  = '#718096';
+  const PRIMARY = '#e63946';
 
-  // Hide these during capture
-  const toHide: (HTMLElement | null)[] = [
-    pointsRef.current,
-    btnRef.current,
-    searchRef.current,
-  ];
+  const canvas = document.createElement('canvas');
+  canvas.width  = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
 
-  // Show station label only during capture
-  const stationEl = stationRef.current;
+  // ── helpers ────────────────────────────────────────────────────────────────
 
-  toHide.forEach(el => { if (el) el.style.display = 'none'; });
-  if (stationEl) stationEl.style.display = 'block';
-
-  try {
-    const canvas = await html2canvas(card, {
-      scale: 2,
-      useCORS: true,
-      allowTaint: true,
-      backgroundColor: '#ffffff',
-    });
-
-    const safeName = name.replace(/\s+/g, '_');
-    const a = document.createElement('a');
-    a.download = `R1-Loyalty-Card-${safeName}.png`;
-    a.href = canvas.toDataURL('image/png');
-    a.click();
-  } finally {
-    toHide.forEach(el => { if (el) el.style.display = ''; });
-    if (stationEl) stationEl.style.display = 'none';
+  function rrect(x: number, y: number, w: number, h: number, r: number) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
   }
+
+  // Raised neumorphic element: two-pass shadow then opaque fill
+  function raised(x: number, y: number, w: number, h: number, r: number, fill = BG) {
+    // dark shadow bottom-right
+    ctx.save();
+    ctx.shadowColor = DARK_S; ctx.shadowBlur = 18; ctx.shadowOffsetX = 8; ctx.shadowOffsetY = 8;
+    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
+    ctx.restore();
+    // light shadow top-left
+    ctx.save();
+    ctx.shadowColor = LITE_S; ctx.shadowBlur = 18; ctx.shadowOffsetX = -8; ctx.shadowOffsetY = -8;
+    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
+    ctx.restore();
+    // solid fill to clean up centre
+    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
+  }
+
+  // Inset neumorphic: clip + reversed shadows drawn outside shape
+  function inset(x: number, y: number, w: number, h: number, r: number) {
+    ctx.fillStyle = BG; rrect(x, y, w, h, r); ctx.fill();
+    ctx.save();
+    // clip to the OUTSIDE of the shape (even-odd rule) so shadows stay inside
+    ctx.beginPath(); ctx.rect(0, 0, W, H); rrect(x, y, w, h, r); ctx.clip('evenodd');
+    ctx.save();
+    ctx.shadowColor = DARK_S; ctx.shadowBlur = 14; ctx.shadowOffsetX = 6; ctx.shadowOffsetY = 6;
+    ctx.fillStyle = DARK_S; rrect(x - 30, y - 30, w + 60, h + 60, r + 30); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.shadowColor = LITE_S; ctx.shadowBlur = 14; ctx.shadowOffsetX = -6; ctx.shadowOffsetY = -6;
+    ctx.fillStyle = LITE_S; rrect(x - 30, y - 30, w + 60, h + 60, r + 30); ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // ── Background ─────────────────────────────────────────────────────────────
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+
+  // Raised card body
+  raised(24, 24, W - 48, H - 48, 28);
+
+  // ── R1 Logo ────────────────────────────────────────────────────────────────
+  const LR = 64, LCX = W / 2, LCY = 24 + 72;
+  // raised circle frame
+  raised(LCX - LR - 10, LCY - LR - 10, (LR + 10) * 2, (LR + 10) * 2, LR + 10);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(LCX, LCY, LR, 0, Math.PI * 2); ctx.clip();
+  try {
+    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png');
+    ctx.drawImage(logo, LCX - LR, LCY - LR, LR * 2, LR * 2);
+  } catch {
+    ctx.fillStyle = PRIMARY;
+    ctx.fillRect(LCX - LR, LCY - LR, LR * 2, LR * 2);
+  }
+  ctx.restore();
+
+  // ── Customer name ──────────────────────────────────────────────────────────
+  const nameY = LCY + LR + 36;
+  ctx.fillStyle = INK;
+  ctx.font = 'bold 30px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, W / 2, nameY);
+
+  // Station name
+  const stY = nameY + 36;
+  ctx.fillStyle = MUTED;
+  ctx.font = '15px sans-serif';
+  ctx.fillText(stationName ? `📍 ${stationName}` : '📍 R1 Station', W / 2, stY);
+
+  // ── QR code in neumorphic inset ────────────────────────────────────────────
+  const QR = 240, QPAD = 20;
+  const QBOX = QR + QPAD * 2;
+  const QX = (W - QBOX) / 2, QY = stY + 32;
+
+  inset(QX, QY, QBOX, QBOX, 22);
+
+  // white fill inside inset
+  ctx.fillStyle = '#FFFFFF';
+  rrect(QX + 8, QY + 8, QBOX - 16, QBOX - 16, 16);
+  ctx.fill();
+
+  // QR code
+  const qrCanvas = document.createElement('canvas');
+  await QRCode.toCanvas(qrCanvas, qrCode, {
+    width: QR, margin: 1,
+    color: { dark: '#1a1a2e', light: '#FFFFFF' },
+  });
+  ctx.drawImage(qrCanvas, QX + QPAD, QY + QPAD, QR, QR);
+
+  // ── Footer branding ────────────────────────────────────────────────────────
+  const FY = QY + QBOX + 36;
+
+  // Primary accent pill
+  const PW = 220, PH = 38;
+  const PX = (W - PW) / 2;
+  ctx.fillStyle = PRIMARY;
+  rrect(PX, FY, PW, PH, 19); ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.fillText('R1 LOYALTY PROGRAM', W / 2, FY + PH / 2);
+
+  ctx.fillStyle = MUTED;
+  ctx.font = '12px sans-serif';
+  ctx.fillText('Ndf and Sons Corp.', W / 2, FY + PH + 20);
+
+  // ── Trigger download ───────────────────────────────────────────────────────
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = `R1-Loyalty-Card-${name.replace(/\s+/g, '_')}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }, 'image/png');
 }
 
 // ── Shared UI ─────────────────────────────────────────────────────────────
@@ -249,11 +356,7 @@ function HomeTab() {
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<Customer | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cardRef = useRef<HTMLDivElement>(null);
-  const pointsRef = useRef<HTMLDivElement>(null);
   const dlBtnRef = useRef<HTMLButtonElement>(null);
-  const searchBtnRef = useRef<HTMLButtonElement>(null);
-  const stationRef = useRef<HTMLParagraphElement>(null);
   const [bloggerUrl, setBloggerUrl] = useState('');
 
   useEffect(() => {
@@ -348,19 +451,15 @@ function HomeTab() {
 
       {/* Profile card */}
       {selected && (
-        <div ref={cardRef} className="neumorphic p-6 flex flex-col items-center gap-5">
+        <div className="neumorphic p-6 flex flex-col items-center gap-5">
           {/* Logo */}
           <img src="/customer/r1-logo.png" alt="R1 Loyalty" className="w-16 h-16 object-contain drop-shadow-md" />
 
           {/* Customer full name */}
           <p className="text-xl font-bold text-foreground text-center">{selected.full_name}</p>
 
-          {/* Station name — hidden in UI, shown only in downloaded image */}
-          <p
-            ref={stationRef}
-            style={{ display: 'none' }}
-            className="text-sm font-semibold text-muted-foreground text-center tracking-wide"
-          >
+          {/* Station name */}
+          <p className="text-sm font-semibold text-muted-foreground text-center tracking-wide">
             📍 {selected.station_name ?? 'R1 Station'}
           </p>
 
@@ -376,24 +475,23 @@ function HomeTab() {
             />
           </div>
 
-          {/* Points balance — hidden during download */}
-          <div ref={pointsRef} className="neumorphic-inset w-full px-5 py-3 flex items-center justify-between rounded-2xl">
+          {/* Points balance */}
+          <div className="neumorphic-inset w-full px-5 py-3 flex items-center justify-between rounded-2xl">
             <span className="text-sm font-semibold text-muted-foreground">Loyalty Points</span>
             <span className="text-2xl font-bold text-primary">{selected.points.toLocaleString()}</span>
           </div>
 
-          {/* Download button — hidden during download */}
+          {/* Download button */}
           <button
             ref={dlBtnRef}
-            onClick={() => downloadAsImage(selected.full_name, cardRef, pointsRef, dlBtnRef, searchBtnRef, stationRef)}
+            onClick={() => downloadAsImage(selected.full_name, selected.qr_code, selected.station_name)}
             className="w-full h-12 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
           >
             ⬇ Download as Image
           </button>
 
-          {/* Search again — hidden during download */}
+          {/* Search again */}
           <button
-            ref={searchBtnRef}
             onClick={() => { setSelected(null); setQuery(''); }}
             className="text-sm text-muted-foreground underline"
           >
