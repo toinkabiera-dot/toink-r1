@@ -40,13 +40,16 @@ interface Station {
 
 // ── QR Download (used by RegisterTab) ─────────────────────────────────────
 
-function loadImage(src: string): Promise<HTMLImageElement> {
+async function loadImage(src: string): Promise<HTMLImageElement> {
+  // Fetch as blob first — blob: URLs are same-origin so the canvas stays untainted.
+  const resp = await fetch(src);
+  const blob = await resp.blob();
+  const objectUrl = URL.createObjectURL(blob);
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = reject;
-    img.src = src;
+    img.onload = () => { URL.revokeObjectURL(objectUrl); resolve(img); };
+    img.onerror = () => { URL.revokeObjectURL(objectUrl); reject(new Error('img load failed')); };
+    img.src = objectUrl;
   });
 }
 
@@ -169,10 +172,19 @@ async function downloadQR(qrValue: string, name: string) {
   ctx.fillText(name, W / 2, pillY + PILL_H / 2);
 
   // ── Trigger download ──────────────────────────────────────────────────────
-  const a = document.createElement('a');
-  a.download = `R1_QR_${name}.png`;
-  a.href = canvas.toDataURL('image/png');
-  a.click();
+  // Convert to blob + object URL so the download works reliably inside iframes.
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = `R1_QR_${name}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }, 'image/png');
 }
 
 // ── Download as Image (used by HomeTab profile card) ───────────────────────
