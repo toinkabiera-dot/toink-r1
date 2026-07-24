@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
+import QRCode from 'qrcode';
 import { Home, Gift, Info, UserPlus } from 'lucide-react';
 import './index.css';
 
@@ -39,26 +40,139 @@ interface Station {
 
 // ── QR Download (used by RegisterTab) ─────────────────────────────────────
 
-function downloadQR(qrValue: string, name: string) {
-  const svg = document.getElementById('customer-qr-svg');
-  if (!svg) return;
-  const serializer = new XMLSerializer();
-  const svgStr = serializer.serializeToString(svg);
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => resolve(img);
+    img.onerror = reject;
+    img.src = src;
+  });
+}
+
+function roundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number, y: number, w: number, h: number, r: number,
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
+
+async function downloadQR(qrValue: string, name: string) {
+  // ── Canvas setup ──────────────────────────────────────────────────────────
+  const W = 960, H = 960;
+  const STRIP_W = 180;
+
   const canvas = document.createElement('canvas');
-  canvas.width = 300;
-  canvas.height = 300;
+  canvas.width = W;
+  canvas.height = H;
   const ctx = canvas.getContext('2d')!;
-  const img = new Image();
-  img.onload = () => {
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(0, 0, 300, 300);
-    ctx.drawImage(img, 0, 0, 300, 300);
-    const a = document.createElement('a');
-    a.download = `r1-qr-${name.replace(/\s/g, '-')}.png`;
-    a.href = canvas.toDataURL('image/png');
-    a.click();
-  };
-  img.src = 'data:image/svg+xml;base64,' + btoa(svgStr);
+
+  // White background
+  ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  // ── Left black strip ──────────────────────────────────────────────────────
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, STRIP_W, H);
+
+  // Vertical text — "Ndf and sons corp." rotated 90° counter-clockwise
+  ctx.save();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 52px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.translate(STRIP_W / 2, H / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('Ndf and sons corp.', 0, 0);
+  ctx.restore();
+
+  // ── R1 Logo — circular clip, top-center ───────────────────────────────────
+  const LOGO_D = 180;
+  const logoX = (W - LOGO_D) / 2;
+  const logoY = 22;
+  try {
+    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png');
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(logoX + LOGO_D / 2, logoY + LOGO_D / 2, LOGO_D / 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(logo, logoX, logoY, LOGO_D, LOGO_D);
+    ctx.restore();
+  } catch {
+    // Logo load failed — draw a placeholder circle
+    ctx.save();
+    ctx.fillStyle = '#CC0000';
+    ctx.beginPath();
+    ctx.arc(logoX + LOGO_D / 2, logoY + LOGO_D / 2, LOGO_D / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ── QR frame (600 × 600, centered, starting at y = 220) ──────────────────
+  const QR_CONTAINER = 600;
+  const QR_FRAME_X = (W - QR_CONTAINER) / 2; // 180
+  const QR_FRAME_Y = 220;
+  const CORNER_R = 24;
+
+  // Outer light-gray rounded rect
+  ctx.fillStyle = '#E0E5EC';
+  roundedRect(ctx, QR_FRAME_X, QR_FRAME_Y, QR_CONTAINER, QR_CONTAINER, CORNER_R);
+  ctx.fill();
+
+  // Inner black border (8 px)
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 8;
+  roundedRect(ctx, QR_FRAME_X + 4, QR_FRAME_Y + 4, QR_CONTAINER - 8, QR_CONTAINER - 8, CORNER_R - 2);
+  ctx.stroke();
+
+  // White fill inside border
+  ctx.fillStyle = '#FFFFFF';
+  roundedRect(ctx, QR_FRAME_X + 8, QR_FRAME_Y + 8, QR_CONTAINER - 16, QR_CONTAINER - 16, CORNER_R - 4);
+  ctx.fill();
+
+  // ── QR code (480 × 480), centered inside frame ────────────────────────────
+  const QR_SIZE = 480;
+  const qrCanvas = document.createElement('canvas');
+  await QRCode.toCanvas(qrCanvas, qrValue, {
+    width: QR_SIZE,
+    margin: 1,
+    color: { dark: '#000000', light: '#FFFFFF' },
+  });
+  const qrX = QR_FRAME_X + (QR_CONTAINER - QR_SIZE) / 2;
+  const qrY = QR_FRAME_Y + (QR_CONTAINER - QR_SIZE) / 2;
+  ctx.drawImage(qrCanvas, qrX, qrY, QR_SIZE, QR_SIZE);
+
+  // ── Bottom pill — customer name ───────────────────────────────────────────
+  const PILL_W = 520, PILL_H = 82, PILL_R = 41;
+  const pillX = (W - PILL_W) / 2;
+  const pillY = QR_FRAME_Y + QR_CONTAINER + 28; // ~848
+
+  ctx.fillStyle = '#000000';
+  roundedRect(ctx, pillX, pillY, PILL_W, PILL_H, PILL_R);
+  ctx.fill();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 48px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, W / 2, pillY + PILL_H / 2);
+
+  // ── Trigger download ──────────────────────────────────────────────────────
+  const a = document.createElement('a');
+  a.download = `R1_QR_${name}.png`;
+  a.href = canvas.toDataURL('image/png');
+  a.click();
 }
 
 // ── Download as Image (used by HomeTab profile card) ───────────────────────
@@ -525,7 +639,7 @@ function RegisterTab() {
             <p className="text-xs font-mono text-foreground mt-1">{success.qr_code}</p>
           </div>
           <button
-            onClick={() => downloadQR(success.qr_code, success.full_name)}
+            onClick={() => { downloadQR(success.qr_code, success.full_name); }}
             className="w-full h-12 rounded-full bg-primary text-white font-bold primary-glow"
           >
             ⬇ Download QR Code
