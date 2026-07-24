@@ -128,6 +128,38 @@ function HomeTab() {
   const dlBtnRef = useRef<HTMLButtonElement>(null);
   const searchBtnRef = useRef<HTMLButtonElement>(null);
   const stationRef = useRef<HTMLParagraphElement>(null);
+  const [bloggerUrl, setBloggerUrl] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    const loadBloggerUrl = async () => {
+      try {
+        const response = await fetch(`${BASE}/api/public/blogger-settings`, { cache: 'no-store' });
+        const data = await response.json() as { blogUrl?: string };
+        if (active && data.blogUrl) setBloggerUrl(data.blogUrl);
+      } catch {}
+    };
+
+    loadBloggerUrl();
+    const interval = window.setInterval(loadBloggerUrl, 5000);
+    const handleStorage = () => loadBloggerUrl();
+    window.addEventListener('storage', handleStorage);
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('r1-blogger-settings');
+      channel.onmessage = (event) => {
+        if (active && typeof event.data?.blogUrl === 'string') setBloggerUrl(event.data.blogUrl);
+      };
+    } catch {}
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('storage', handleStorage);
+      channel?.close();
+    };
+  }, []);
 
   const BASE = '';
 
@@ -260,7 +292,7 @@ function HomeTab() {
         {/* iframe embed — replace the src URL below with your public Blogger URL */}
         <div className="rounded-2xl overflow-hidden neumorphic-inset">
           <iframe
-            src="https://www.blogger.com/u/4/blog/posts/8584701129402108653"
+            src={bloggerUrl || 'about:blank'}
             title="R1 Loyalty Official Blog"
             loading="lazy"
             style={{ width: '100%', height: '480px', border: 'none', display: 'block' }}
@@ -269,7 +301,7 @@ function HomeTab() {
 
         {/* View Full Blog button — replace href with your public Blogger URL */}
         <a
-          href="https://www.blogger.com/u/4/blog/posts/8584701129402108653"
+          href={bloggerUrl || '#'}
           target="_blank"
           rel="noopener noreferrer"
           className="w-full h-12 rounded-full bg-primary text-white font-bold text-sm primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"

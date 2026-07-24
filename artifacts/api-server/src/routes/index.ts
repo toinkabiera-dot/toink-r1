@@ -11,6 +11,7 @@ import qrLandingRouter from "./qr-landing";
 import newFeaturesRouter from "./new-features";
 import fuelLevelsRouter from "./fuel-levels";
 import notificationsRouter from "./notifications";
+import bloggerRouter from "./blogger";
 
 const router: IRouter = Router();
 
@@ -26,5 +27,6 @@ router.use("/qr", qrLandingRouter);
 router.use(newFeaturesRouter);
 router.use(fuelLevelsRouter);
 router.use(notificationsRouter);
+  router.use(bloggerRouter);
 
 export default router;

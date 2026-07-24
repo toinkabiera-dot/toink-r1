@@ -114,6 +114,16 @@ export const adminSubaccountsTable = pgTable("admin_subaccounts", {
 
 export type AdminSubaccount = typeof adminSubaccountsTable.$inferSelect;
 
+// ── BLOGGER WEBSITE SETTINGS ────────────────────────────────────────────────
+
+export const bloggerSettingsTable = pgTable("blogger_settings", {
+  id: serial("id").primaryKey(),
+  blogUrl: text("blog_url").notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+});
+
+export type BloggerSettings = typeof bloggerSettingsTable.$inferSelect;
+
 // ── FUEL MANAGEMENT TABLES ────────────────────────────────────────────────────
 
 export const fuelLevelsTable = pgTable("fuel_levels", {
