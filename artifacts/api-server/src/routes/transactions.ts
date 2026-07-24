@@ -22,7 +22,7 @@ async function calcPoints(fuelType: string, amount: number): Promise<number> {
 // The stationId for the transaction is taken ONLY from the verified token —
 // never from the request body — so a station cannot assign points to another branch.
 router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
-  const customerId = parseInt(req.params.customerId);
+  const customerId = parseInt(String(req.params.customerId), 10);
   if (isNaN(customerId)) return res.status(400).json({ error: "Invalid customerId" });
 
   const parsed = EarnPointsBody.safeParse(req.body);
@@ -97,7 +97,7 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
 });
 
 router.post("/customers/:customerId/redeem", requireStation, async (req, res) => {
-  const customerId = parseInt(req.params.customerId);
+  const customerId = parseInt(String(req.params.customerId), 10);
   if (isNaN(customerId)) return res.status(400).json({ error: "Invalid customerId" });
 
   const parsed = RedeemPointsBody.safeParse(req.body);

@@ -5,3 +5,4 @@
 - [API server stale dist after route edits](api-server-stale-build.md) — restart the api-server workflow (rebuilds bundle) before curl-testing newly added Express routes.
 - [New-features routes already complete](new-features-routes.md) — all 5 new tables have full CRUD + public endpoints in artifacts/api-server/src/routes/new-features.ts; do not duplicate.
 - [Fuel Level & Shift Log module](fuel-level-module.md) — new module added without touching existing code; offline sync, SVG gauges, shift auto-fill patterns.
+- [Imported monorepo setup](imported-monorepo-setup.md) — imported pnpm workspaces may have no dependencies or dev schema; install from lockfile and push the existing Drizzle schema before testing.
