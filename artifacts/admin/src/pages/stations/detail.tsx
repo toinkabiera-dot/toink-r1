@@ -149,32 +149,32 @@ export default function StationDetail() {
         {loadingStation ? (
           <Skeleton className="h-32 neumorphic rounded-3xl" />
         ) : station ? (
-          <div className="neumorphic p-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-6 relative overflow-hidden">
-            <div className="flex items-center gap-6 z-10 relative">
-              <div className="w-20 h-20 rounded-3xl neumorphic-inset flex items-center justify-center text-primary font-bold text-3xl shadow-[0_4px_10px_rgba(245,56,56,0.2)]">
+          <div className="neumorphic p-4 md:p-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 md:gap-6 relative overflow-hidden">
+            <div className="flex items-center gap-4 md:gap-6 z-10 relative">
+              <div className="w-14 h-14 md:w-20 md:h-20 rounded-2xl md:rounded-3xl neumorphic-inset flex items-center justify-center text-primary font-bold text-2xl md:text-3xl shadow-[0_4px_10px_rgba(245,56,56,0.2)]">
                 {station.name.charAt(0)}
               </div>
               <div>
-                <h1 className="text-3xl font-bold text-foreground">{station.name}</h1>
-                <p className="text-muted-foreground flex items-center gap-2 mt-1">
-                  <Badge variant="outline" className="bg-background/50 border-badge-outline font-mono rounded-lg">@{station.username}</Badge>
+                <h1 className="text-xl md:text-3xl font-bold text-foreground leading-tight">{station.name}</h1>
+                <div className="text-muted-foreground flex items-center flex-wrap gap-2 mt-1 text-xs md:text-sm">
+                  <Badge variant="outline" className="bg-background/50 border-badge-outline font-mono rounded-lg text-[10px] md:text-xs">@{station.username}</Badge>
                   <span>ID: {station.id}</span>
-                </p>
+                </div>
               </div>
             </div>
             
-            <div className="flex bg-background/50 p-1 rounded-2xl border border-badge-outline z-10 relative self-stretch md:self-auto">
+            <div className="flex w-full md:w-auto bg-background/50 p-1 rounded-2xl border border-badge-outline z-10 relative self-stretch md:self-auto">
               <Button 
                 variant="ghost" 
                 onClick={() => setActiveTab("staff")}
-                className={`rounded-xl px-6 h-12 transition-all ${activeTab === "staff" ? "bg-card shadow-sm text-foreground font-bold" : "text-muted-foreground hover:text-foreground"}`}
+                className={`flex-1 md:flex-none rounded-xl px-3 md:px-6 h-9 md:h-12 text-xs md:text-sm transition-all ${activeTab === "staff" ? "bg-card shadow-sm text-foreground font-bold" : "text-muted-foreground hover:text-foreground"}`}
               >
                 Staff Directory
               </Button>
               <Button 
                 variant="ghost" 
                 onClick={() => setActiveTab("transactions")}
-                className={`rounded-xl px-6 h-12 transition-all ${activeTab === "transactions" ? "bg-card shadow-sm text-foreground font-bold" : "text-muted-foreground hover:text-foreground"}`}
+                className={`flex-1 md:flex-none rounded-xl px-3 md:px-6 h-9 md:h-12 text-xs md:text-sm transition-all ${activeTab === "transactions" ? "bg-card shadow-sm text-foreground font-bold" : "text-muted-foreground hover:text-foreground"}`}
               >
                 Recent Transactions
               </Button>
