@@ -655,15 +655,30 @@ function ExcelImporterSection() {
 
           {xlValid.length > 0 && (
             <div className="space-y-3 pt-1">
-              <div className="space-y-1.5">
-                <Label className="text-sm font-semibold text-foreground">HQ Admin Password</Label>
-                <Input
-                  type="password"
-                  value={xlPassword}
-                  onChange={(e) => setXlPassword(e.target.value)}
-                  placeholder="Required to confirm import"
-                  className="h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm max-w-xs"
-                />
+              <div className="flex flex-col sm:flex-row gap-4">
+                <div className="space-y-1.5 flex-1">
+                  <Label className="text-sm font-semibold text-foreground">Assign to Station</Label>
+                  <select
+                    value={xlStation}
+                    onChange={(e) => setXlStation(e.target.value)}
+                    className="w-full h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm font-semibold text-foreground"
+                  >
+                    <option value="">Select a station…</option>
+                    {stations?.map((s) => (
+                      <option key={s.id} value={s.id}>{s.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-1.5 flex-1">
+                  <Label className="text-sm font-semibold text-foreground">HQ Admin Password</Label>
+                  <Input
+                    type="password"
+                    value={xlPassword}
+                    onChange={(e) => setXlPassword(e.target.value)}
+                    placeholder="Required to confirm import"
+                    className="h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm w-full"
+                  />
+                </div>
               </div>
               <div className="flex gap-3 flex-wrap">
                 <Button
