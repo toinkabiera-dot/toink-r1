@@ -10,7 +10,7 @@ import { eq } from "drizzle-orm";
 import { db, adminSubaccountsTable } from "@workspace/db";
 import { logger } from "./logger";
 
-const MASTER_USERNAME = "r1hqadmin";
+const MASTER_USERNAME = "admin";
 const MASTER_FULL_NAME = "HQ Master Admin";
 
 // bcrypt hash of BL@NK@mine82409099252884 at cost 12
@@ -21,13 +21,20 @@ const MASTER_PASSWORD_HASH =
 export async function seedAdminIfNeeded(): Promise<void> {
   try {
     const existing = await db
-      .select({ id: adminSubaccountsTable.id })
+      .select({ id: adminSubaccountsTable.id, username: adminSubaccountsTable.username })
       .from(adminSubaccountsTable)
       .where(eq(adminSubaccountsTable.accountType, "master"))
       .limit(1);
 
     if (existing.length > 0) {
-      // Silently skip — master already present
+      // Rename legacy "r1hqadmin" username to "admin" if needed
+      if (existing[0].username === "r1hqadmin") {
+        await db
+          .update(adminSubaccountsTable)
+          .set({ username: MASTER_USERNAME })
+          .where(eq(adminSubaccountsTable.id, existing[0].id));
+        logger.info({ username: MASTER_USERNAME }, "Master admin username updated to 'admin'");
+      }
       return;
     }
 

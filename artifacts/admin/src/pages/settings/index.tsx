@@ -332,6 +332,390 @@ function NotificationSettingsSection() {
   );
 }
 
+// ── Excel Importer (4-column: A=Phone | B=Name | C=Pts1 | D=Pts2) ───────────
+
+type XlRow = {
+  rowNum: number;
+  rawPhone: string;
+  phone: string | null;
+  name: string;
+  pts1: number;
+  pts2: number;
+  total: number;
+  valid: boolean;
+  error?: string;
+};
+
+/** Normalize a Philippine mobile number to +63XXXXXXXXX format */
+function normalizeTo63(raw: string): string | null {
+  let s = raw.trim().replace(/[\s\-()]/g, "");
+  if (s.startsWith("+63")) {
+    // already country-code prefixed — validate length
+  } else if (s.startsWith("63") && s.length === 12) {
+    s = "+" + s;
+  } else if (s.startsWith("09") && s.length === 11) {
+    s = "+63" + s.slice(1);
+  } else if (s.startsWith("9") && s.length === 10) {
+    s = "+63" + s;
+  }
+  return /^\+639\d{9}$/.test(s) ? s : null;
+}
+
+function parseXlFile(file: File): Promise<XlRow[]> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      try {
+        const data = new Uint8Array(e.target!.result as ArrayBuffer);
+        // cellText:true + raw:false forces SheetJS to return formatted strings,
+        // which preserves leading zeros in phone numbers.
+        const wb = XLSX.read(data, { type: "array", cellText: true, cellNF: false });
+        const ws = wb.Sheets[wb.SheetNames[0]];
+        const rawSheet = XLSX.utils.sheet_to_json<(string | number)[]>(ws, {
+          header: 1,
+          defval: "",
+          raw: false,
+        }) as (string | number)[][];
+
+        let profileCounter = 0;
+        const rows: XlRow[] = [];
+
+        for (let i = 0; i < rawSheet.length; i++) {
+          const cols = rawSheet[i];
+          // Skip entirely empty rows
+          if (!cols.some((c) => String(c).trim() !== "")) continue;
+
+          const rowNum   = i + 1;
+          const rawPhone = String(cols[0] ?? "").trim();
+          const rawName  = String(cols[1] ?? "").trim();
+          const rawPts1  = String(cols[2] ?? "").trim();
+          const rawPts2  = String(cols[3] ?? "").trim();
+
+          // Skip rows that have no phone number at all
+          if (!rawPhone) continue;
+
+          const phone = normalizeTo63(rawPhone);
+          if (!phone) {
+            rows.push({ rowNum, rawPhone, phone: null, name: rawName || "—", pts1: 0, pts2: 0, total: 0, valid: false, error: `Invalid PH number: "${rawPhone}"` });
+            continue;
+          }
+
+          const pts1 = rawPts1 === "" ? 0 : parseFloat(rawPts1);
+          if (isNaN(pts1) || pts1 < 0) {
+            rows.push({ rowNum, rawPhone, phone, name: rawName || "—", pts1: 0, pts2: 0, total: 0, valid: false, error: `Invalid Col C points: "${rawPts1}"` });
+            continue;
+          }
+
+          const pts2 = rawPts2 === "" ? 0 : parseFloat(rawPts2);
+          if (isNaN(pts2) || pts2 < 0) {
+            rows.push({ rowNum, rawPhone, phone, name: rawName || "—", pts1, pts2: 0, total: 0, valid: false, error: `Invalid Col D points: "${rawPts2}"` });
+            continue;
+          }
+
+          // Auto-generate name if blank
+          profileCounter++;
+          const name  = rawName || `Profile ${profileCounter}`;
+          const total = pts1 + pts2;
+
+          rows.push({ rowNum, rawPhone, phone, name, pts1, pts2, total, valid: true });
+        }
+
+        resolve(rows);
+      } catch (err) {
+        reject(new Error(`Excel parse error: ${(err as Error).message}`));
+      }
+    };
+    reader.onerror = () => reject(new Error("Failed to read file"));
+    reader.readAsArrayBuffer(file);
+  });
+}
+
+function ExcelImporterSection() {
+  const { data: stations } = useListStations({
+    query: { queryKey: getListStationsQueryKey() },
+  });
+  const importMutation = useAdminImportCustomers();
+
+  const xlFileRef = useRef<HTMLInputElement>(null);
+  const [xlStation, setXlStation]       = useState("");
+  const [xlFileName, setXlFileName]     = useState("");
+  const [xlRows, setXlRows]             = useState<XlRow[]>([]);
+  const [xlParsing, setXlParsing]       = useState(false);
+  const [xlParseErr, setXlParseErr]     = useState("");
+  const [xlShowPreview, setXlShowPreview] = useState(false);
+  const [xlPassword, setXlPassword]     = useState("");
+  const [xlProgress, setXlProgress]     = useState<{ done: number; total: number } | null>(null);
+  const [xlResult, setXlResult]         = useState<{ imported: number; updated: number; skipped: number; errors: string[] } | null>(null);
+
+  const xlValid   = xlRows.filter((r) => r.valid);
+  const xlInvalid = xlRows.filter((r) => !r.valid);
+
+  const handleXlFile = async (file: File) => {
+    setXlFileName(file.name);
+    setXlParseErr("");
+    setXlResult(null);
+    setXlRows([]);
+    setXlShowPreview(false);
+    setXlParsing(true);
+    try {
+      const rows = await parseXlFile(file);
+      if (rows.length === 0) {
+        setXlParseErr("No data rows found — check the file has content in columns A–D.");
+      } else {
+        setXlRows(rows);
+        setXlShowPreview(true);
+      }
+    } catch (err) {
+      setXlParseErr((err as Error).message);
+    } finally {
+      setXlParsing(false);
+    }
+  };
+
+  const handleXlSave = async () => {
+    setXlParseErr("");
+    if (!xlStation)          { setXlParseErr("Select a station first.");         return; }
+    if (!xlPassword.trim())  { setXlParseErr("Enter the HQ admin password.");    return; }
+    if (xlValid.length === 0) { setXlParseErr("No valid rows to import.");        return; }
+
+    const stationId = parseInt(xlStation, 10);
+    const CHUNK = 100;
+    const chunks: { fullName: string; phone: string; points: number }[][] = [];
+    for (let i = 0; i < xlValid.length; i += CHUNK) {
+      chunks.push(
+        xlValid.slice(i, i + CHUNK).map((r) => ({
+          fullName: r.name,
+          phone:    r.phone!,
+          points:   r.total,
+        })),
+      );
+    }
+
+    let imported = 0, updated = 0, skipped = 0;
+    const errors: string[] = [];
+    setXlProgress({ done: 0, total: chunks.length });
+
+    for (let i = 0; i < chunks.length; i++) {
+      try {
+        const res = await importMutation.mutateAsync({
+          data: { stationId, rows: chunks[i], password: xlPassword },
+        }) as { imported: number; updated?: number; skipped: number; errors: string[] };
+        imported += res.imported;
+        updated  += res.updated ?? 0;
+        skipped  += res.skipped;
+        errors.push(...res.errors);
+      } catch {
+        errors.push(`Batch ${i + 1} failed.`);
+      }
+      setXlProgress({ done: i + 1, total: chunks.length });
+    }
+
+    setXlResult({ imported, updated, skipped, errors });
+    setXlProgress(null);
+    setXlRows([]);
+    setXlShowPreview(false);
+    setXlFileName("");
+    setXlPassword("");
+    if (xlFileRef.current) xlFileRef.current.value = "";
+  };
+
+  const handleXlReset = () => {
+    setXlRows([]); setXlShowPreview(false); setXlFileName("");
+    setXlParseErr(""); setXlResult(null); setXlPassword("");
+    if (xlFileRef.current) xlFileRef.current.value = "";
+  };
+
+  return (
+    <SectionCard
+      icon={<FileSpreadsheet className="w-5 h-5" />}
+      title="Excel Import (Auto Total)"
+      description="Upload an Excel file with 4 fixed columns — no header row required. Total points = Col C + Col D."
+    >
+      {/* Instructions */}
+      <div className="neumorphic-inset rounded-2xl px-4 py-3 space-y-2">
+        <p className="text-xs font-bold text-foreground flex items-center gap-1.5">
+          <Info className="w-3.5 h-3.5 shrink-0" /> How to prepare your Excel file
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-xs text-muted-foreground">
+          {[
+            ["A", "Philippine mobile number (09xxxxxxxxx or +639xxxxxxxxx)"],
+            ["B", "Customer full name — leave blank to auto-generate (Profile 1, 2…)"],
+            ["C", "First points amount — leave blank to treat as 0"],
+            ["D", "Second points amount — leave blank to treat as 0"],
+          ].map(([col, desc]) => (
+            <div key={col} className="flex gap-2">
+              <span className="font-bold text-primary w-4 shrink-0">{col}</span>
+              <span>{desc}</span>
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground pt-1">
+          • <strong>Total points</strong> is always calculated as Col C + Col D, even if D is empty.<br />
+          • Rows with no phone number are skipped automatically.<br />
+          • No header row needed — the importer always reads by fixed column position.
+        </p>
+      </div>
+
+      {/* Station + file picker */}
+      {!xlShowPreview && (
+        <div className="flex flex-col sm:flex-row gap-4">
+          <div className="space-y-1.5 flex-1">
+            <Label className="text-sm font-semibold text-foreground">Assign to Station</Label>
+            <select
+              value={xlStation}
+              onChange={(e) => setXlStation(e.target.value)}
+              className="w-full h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm font-semibold text-foreground"
+            >
+              <option value="">Select a station…</option>
+              {stations?.map((s) => (
+                <option key={s.id} value={s.id}>{s.name}</option>
+              ))}
+            </select>
+          </div>
+          <div className="space-y-1.5 flex-1">
+            <Label className="text-sm font-semibold text-foreground">Excel File (.xlsx / .xls)</Label>
+            <input
+              ref={xlFileRef}
+              type="file"
+              accept=".xlsx,.xls"
+              onChange={(e) => e.target.files?.[0] && handleXlFile(e.target.files[0])}
+              className="w-full h-12 rounded-2xl neumorphic-inset border-none bg-background px-3 text-sm file:mr-3 file:h-8 file:px-3 file:rounded-xl file:border-0 file:bg-primary file:text-primary-foreground file:font-semibold file:text-xs file:mt-2"
+            />
+          </div>
+        </div>
+      )}
+
+      {xlParsing && (
+        <div className="text-sm font-semibold text-muted-foreground flex items-center gap-2">
+          <Loader2 className="w-4 h-4 animate-spin" /> Parsing Excel file…
+        </div>
+      )}
+
+      {xlParseErr && (
+        <div className="text-sm font-semibold text-destructive bg-destructive/10 border border-destructive/20 px-4 py-2.5 rounded-xl flex items-center gap-2">
+          <AlertTriangle className="w-4 h-4 shrink-0" /> {xlParseErr}
+        </div>
+      )}
+
+      {/* Preview table */}
+      {xlShowPreview && xlRows.length > 0 && (
+        <div className="space-y-3">
+          <div className="flex flex-wrap gap-2 text-sm font-semibold">
+            <span className="bg-emerald-50 text-emerald-700 border border-emerald-200 px-3 py-1 rounded-xl">
+              ✓ {xlValid.length} valid row{xlValid.length !== 1 ? "s" : ""}
+            </span>
+            {xlInvalid.length > 0 && (
+              <span className="bg-destructive/10 text-destructive border border-destructive/20 px-3 py-1 rounded-xl">
+                ✗ {xlInvalid.length} invalid (will be skipped)
+              </span>
+            )}
+            <span className="text-xs text-muted-foreground self-center">— {xlFileName}</span>
+          </div>
+
+          <div className="overflow-x-auto rounded-2xl neumorphic-inset max-h-72 overflow-y-auto">
+            <table className="w-full text-xs">
+              <thead className="sticky top-0 bg-background/95 backdrop-blur-sm">
+                <tr className="border-b border-border/40">
+                  <th className="text-left px-3 py-2 font-bold text-muted-foreground">#</th>
+                  <th className="text-left px-3 py-2 font-bold text-muted-foreground">Phone (+63)</th>
+                  <th className="text-left px-3 py-2 font-bold text-muted-foreground">Name</th>
+                  <th className="text-right px-3 py-2 font-bold text-muted-foreground">Col C</th>
+                  <th className="text-right px-3 py-2 font-bold text-muted-foreground">Col D</th>
+                  <th className="text-right px-3 py-2 font-bold text-muted-foreground">Total</th>
+                  <th className="text-left px-3 py-2 font-bold text-muted-foreground">Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {xlRows.map((row) => (
+                  <tr
+                    key={row.rowNum}
+                    className={`border-b border-border/20 ${row.valid ? "" : "bg-destructive/5"}`}
+                  >
+                    <td className="px-3 py-1.5 text-muted-foreground">{row.rowNum}</td>
+                    <td className="px-3 py-1.5 font-mono">
+                      {row.phone ?? (
+                        <span className="text-destructive">{row.rawPhone || "(empty)"}</span>
+                      )}
+                    </td>
+                    <td className="px-3 py-1.5">{row.name}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{row.valid ? row.pts1 : "—"}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums">{row.valid ? row.pts2 : "—"}</td>
+                    <td className="px-3 py-1.5 text-right tabular-nums font-bold">{row.valid ? row.total : "—"}</td>
+                    <td className="px-3 py-1.5">
+                      {row.valid
+                        ? <span className="text-emerald-600 font-semibold">✓ Valid</span>
+                        : <span className="text-destructive font-semibold" title={row.error}>✗ {row.error}</span>
+                      }
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          {xlValid.length > 0 && (
+            <div className="space-y-3 pt-1">
+              <div className="space-y-1.5">
+                <Label className="text-sm font-semibold text-foreground">HQ Admin Password</Label>
+                <Input
+                  type="password"
+                  value={xlPassword}
+                  onChange={(e) => setXlPassword(e.target.value)}
+                  placeholder="Required to confirm import"
+                  className="h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm max-w-xs"
+                />
+              </div>
+              <div className="flex gap-3 flex-wrap">
+                <Button
+                  onClick={handleXlSave}
+                  disabled={!!xlProgress}
+                  className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold w-fit"
+                >
+                  {xlProgress
+                    ? <><Loader2 className="w-4 h-4 animate-spin mr-2" />Saving {xlProgress.done}/{xlProgress.total}…</>
+                    : <><CheckCircle2 className="w-4 h-4 mr-2" />Confirm &amp; Save ({xlValid.length} rows)</>
+                  }
+                </Button>
+                <Button variant="outline" onClick={handleXlReset} disabled={!!xlProgress} className="h-11 rounded-2xl font-semibold">
+                  Cancel
+                </Button>
+              </div>
+            </div>
+          )}
+
+          {xlValid.length === 0 && (
+            <Button variant="outline" onClick={handleXlReset} className="h-11 rounded-2xl font-semibold">
+              Choose a different file
+            </Button>
+          )}
+        </div>
+      )}
+
+      {/* Result */}
+      {xlResult && (
+        <div className="text-sm bg-background/60 border border-border/50 rounded-xl px-4 py-3 space-y-1">
+          <p className="font-bold text-foreground">
+            ✓ {xlResult.imported} new
+            {xlResult.updated > 0 && ` · ${xlResult.updated} updated`}
+            {xlResult.skipped > 0 && ` · ${xlResult.skipped} skipped`}
+          </p>
+          {xlResult.errors.length > 0 && (
+            <ul className="text-xs text-destructive list-disc pl-5 max-h-32 overflow-y-auto">
+              {xlResult.errors.map((e, i) => <li key={i}>{e}</li>)}
+            </ul>
+          )}
+        </div>
+      )}
+
+      {!xlShowPreview && !xlParsing && xlRows.length === 0 && !xlResult && (
+        <Button disabled className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold w-fit opacity-50 cursor-default">
+          <UploadCloud className="w-4 h-4 mr-2" /> Choose Excel File to Begin
+        </Button>
+      )}
+    </SectionCard>
+  );
+}
+
 // ── QR Code Access section ───────────────────────────────────────────────────
 
 function QrAccessSection() {
@@ -774,6 +1158,9 @@ export default function Settings() {
             </Button>
           )}
         </SectionCard>
+
+        {/* ── Excel Import (4-column auto-total) ── */}
+        <ExcelImporterSection />
 
         {/* ── Export CSV / Excel ── */}
         <SectionCard
