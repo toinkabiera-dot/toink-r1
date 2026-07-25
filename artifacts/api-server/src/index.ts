@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { seedAdminIfNeeded } from "./lib/seed-admin";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +23,7 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+
+  // Seed master admin on first startup (no-op when row already exists)
+  seedAdminIfNeeded().catch((e) => logger.error({ err: e }, "seed-admin failed"));
 });

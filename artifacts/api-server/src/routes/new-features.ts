@@ -12,10 +12,11 @@ import {
   adminSubaccountsTable,
 } from "@workspace/db";
 import { logger } from "../lib/logger";
+import bcrypt from "bcryptjs";
+import { verifyMasterPassword } from "../lib/seed-admin";
+import { signAdminToken } from "../lib/jwt";
 
 const router = Router();
-
-const ADMIN_PASSWORD = "09099252884";
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
@@ -74,7 +75,7 @@ router.put("/point-rates", async (req, res) => {
     password?: string;
     rates?: { fuelType: string; multiplier: number }[];
   };
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (!Array.isArray(rates)) return res.status(400).json({ error: "rates must be an array" });
 
   const results = [];
@@ -116,7 +117,7 @@ router.post("/rewards", async (req, res) => {
     pointsRequired?: number;
     description?: string;
   };
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (!name || typeof pointsRequired !== "number") {
     return res.status(400).json({ error: "name and pointsRequired are required" });
   }
@@ -138,7 +139,7 @@ router.put("/rewards/:id", async (req, res) => {
     description?: string;
     isActive?: boolean;
   };
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   const updates: Record<string, unknown> = {};
   if (name !== undefined) updates.name = name;
   if (imageUrl !== undefined) updates.imageUrl = imageUrl;
@@ -154,7 +155,7 @@ router.delete("/rewards/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
   const { password } = req.body as { password?: string };
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   const [deleted] = await db.delete(rewardsTable).where(eq(rewardsTable.id, id)).returning();
   if (!deleted) return res.status(404).json({ error: "Reward not found" });
   return res.json({ deleted: true });
@@ -209,7 +210,7 @@ router.post("/admin/devices/force-logout", async (req, res) => {
     stationId?: number;
     deviceId?: string;
   };
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (!stationId) return res.status(400).json({ error: "stationId required" });
 
   if (deviceId) {
@@ -246,7 +247,7 @@ router.put("/admin/stations/:stationId/device-settings", async (req, res) => {
   const stationId = parseInt(req.params.stationId);
   if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
   const { password, maxDevices } = req.body as { password?: string; maxDevices?: number };
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (typeof maxDevices !== "number" || maxDevices < 1 || maxDevices > 10) {
     return res.status(400).json({ error: "maxDevices must be 1–10" });
   }
@@ -266,7 +267,7 @@ router.get("/admin/subaccounts", async (_req, res) => {
   const accounts = await db.select().from(adminSubaccountsTable).orderBy(desc(adminSubaccountsTable.createdAt));
   // Never expose passwords
   return res.json(
-    accounts.map(({ password: _pw, ...rest }) => rest),
+    accounts.map(({ password: _pw, passwordHash: _ph, ...rest }) => rest),
   );
 });
 
@@ -279,23 +280,26 @@ router.post("/admin/subaccounts", async (req, res) => {
     permissionsJson?: Record<string, boolean>;
     allowedStations?: number[];
   };
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (!username || !accountPassword || !fullName) {
     return res.status(400).json({ error: "username, accountPassword, and fullName required" });
   }
   try {
+    const passwordHash = await bcrypt.hash(accountPassword, 12);
     const [account] = await db
       .insert(adminSubaccountsTable)
       .values({
         username,
-        password: accountPassword,
+        password: "",
+        passwordHash,
+        accountType: "sub",
         fullName,
         permissionsJson: JSON.stringify(permissionsJson ?? {}),
         allowedStations: JSON.stringify(allowedStations ?? []),
         isActive: true,
       })
       .returning();
-    const { password: _pw, ...safe } = account;
+    const { password: _pw, passwordHash: _ph, ...safe } = account;
     return res.json(safe);
   } catch (err: any) {
     if (err?.code === "23505") return res.status(409).json({ error: "Username already taken" });
@@ -314,9 +318,12 @@ router.put("/admin/subaccounts/:id", async (req, res) => {
     allowedStations?: number[];
     isActive?: boolean;
   };
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   const updates: Record<string, unknown> = {};
-  if (accountPassword !== undefined) updates.password = accountPassword;
+  if (accountPassword !== undefined) {
+    updates.passwordHash = await bcrypt.hash(accountPassword, 12);
+    updates.password = ""; // clear legacy plaintext
+  }
   if (fullName !== undefined) updates.fullName = fullName;
   if (permissionsJson !== undefined) updates.permissionsJson = JSON.stringify(permissionsJson);
   if (allowedStations !== undefined) updates.allowedStations = JSON.stringify(allowedStations);
@@ -327,7 +334,7 @@ router.put("/admin/subaccounts/:id", async (req, res) => {
     .where(eq(adminSubaccountsTable.id, id))
     .returning();
   if (!updated) return res.status(404).json({ error: "Account not found" });
-  const { password: _pw, ...safe } = updated;
+  const { password: _pw, passwordHash: _ph, ...safe } = updated;
   return res.json(safe);
 });
 
@@ -335,7 +342,7 @@ router.delete("/admin/subaccounts/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
   const { password } = req.body as { password?: string };
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   const [deleted] = await db.delete(adminSubaccountsTable).where(eq(adminSubaccountsTable.id, id)).returning();
   if (!deleted) return res.status(404).json({ error: "Account not found" });
   return res.json({ deleted: true });
@@ -350,20 +357,35 @@ router.post("/auth/subaccount-login", async (req, res) => {
     .where(and(eq(adminSubaccountsTable.username, username), eq(adminSubaccountsTable.isActive, true)))
     .limit(1);
   const account = accounts[0];
-  if (!account || account.password !== password) {
-    return res.status(401).json({ error: "Invalid credentials" });
-  }
+  if (!account) return res.status(401).json({ error: "Invalid credentials" });
+
+  // Prefer bcrypt hash; fall back to legacy plaintext for unmigrated accounts
+  const pwOk = account.passwordHash
+    ? await bcrypt.compare(password, account.passwordHash)
+    : account.password === password;
+  if (!pwOk) return res.status(401).json({ error: "Invalid credentials" });
+
   let allowedStations: number[] = [];
   let permissions: Record<string, boolean> = {};
   try { allowedStations = JSON.parse(account.allowedStations || "[]"); } catch {}
   try { permissions = JSON.parse(account.permissionsJson || "{}"); } catch {}
 
-  return res.json({
-    token: `subaccount-${account.id}-token`,
-    isMaster: false,
+  const isMaster = account.accountType === "master";
+  const token = signAdminToken({
+    adminId: account.id,
+    username: account.username,
+    accountType: isMaster ? "master" : "sub",
     fullName: account.fullName,
-    allowedStations,
-    permissions,
+    allowedStations: isMaster ? [] : allowedStations,
+    permissions: isMaster ? {} : permissions,
+  });
+
+  return res.json({
+    token,
+    isMaster,
+    fullName: account.fullName,
+    allowedStations: isMaster ? [] : allowedStations,
+    permissions: isMaster ? {} : permissions,
   });
 });
 

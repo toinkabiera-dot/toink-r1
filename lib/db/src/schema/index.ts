@@ -6,7 +6,8 @@ export const stationsTable = pgTable("stations", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+  password: text("password").notNull().default(""), // legacy plaintext — kept for old stations not yet re-hashed
+  passwordHash: text("password_hash"), // bcrypt hash — preferred when non-null
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -104,7 +105,9 @@ export type StationSettings = typeof stationSettingsTable.$inferSelect;
 export const adminSubaccountsTable = pgTable("admin_subaccounts", {
   id: serial("id").primaryKey(),
   username: text("username").notNull().unique(),
-  password: text("password").notNull(),
+  password: text("password").notNull().default(""), // legacy plaintext — kept for old rows; never populated for new accounts
+  passwordHash: text("password_hash").notNull().default(""), // bcrypt hash (cost 12) — authoritative
+  accountType: text("account_type").notNull().default("sub"), // 'master' | 'sub'
   fullName: text("full_name").notNull(),
   permissionsJson: text("permissions_json").notNull().default('{}'),
   allowedStations: text("allowed_stations").notNull().default('[]'),

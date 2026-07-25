@@ -28,3 +28,40 @@ export function verifyStationToken(token: string): StationTokenPayload | null {
     return null;
   }
 }
+
+// ── Admin JWT ──────────────────────────────────────────────────────────────
+
+export interface AdminTokenPayload {
+  adminId: number;
+  username: string;
+  accountType: "master" | "sub";
+  fullName: string;
+  allowedStations: number[];
+  permissions: Record<string, boolean>;
+}
+
+/** Issue a signed JWT for an admin account. Expires in 8 hours. */
+export function signAdminToken(payload: AdminTokenPayload): string {
+  return jwt.sign(payload, SECRET!, { expiresIn: "8h" });
+}
+
+/**
+ * Verify an admin JWT and return its payload.
+ * Returns null if the token is missing, tampered, or expired.
+ */
+export function verifyAdminToken(token: string): AdminTokenPayload | null {
+  try {
+    const p = jwt.verify(token, SECRET!) as jwt.JwtPayload & AdminTokenPayload;
+    if (typeof p.adminId !== "number" || !p.username) return null;
+    return {
+      adminId: p.adminId,
+      username: p.username,
+      accountType: p.accountType === "master" ? "master" : "sub",
+      fullName: p.fullName ?? "",
+      allowedStations: Array.isArray(p.allowedStations) ? p.allowedStations : [],
+      permissions: p.permissions && typeof p.permissions === "object" ? p.permissions : {},
+    };
+  } catch {
+    return null;
+  }
+}

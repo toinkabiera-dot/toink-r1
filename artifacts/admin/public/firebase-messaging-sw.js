@@ -4,10 +4,10 @@ importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-com
 
 firebase.initializeApp({
   "apiKey": "AIzaSyD7c9Q5IAe-eOLxPxh9WYFonn1Ao4icpLU",
-  "authDomain": "r1-loyalty.firebaseapp.com",
-  "projectId": "r1-loyalty",
-  "storageBucket": "r1-loyalty.firebasestorage.app",
-  "messagingSenderId": "786052455535",
+  "authDomain": "r1loyalty.firebaseapp.com",
+  "projectId": "r1loyalty",
+  "storageBucket": "r1loyalty.firebasestorage.app",
+  "messagingSenderId": "598963410126",
   "appId": "1:786052455535:web:63138707ff6d6057c4419a"
 });
 

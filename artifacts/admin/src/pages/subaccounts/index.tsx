@@ -4,18 +4,32 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, UserCog, Plus, Pencil, Trash2, X, ShieldCheck, LogOut } from "lucide-react";
+import {
+  Loader2, UserCog, Plus, Pencil, Trash2, X,
+  ShieldCheck, LogOut, KeyRound, Wifi, WifiOff,
+} from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
 import { useListStations } from "@workspace/api-client-react";
 
-interface Subaccount {
+// ── Types ─────────────────────────────────────────────────────────────────
+
+interface AdminAccount {
   id: number;
   username: string;
   fullName: string;
+  accountType: "master" | "sub";
   permissionsJson: string;
   allowedStations: string;
   isActive: boolean;
+  createdAt: string;
+}
+
+interface StationAccount {
+  id: number;
+  name: string;
+  username: string;
+  isSecured: boolean;
   createdAt: string;
 }
 
@@ -29,7 +43,11 @@ const PERMISSION_LABELS: Record<string, string> = {
   canLogout: "Log Out",
 };
 
-function Modal({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
+// ── Modal wrapper ─────────────────────────────────────────────────────────
+
+function Modal({
+  open, onClose, title, children,
+}: { open: boolean; onClose: () => void; title: string; children: React.ReactNode }) {
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -47,19 +65,22 @@ function Modal({ open, onClose, title, children }: { open: boolean; onClose: () 
   );
 }
 
+// ── Main page ─────────────────────────────────────────────────────────────
+
 export default function SubaccountsPage() {
-  const { isAuthenticated, logout } = useAuth();
+  const { isAuthenticated, logout, isMaster, token: authToken } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { data: stations } = useListStations({});
+  const [activeTab, setActiveTab] = useState<"admin" | "stations">("admin");
 
-  const [accounts, setAccounts] = useState<Subaccount[]>([]);
-  const [loading, setLoading] = useState(true);
+  // ── Admin accounts state ─────────────────────────────────────────────
+  const [accounts, setAccounts] = useState<AdminAccount[]>([]);
+  const [loadingAccounts, setLoadingAccounts] = useState(true);
   const [modalOpen, setModalOpen] = useState(false);
-  const [editing, setEditing] = useState<Subaccount | null>(null);
-  const [deleteTarget, setDeleteTarget] = useState<Subaccount | null>(null);
+  const [editing, setEditing] = useState<AdminAccount | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminAccount | null>(null);
   const [saving, setSaving] = useState(false);
-
   const [form, setForm] = useState({
     username: "",
     accountPassword: "",
@@ -69,20 +90,36 @@ export default function SubaccountsPage() {
   });
   const [adminPw, setAdminPw] = useState("");
 
+  // ── Admin password reset state ────────────────────────────────────────
+  const [pwResetTarget, setPwResetTarget] = useState<AdminAccount | null>(null);
+  const [newPwForAdmin, setNewPwForAdmin] = useState("");
+
+  // ── Station accounts state ────────────────────────────────────────────
+  const [stationAccounts, setStationAccounts] = useState<StationAccount[]>([]);
+  const [loadingStations, setLoadingStations] = useState(false);
+  const [stationPwTarget, setStationPwTarget] = useState<StationAccount | null>(null);
+  const [newStationPw, setNewStationPw] = useState("");
+
   useEffect(() => {
     if (!isAuthenticated) { setLocation("/login"); return; }
     fetchAccounts();
   }, [isAuthenticated]);
 
+  useEffect(() => {
+    if (activeTab === "stations" && isMaster) fetchStationAccounts();
+  }, [activeTab]);
+
+  // ── Admin account helpers ─────────────────────────────────────────────
+
   async function fetchAccounts() {
-    setLoading(true);
+    setLoadingAccounts(true);
     try {
       const r = await fetch("/api/admin/subaccounts");
       setAccounts(await r.json());
     } catch {
       toast({ title: "Error loading accounts", variant: "destructive" });
     } finally {
-      setLoading(false);
+      setLoadingAccounts(false);
     }
   }
 
@@ -93,7 +130,7 @@ export default function SubaccountsPage() {
     setModalOpen(true);
   }
 
-  function openEdit(acc: Subaccount) {
+  function openEdit(acc: AdminAccount) {
     setEditing(acc);
     let perms: Record<string, boolean> = {};
     let stationIds: number[] = [];
@@ -118,7 +155,7 @@ export default function SubaccountsPage() {
   }
 
   async function handleSave() {
-    if (!adminPw) { toast({ title: "Admin password required", variant: "destructive" }); return; }
+    if (!adminPw) { toast({ title: "HQ admin password required", variant: "destructive" }); return; }
     if (!form.username || !form.fullName) { toast({ title: "Username and full name required", variant: "destructive" }); return; }
     if (!editing && !form.accountPassword) { toast({ title: "Password required for new account", variant: "destructive" }); return; }
     setSaving(true);
@@ -147,7 +184,7 @@ export default function SubaccountsPage() {
   }
 
   async function handleDelete() {
-    if (!deleteTarget || !adminPw) { toast({ title: "Admin password required", variant: "destructive" }); return; }
+    if (!deleteTarget || !adminPw) { toast({ title: "HQ admin password required", variant: "destructive" }); return; }
     setSaving(true);
     try {
       const r = await fetch(`/api/admin/subaccounts/${deleteTarget.id}`, {
@@ -167,26 +204,100 @@ export default function SubaccountsPage() {
     }
   }
 
-  function parseAllowedStations(acc: Subaccount): number[] {
+  async function handleAdminPasswordReset() {
+    if (!pwResetTarget || !newPwForAdmin) return;
+    if (newPwForAdmin.length < 8) {
+      toast({ title: "Password must be at least 8 characters", variant: "destructive" });
+      return;
+    }
+    setSaving(true);
+    try {
+      const r = await fetch(`/api/accounts/admins/${pwResetTarget.id}/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken ?? ""}` },
+        body: JSON.stringify({ newPassword: newPwForAdmin }),
+      });
+      if (!r.ok) { const d = await r.json(); throw new Error(d.error); }
+      toast({ title: "Password reset successfully" });
+      setPwResetTarget(null);
+      setNewPwForAdmin("");
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // ── Station account helpers ───────────────────────────────────────────
+
+  async function fetchStationAccounts() {
+    setLoadingStations(true);
+    try {
+      const r = await fetch("/api/accounts/stations", {
+        headers: { Authorization: `Bearer ${authToken ?? ""}` },
+      });
+      if (!r.ok) throw new Error("Failed to load station accounts");
+      setStationAccounts(await r.json());
+    } catch {
+      toast({ title: "Error loading station accounts", variant: "destructive" });
+    } finally {
+      setLoadingStations(false);
+    }
+  }
+
+  async function handleStationPasswordReset() {
+    if (!stationPwTarget || !newStationPw) return;
+    if (newStationPw.length < 6) {
+      toast({ title: "Password must be at least 6 characters", variant: "destructive" });
+      return;
+    }
+    setSaving(true);
+    try {
+      const r = await fetch(`/api/accounts/stations/${stationPwTarget.id}/reset-password`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${authToken ?? ""}` },
+        body: JSON.stringify({ newPassword: newStationPw }),
+      });
+      if (!r.ok) { const d = await r.json(); throw new Error(d.error); }
+      toast({ title: `Password updated for ${stationPwTarget.name}` });
+      setStationPwTarget(null);
+      setNewStationPw("");
+      fetchStationAccounts();
+    } catch (e: any) {
+      toast({ title: "Error", description: e.message, variant: "destructive" });
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  // ── Utilities ─────────────────────────────────────────────────────────
+
+  function parseAllowedStations(acc: AdminAccount): number[] {
     try { return JSON.parse(acc.allowedStations); } catch { return []; }
   }
 
-  function parsePerms(acc: Subaccount): Record<string, boolean> {
+  function parsePerms(acc: AdminAccount): Record<string, boolean> {
     try { return JSON.parse(acc.permissionsJson); } catch { return {}; }
   }
+
+  // ── Render ────────────────────────────────────────────────────────────
 
   return (
     <Layout>
       <div className="flex flex-col gap-6">
+
+        {/* Header */}
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
-            <h1 className="text-3xl font-bold text-foreground">Sub-Account Permission Control</h1>
-            <p className="text-muted-foreground mt-1">Create and manage business owner accounts with scoped station access</p>
+            <h1 className="text-3xl font-bold text-foreground">Account Management</h1>
+            <p className="text-muted-foreground mt-1">Manage admin sub-accounts and station login credentials</p>
           </div>
           <div className="flex gap-2">
-            <Button onClick={openAdd} className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold">
-              <Plus className="w-4 h-4 mr-2" /> New Account
-            </Button>
+            {activeTab === "admin" && isMaster && (
+              <Button onClick={openAdd} className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold">
+                <Plus className="w-4 h-4 mr-2" /> New Account
+              </Button>
+            )}
             <Button onClick={logout} variant="outline" className="h-11 rounded-2xl font-bold">
               <LogOut className="w-4 h-4 mr-2" /> Log Out
             </Button>
@@ -196,65 +307,171 @@ export default function SubaccountsPage() {
         {/* Master admin note */}
         <div className="neumorphic-inset rounded-2xl px-5 py-4 flex items-center gap-3">
           <ShieldCheck className="w-5 h-5 text-primary shrink-0" />
-          <p className="text-sm text-foreground"><strong>Master Admin</strong> always has full unrestricted access to all stations and features.</p>
+          <p className="text-sm text-foreground">
+            <strong>Master Admin</strong> always has full unrestricted access to all stations and features.
+            Passwords are secured with bcrypt (cost 12) — never stored in plaintext.
+          </p>
         </div>
 
-        {loading ? (
-          <div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="w-5 h-5 animate-spin" /> Loading accounts…</div>
-        ) : accounts.length === 0 ? (
-          <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
-            <UserCog className="w-10 h-10 mx-auto mb-3 opacity-40" />
-            <p className="font-semibold">No sub-accounts yet</p>
-          </div>
-        ) : (
-          <div className="space-y-4">
-            {accounts.map((acc) => {
-              const perms = parsePerms(acc);
-              const stationIds = parseAllowedStations(acc);
-              const stationNames = stationIds.map((id) => stations?.find((s) => s.id === id)?.name ?? `Station ${id}`);
-              const activePerms = Object.entries(PERMISSION_LABELS).filter(([k]) => perms[k]);
-              return (
-                <div key={acc.id} className={`neumorphic p-5 rounded-3xl ${!acc.isActive ? "opacity-50" : ""}`}>
-                  <div className="flex items-start justify-between gap-3 flex-wrap">
-                    <div>
-                      <p className="font-bold text-foreground">{acc.fullName}</p>
-                      <p className="text-sm text-muted-foreground">@{acc.username}</p>
+        {/* Tabs */}
+        <div className="flex gap-1 neumorphic-inset rounded-2xl p-1 w-fit">
+          <button
+            onClick={() => setActiveTab("admin")}
+            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+              activeTab === "admin"
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <UserCog className="w-4 h-4 inline mr-2" />
+            Admin Accounts
+          </button>
+          <button
+            onClick={() => setActiveTab("stations")}
+            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+              activeTab === "stations"
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <KeyRound className="w-4 h-4 inline mr-2" />
+            Station Passwords
+          </button>
+        </div>
+
+        {/* ── Admin Accounts Tab ─────────────────────────────────────── */}
+        {activeTab === "admin" && (
+          <>
+            {loadingAccounts ? (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="w-5 h-5 animate-spin" /> Loading accounts…
+              </div>
+            ) : accounts.length === 0 ? (
+              <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
+                <UserCog className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-semibold">No sub-accounts yet</p>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {accounts.map((acc) => {
+                  const perms = parsePerms(acc);
+                  const stationIds = parseAllowedStations(acc);
+                  const stationNames = stationIds.map((id) => stations?.find((s) => s.id === id)?.name ?? `Station ${id}`);
+                  const activePerms = Object.entries(PERMISSION_LABELS).filter(([k]) => perms[k]);
+                  const isMasterRow = (acc as any).accountType === "master";
+                  return (
+                    <div key={acc.id} className={`neumorphic p-5 rounded-3xl ${!acc.isActive ? "opacity-50" : ""}`}>
+                      <div className="flex items-start justify-between gap-3 flex-wrap">
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <p className="font-bold text-foreground">{acc.fullName}</p>
+                            {isMasterRow && (
+                              <span className="text-xs bg-primary/15 text-primary font-bold px-2 py-0.5 rounded-full">Master</span>
+                            )}
+                          </div>
+                          <p className="text-sm text-muted-foreground">@{acc.username}</p>
+                        </div>
+                        <div className="flex gap-2 flex-wrap">
+                          {isMaster && !isMasterRow && (
+                            <>
+                              <Button size="sm" variant="outline" onClick={() => { setPwResetTarget(acc); setNewPwForAdmin(""); }} className="rounded-xl h-9">
+                                <KeyRound className="w-3.5 h-3.5 mr-1" /> Reset PW
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => openEdit(acc)} className="rounded-xl h-9">
+                                <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
+                              </Button>
+                              <Button size="sm" variant="outline" onClick={() => { setDeleteTarget(acc); setAdminPw(""); }} className="rounded-xl h-9 text-destructive hover:bg-destructive/10">
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </Button>
+                            </>
+                          )}
+                          {isMaster && isMasterRow && (
+                            <Button size="sm" variant="outline" onClick={() => { setPwResetTarget(acc); setNewPwForAdmin(""); }} className="rounded-xl h-9">
+                              <KeyRound className="w-3.5 h-3.5 mr-1" /> Change My Password
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                      {!isMasterRow && (
+                        <div className="mt-3 space-y-1.5">
+                          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Stations visible</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {stationNames.length === 0 ? (
+                              <span className="text-xs text-muted-foreground">None assigned</span>
+                            ) : stationNames.map((n) => (
+                              <span key={n} className="text-xs bg-primary/10 text-primary font-semibold px-2 py-0.5 rounded-full">{n}</span>
+                            ))}
+                          </div>
+                          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mt-2">Permissions</p>
+                          <div className="flex flex-wrap gap-1.5">
+                            {activePerms.length === 0 ? (
+                              <span className="text-xs text-muted-foreground">No permissions granted</span>
+                            ) : activePerms.map(([, label]) => (
+                              <span key={label} className="text-xs bg-emerald-100 text-emerald-700 font-semibold px-2 py-0.5 rounded-full">{label}</span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
-                    <div className="flex gap-2">
-                      <Button size="sm" variant="outline" onClick={() => openEdit(acc)} className="rounded-xl h-9">
-                        <Pencil className="w-3.5 h-3.5 mr-1" /> Edit
-                      </Button>
-                      <Button size="sm" variant="outline" onClick={() => { setDeleteTarget(acc); setAdminPw(""); }} className="rounded-xl h-9 text-destructive hover:bg-destructive/10">
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </Button>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+
+        {/* ── Station Passwords Tab ──────────────────────────────────── */}
+        {activeTab === "stations" && (
+          <>
+            {!isMaster ? (
+              <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
+                <ShieldCheck className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-semibold">Master admin access required</p>
+              </div>
+            ) : loadingStations ? (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="w-5 h-5 animate-spin" /> Loading stations…
+              </div>
+            ) : stationAccounts.length === 0 ? (
+              <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
+                <KeyRound className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-semibold">No stations found</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground px-1">
+                  Set a new bcrypt-hashed password for any station. Stations without a hash badge still use a legacy plaintext password and should be updated.
+                </p>
+                {stationAccounts.map((s) => (
+                  <div key={s.id} className="neumorphic p-4 rounded-2xl flex items-center justify-between gap-3 flex-wrap">
+                    <div className="flex items-center gap-3">
+                      {s.isSecured ? (
+                        <Wifi className="w-5 h-5 text-emerald-500 shrink-0" />
+                      ) : (
+                        <WifiOff className="w-5 h-5 text-amber-500 shrink-0" />
+                      )}
+                      <div>
+                        <p className="font-semibold text-foreground">{s.name}</p>
+                        <p className="text-xs text-muted-foreground">@{s.username}</p>
+                      </div>
+                      {s.isSecured ? (
+                        <span className="text-xs bg-emerald-100 text-emerald-700 font-bold px-2 py-0.5 rounded-full">Secured</span>
+                      ) : (
+                        <span className="text-xs bg-amber-100 text-amber-700 font-bold px-2 py-0.5 rounded-full">Legacy plaintext</span>
+                      )}
                     </div>
+                    <Button size="sm" variant="outline" onClick={() => { setStationPwTarget(s); setNewStationPw(""); }} className="rounded-xl h-9">
+                      <KeyRound className="w-3.5 h-3.5 mr-1" /> Reset Password
+                    </Button>
                   </div>
-                  <div className="mt-3 space-y-1.5">
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Stations visible</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {stationNames.length === 0 ? (
-                        <span className="text-xs text-muted-foreground">None assigned</span>
-                      ) : stationNames.map((n) => (
-                        <span key={n} className="text-xs bg-primary/10 text-primary font-semibold px-2 py-0.5 rounded-full">{n}</span>
-                      ))}
-                    </div>
-                    <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mt-2">Permissions</p>
-                    <div className="flex flex-wrap gap-1.5">
-                      {activePerms.length === 0 ? (
-                        <span className="text-xs text-muted-foreground">No permissions granted</span>
-                      ) : activePerms.map(([, label]) => (
-                        <span key={label} className="text-xs bg-emerald-100 text-emerald-700 font-semibold px-2 py-0.5 rounded-full">{label}</span>
-                      ))}
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
+                ))}
+              </div>
+            )}
+          </>
         )}
       </div>
 
-      {/* Add/Edit Modal */}
+      {/* ── Add / Edit admin account modal ──────────────────────────── */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? "Edit Account" : "New Business Account"}>
         <div className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -272,21 +489,15 @@ export default function SubaccountsPage() {
             <Input type="password" value={form.accountPassword} onChange={(e) => setForm((f) => ({ ...f, accountPassword: e.target.value }))} placeholder={editing ? "Leave blank to keep current" : "Account password"} className="h-11 rounded-2xl neumorphic-inset border-none bg-background px-4" />
           </div>
 
-          {/* Station access */}
           <div className="space-y-2">
             <Label className="text-sm font-semibold">Stations this account can see</Label>
             {!stations || stations.length === 0 ? (
               <p className="text-sm text-muted-foreground">No stations found</p>
             ) : (
-              <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1">
+              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
                 {stations.map((s) => (
                   <label key={s.id} className="flex items-center gap-3 neumorphic-inset rounded-xl px-3 py-2 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={form.allowedStations.includes(s.id)}
-                      onChange={() => toggleStation(s.id)}
-                      className="w-4 h-4 accent-primary"
-                    />
+                    <input type="checkbox" checked={form.allowedStations.includes(s.id)} onChange={() => toggleStation(s.id)} className="w-4 h-4 accent-primary" />
                     <span className="text-sm font-medium text-foreground">{s.name}</span>
                   </label>
                 ))}
@@ -294,18 +505,12 @@ export default function SubaccountsPage() {
             )}
           </div>
 
-          {/* Permissions */}
           <div className="space-y-2">
             <Label className="text-sm font-semibold">Permissions</Label>
             <div className="space-y-1.5">
               {Object.entries(PERMISSION_LABELS).map(([key, label]) => (
                 <label key={key} className="flex items-center gap-3 neumorphic-inset rounded-xl px-3 py-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={!!form.permissions[key]}
-                    onChange={() => togglePerm(key)}
-                    className="w-4 h-4 accent-primary"
-                  />
+                  <input type="checkbox" checked={!!form.permissions[key]} onChange={() => togglePerm(key)} className="w-4 h-4 accent-primary" />
                   <span className="text-sm font-medium text-foreground">{label}</span>
                 </label>
               ))}
@@ -323,7 +528,7 @@ export default function SubaccountsPage() {
         </div>
       </Modal>
 
-      {/* Delete Modal */}
+      {/* ── Delete admin account modal ───────────────────────────────── */}
       <Modal open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title="Delete Account">
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">Delete account <strong>@{deleteTarget?.username}</strong>? This cannot be undone.</p>
@@ -335,6 +540,45 @@ export default function SubaccountsPage() {
             <Button variant="outline" onClick={() => setDeleteTarget(null)} className="flex-1 h-11 rounded-2xl">Cancel</Button>
             <Button onClick={handleDelete} disabled={saving} className="flex-1 h-11 rounded-2xl bg-destructive hover:bg-destructive/90 text-white font-bold">
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Delete"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ── Admin password reset modal ───────────────────────────────── */}
+      <Modal open={!!pwResetTarget} onClose={() => setPwResetTarget(null)} title="Reset Admin Password">
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            Set a new password for <strong>@{pwResetTarget?.username}</strong>.
+            The new password will be stored as a bcrypt hash — the old password will stop working immediately.
+          </p>
+          <div className="space-y-1.5">
+            <Label className="text-sm font-semibold">New Password *</Label>
+            <Input type="password" value={newPwForAdmin} onChange={(e) => setNewPwForAdmin(e.target.value)} placeholder="Minimum 8 characters" className="h-11 rounded-2xl neumorphic-inset border-none bg-background px-4" />
+          </div>
+          <div className="flex gap-3">
+            <Button variant="outline" onClick={() => setPwResetTarget(null)} className="flex-1 h-11 rounded-2xl">Cancel</Button>
+            <Button onClick={handleAdminPasswordReset} disabled={saving || newPwForAdmin.length < 8} className="flex-1 h-11 rounded-2xl bg-primary text-primary-foreground font-bold">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Reset Password"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ── Station password reset modal ─────────────────────────────── */}
+      <Modal open={!!stationPwTarget} onClose={() => setStationPwTarget(null)} title={`Reset Password — ${stationPwTarget?.name}`}>
+        <div className="space-y-4">
+          <p className="text-sm text-muted-foreground">
+            The new password will be stored as a bcrypt hash. Station staff will need to re-login on their device after this change.
+          </p>
+          <div className="space-y-1.5">
+            <Label className="text-sm font-semibold">New Password *</Label>
+            <Input type="password" value={newStationPw} onChange={(e) => setNewStationPw(e.target.value)} placeholder="Minimum 6 characters" className="h-11 rounded-2xl neumorphic-inset border-none bg-background px-4" />
+          </div>
+          <div className="flex gap-3">
+            <Button variant="outline" onClick={() => setStationPwTarget(null)} className="flex-1 h-11 rounded-2xl">Cancel</Button>
+            <Button onClick={handleStationPasswordReset} disabled={saving || newStationPw.length < 6} className="flex-1 h-11 rounded-2xl bg-primary text-primary-foreground font-bold">
+              {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Reset Password"}
             </Button>
           </div>
         </div>

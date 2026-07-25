@@ -12,6 +12,7 @@ import newFeaturesRouter from "./new-features";
 import fuelLevelsRouter from "./fuel-levels";
 import notificationsRouter from "./notifications";
 import bloggerRouter from "./blogger";
+import accountsRouter from "./accounts";
 
 const router: IRouter = Router();
 
@@ -28,5 +29,6 @@ router.use(newFeaturesRouter);
 router.use(fuelLevelsRouter);
 router.use(notificationsRouter);
   router.use(bloggerRouter);
+router.use(accountsRouter);
 
 export default router;

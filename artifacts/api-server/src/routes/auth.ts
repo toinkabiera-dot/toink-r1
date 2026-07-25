@@ -1,14 +1,19 @@
 import { Router } from "express";
+import bcrypt from "bcryptjs";
 import { eq, and } from "drizzle-orm";
-import { db, stationsTable, staffTable, stationDevicesTable, stationSettingsTable, adminSubaccountsTable } from "@workspace/db";
+import {
+  db,
+  stationsTable,
+  staffTable,
+  stationDevicesTable,
+  stationSettingsTable,
+  adminSubaccountsTable,
+} from "@workspace/db";
 import { StationLoginBody, AdminLoginBody, VerifyPinBody } from "@workspace/api-zod";
-import { signStationToken } from "../lib/jwt";
+import { signStationToken, signAdminToken } from "../lib/jwt";
 import { sendPushNotification } from "../lib/fcm";
 
 const router = Router();
-
-const ADMIN_USERNAME = "admin";
-const ADMIN_PASSWORD = "09099252884";
 
 async function getMaxDevices(stationId: number): Promise<number> {
   const settings = await db
@@ -19,14 +24,14 @@ async function getMaxDevices(stationId: number): Promise<number> {
   return settings[0]?.maxDevices ?? 3;
 }
 
+// ── Station login ─────────────────────────────────────────────────────────
+
 router.post("/auth/station-login", async (req, res) => {
   const parsed = StationLoginBody.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request body" });
   }
   const { username, password } = parsed.data;
-
-  // Accept optional device tracking fields
   const { deviceId, brandModel } = req.body as { deviceId?: string; brandModel?: string };
 
   const station = await db
@@ -34,14 +39,24 @@ router.post("/auth/station-login", async (req, res) => {
     .from(stationsTable)
     .where(eq(stationsTable.username, username))
     .limit(1);
-  if (!station[0] || station[0].password !== password) {
+
+  if (!station[0]) {
     return res.status(401).json({ error: "Invalid username or password" });
   }
-  const { password: _pw, ...safeStation } = station[0];
+
+  // Prefer bcrypt hash; fall back to legacy plaintext for stations not yet re-hashed
+  const passwordOk = station[0].passwordHash
+    ? await bcrypt.compare(password, station[0].passwordHash)
+    : station[0].password === password;
+
+  if (!passwordOk) {
+    return res.status(401).json({ error: "Invalid username or password" });
+  }
+
+  const { password: _pw, passwordHash: _ph, ...safeStation } = station[0];
 
   // Device limit check (only when deviceId is provided)
   if (deviceId) {
-    // Check if this device is already registered (re-login)
     const existingDevice = await db
       .select()
       .from(stationDevicesTable)
@@ -54,7 +69,6 @@ router.post("/auth/station-login", async (req, res) => {
       .limit(1);
 
     if (!existingDevice[0]) {
-      // New device — check limit
       const maxDevices = await getMaxDevices(safeStation.id);
       const activeDevices = await db
         .select()
@@ -72,7 +86,6 @@ router.post("/auth/station-login", async (req, res) => {
         });
       }
 
-      // Register new device
       await db.insert(stationDevicesTable).values({
         stationId: safeStation.id,
         deviceId,
@@ -86,7 +99,6 @@ router.post("/auth/station-login", async (req, res) => {
         { type: "new_device", stationId: String(safeStation.id) },
       ).catch(() => {});
     } else {
-      // Existing device — update lastActive and ensure it's active
       await db
         .update(stationDevicesTable)
         .set({ lastActive: new Date(), isActive: true, brandModel: brandModel ?? existingDevice[0].brandModel })
@@ -99,11 +111,7 @@ router.post("/auth/station-login", async (req, res) => {
     }
   }
 
-  // Issue a signed JWT — stationId is embedded and cryptographically verified on
-  // every subsequent earn/redeem/add-customer request. Stations cannot forge or
-  // alter their stationId without invalidating the signature.
   const token = signStationToken(safeStation.id, safeStation.name);
-
   return res.json({
     station: {
       id: safeStation.id,
@@ -115,6 +123,11 @@ router.post("/auth/station-login", async (req, res) => {
   });
 });
 
+// ── Admin login ───────────────────────────────────────────────────────────
+//
+// Single unified endpoint handles both master admin and sub-accounts.
+// Both are rows in adminSubaccountsTable distinguished by accountType.
+
 router.post("/auth/admin-login", async (req, res) => {
   const parsed = AdminLoginBody.safeParse(req.body);
   if (!parsed.success) {
@@ -122,48 +135,56 @@ router.post("/auth/admin-login", async (req, res) => {
   }
   const { username, password } = parsed.data;
 
-  // ── 1. Check master admin first (existing logic, unchanged) ──────────────
-  if (username === ADMIN_USERNAME && password === ADMIN_PASSWORD) {
-    return res.json({
-      token: "admin-token",
-      isMaster: true,
-      fullName: "HQ Admin",
-      allowedStations: [] as number[],
-      permissions: {} as Record<string, boolean>,
-    });
-  }
-
-  // ── 2. Check sub-accounts table ───────────────────────────────────────────
-  const found = await db
+  const rows = await db
     .select()
     .from(adminSubaccountsTable)
     .where(
       and(
         eq(adminSubaccountsTable.username, username),
-        eq(adminSubaccountsTable.password, password),
         eq(adminSubaccountsTable.isActive, true),
       ),
     )
     .limit(1);
 
-  if (!found[0]) {
+  const account = rows[0];
+  if (!account) {
     return res.status(401).json({ error: "Invalid admin credentials" });
   }
 
-  const acc = found[0];
+  // Prefer bcrypt hash; fall back to legacy plaintext for old sub-accounts not yet migrated
+  const passwordOk = account.passwordHash
+    ? await bcrypt.compare(password, account.passwordHash)
+    : account.password === password;
+
+  if (!passwordOk) {
+    return res.status(401).json({ error: "Invalid admin credentials" });
+  }
+
   let allowedStations: number[] = [];
   let permissions: Record<string, boolean> = {};
-  try { allowedStations = JSON.parse(acc.allowedStations); } catch {}
-  try { permissions = JSON.parse(acc.permissionsJson); } catch {}
+  try { allowedStations = JSON.parse(account.allowedStations); } catch {}
+  try { permissions = JSON.parse(account.permissionsJson); } catch {}
+
+  const isMaster = account.accountType === "master";
+  const token = signAdminToken({
+    adminId: account.id,
+    username: account.username,
+    accountType: isMaster ? "master" : "sub",
+    fullName: account.fullName,
+    allowedStations: isMaster ? [] : allowedStations,
+    permissions: isMaster ? {} : permissions,
+  });
 
   return res.json({
-    token: `subaccount-${acc.id}-token`,
-    isMaster: false,
-    fullName: acc.fullName,
-    allowedStations,
-    permissions,
+    token,
+    isMaster,
+    fullName: account.fullName,
+    allowedStations: isMaster ? [] : allowedStations,
+    permissions: isMaster ? {} : permissions,
   });
 });
+
+// ── Verify staff PIN ──────────────────────────────────────────────────────
 
 router.post("/auth/verify-pin", async (req, res) => {
   const parsed = VerifyPinBody.safeParse(req.body);

@@ -1,3 +1,4 @@
+- [bcrypt auth system](bcrypt-auth.md) — all passwords (admin + stations) are bcrypt cost-12; master admin is r1hqadmin, seeded from hash in seed-admin.ts; new JWT middleware + /api/accounts/* routes.
 - [JWT station auth](jwt-station-auth.md) — station login issues signed JWTs; stationId on writes comes from verified token only, never from request body.
 - [Universal customer model](universal-customers.md) — per-branch stationId filter removed from customer list/search; stationId on customer row is audit-only.
 - [Offline sync idempotency](offline-idempotency.md) — earn/redeem accept optional idempotencyKey; duplicate submissions return original transaction instead of double-crediting.

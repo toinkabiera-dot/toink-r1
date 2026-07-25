@@ -11,11 +11,9 @@ import {
   AdminExportCustomersQueryParams,
 } from "@workspace/api-zod";
 import { logger } from "../lib/logger";
+import { verifyMasterPassword } from "../lib/seed-admin";
 
 const router = Router();
-
-// Kept in sync with the HQ admin login password in auth.ts.
-const ADMIN_PASSWORD = "09099252884";
 
 function normPeriod(p: unknown): string {
   if (p instanceof Date) return p.toISOString();
@@ -462,7 +460,7 @@ router.get("/admin/alerts", async (req, res) => {
 router.post("/admin/verify-password", async (req, res) => {
   const parsed = AdminVerifyPasswordBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
-  return res.json({ valid: parsed.data.password === ADMIN_PASSWORD });
+  return res.json({ valid: await verifyMasterPassword(parsed.data.password) });
 });
 
 // ── Batch delete customers ──────────────────────────────────────────────
@@ -470,7 +468,7 @@ router.post("/admin/customers/batch-delete", async (req, res) => {
   const parsed = AdminBatchDeleteCustomersBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
   const { ids, password } = parsed.data;
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (ids.length === 0) return res.json({ deleted: 0 });
 
   const deletedRows = await db
@@ -486,7 +484,7 @@ router.post("/admin/customers/batch-points", async (req, res) => {
   const parsed = AdminBatchAdjustPointsBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
   const { ids, delta, password } = parsed.data;
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (ids.length === 0) return res.json({ updated: 0 });
 
   const updatedRows = await db
@@ -503,7 +501,7 @@ router.post("/admin/customers/import", async (req, res) => {
   const parsed = AdminImportCustomersBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
   const { stationId, rows, password } = parsed.data;
-  if (password !== ADMIN_PASSWORD) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
 
   const station = await db.select().from(stationsTable).where(eq(stationsTable.id, stationId)).limit(1);
   if (!station[0]) return res.status(404).json({ error: "Station not found" });

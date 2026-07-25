@@ -99,7 +99,7 @@ export default function Login() {
                   <FormLabel className="text-foreground ml-1">Username</FormLabel>
                   <FormControl>
                     <Input 
-                      placeholder="admin" 
+                      placeholder="r1hqadmin" 
                       className="neumorphic-inset border-none h-14 rounded-2xl px-4 bg-background focus-visible:ring-primary focus-visible:ring-offset-0" 
                       {...field} 
                     />
