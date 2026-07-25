@@ -468,6 +468,7 @@ function ExcelImporterSection() {
   const [xlParseErr, setXlParseErr]     = useState("");
   const [xlShowPreview, setXlShowPreview] = useState(false);
   const [xlPassword, setXlPassword]     = useState("");
+  const [xlShowPassword, setXlShowPassword] = useState(false);
   const [xlProgress, setXlProgress]     = useState<{ done: number; total: number } | null>(null);
   const [xlResult, setXlResult]         = useState<{ imported: number; updated: number; skipped: number; errors: string[] } | null>(null);
 
@@ -713,12 +714,21 @@ function ExcelImporterSection() {
                 <div className="space-y-1.5 flex-1">
                   <Label className="text-sm font-semibold text-foreground">HQ Admin Password</Label>
                   <Input
-                    type="password"
+                    type={xlShowPassword ? "text" : "password"}
                     value={xlPassword}
                     onChange={(e) => setXlPassword(e.target.value)}
                     placeholder="Required to confirm import"
                     className="h-12 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm w-full"
                   />
+                  <label className="flex items-center gap-2 cursor-pointer w-fit mt-1">
+                    <input
+                      type="checkbox"
+                      checked={xlShowPassword}
+                      onChange={(e) => setXlShowPassword(e.target.checked)}
+                      className="w-4 h-4 rounded accent-primary cursor-pointer"
+                    />
+                    <span className="text-sm text-muted-foreground select-none">Show password</span>
+                  </label>
                 </div>
               </div>
               <div className="flex gap-3 flex-wrap">
