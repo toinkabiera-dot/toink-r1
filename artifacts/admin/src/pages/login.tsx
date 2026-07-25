@@ -22,6 +22,7 @@ export default function Login() {
   const { toast } = useToast();
   const loginMutation = useAdminLogin();
   const [submitting, setSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   const form = useForm<LoginFormValues>({
     resolver: zodResolver(loginSchema),
@@ -117,12 +118,21 @@ export default function Login() {
                   <FormLabel className="text-foreground ml-1">Password</FormLabel>
                   <FormControl>
                     <Input 
-                      type="password"
+                      type={showPassword ? "text" : "password"}
                       placeholder="••••••••" 
                       className="neumorphic-inset border-none h-14 rounded-2xl px-4 bg-background focus-visible:ring-primary focus-visible:ring-offset-0" 
                       {...field} 
                     />
                   </FormControl>
+                  <label className="flex items-center gap-2 cursor-pointer w-fit ml-1 mt-1">
+                    <input
+                      type="checkbox"
+                      checked={showPassword}
+                      onChange={(e) => setShowPassword(e.target.checked)}
+                      className="w-4 h-4 rounded accent-primary cursor-pointer"
+                    />
+                    <span className="text-sm text-muted-foreground select-none">Show password</span>
+                  </label>
                   <FormMessage />
                 </FormItem>
               )}
