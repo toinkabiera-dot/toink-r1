@@ -137,6 +137,7 @@ export const fuelLevelsTable = pgTable("fuel_levels", {
   shiftDate: text("shift_date").notNull(),
   fuelType: text("fuel_type", { enum: ["unleaded", "diesel", "premium"] }).notNull(),
   beginningLevel: real("beginning_level").notNull(),
+  dischargeLevel: real("discharge_level").default(0).notNull(),
   sales: real("sales").notNull(),
   calculatedEnding: real("calculated_ending").notNull(),
   actualEnding: real("actual_ending").notNull(),

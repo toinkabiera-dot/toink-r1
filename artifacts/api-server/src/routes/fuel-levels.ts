@@ -40,8 +40,10 @@ router.post("/fuel-levels/batch", async (req, res) => {
 
   const saved = [];
   for (const entry of entries) {
-    const { fuelType, beginningLevel, sales, calculatedEnding, actualEnding, variance } = entry;
+    const { fuelType, beginningLevel, dischargeLevel, sales, actualEnding } = entry;
     if (!fuelType || beginningLevel == null || sales == null || actualEnding == null) continue;
+    const discharge = Number(dischargeLevel ?? 0);
+    const calculated = Math.max(0, Number(beginningLevel) + discharge - Number(sales));
 
     // Upsert: delete existing entry for same station/shift/date/fuelType
     await db.delete(fuelLevelsTable).where(
@@ -62,10 +64,11 @@ router.post("/fuel-levels/batch", async (req, res) => {
         shiftDate,
         fuelType,
         beginningLevel: Number(beginningLevel),
+        dischargeLevel: discharge,
         sales: Number(sales),
-        calculatedEnding: Number(calculatedEnding ?? Math.max(0, Number(beginningLevel) - Number(sales))),
+        calculatedEnding: calculated,
         actualEnding: Number(actualEnding),
-        variance: Number(variance ?? Number(actualEnding) - Number(calculatedEnding ?? Math.max(0, Number(beginningLevel) - Number(sales)))),
+        variance: Number(actualEnding) - calculated,
       })
       .returning();
     saved.push(row);
@@ -129,6 +132,7 @@ router.get("/fuel-levels/station/:stationId/history", async (req, res) => {
       shiftDate: fuelLevelsTable.shiftDate,
       fuelType: fuelLevelsTable.fuelType,
       beginningLevel: fuelLevelsTable.beginningLevel,
+      dischargeLevel: fuelLevelsTable.dischargeLevel,
       sales: fuelLevelsTable.sales,
       calculatedEnding: fuelLevelsTable.calculatedEnding,
       actualEnding: fuelLevelsTable.actualEnding,
@@ -290,6 +294,7 @@ router.get("/admin/fuel-levels/export", async (req, res) => {
       shiftDate: fuelLevelsTable.shiftDate,
       fuelType: fuelLevelsTable.fuelType,
       beginningLevel: fuelLevelsTable.beginningLevel,
+      dischargeLevel: fuelLevelsTable.dischargeLevel,
       sales: fuelLevelsTable.sales,
       calculatedEnding: fuelLevelsTable.calculatedEnding,
       actualEnding: fuelLevelsTable.actualEnding,
@@ -303,10 +308,10 @@ router.get("/admin/fuel-levels/export", async (req, res) => {
     .orderBy(desc(fuelLevelsTable.createdAt))
     .limit(50000);
 
-  const header = "ID,Station,Staff,Shift,Date,Fuel Type,Beginning (L),Sales (L),Calc. Ending (L),Actual Ending (L),Variance (L),Timestamp";
+  const header = "ID,Station,Staff,Shift,Date,Fuel Type,Beginning (L),Discharge (L),Sales (L),Calc. Ending (L),Actual Ending (L),Variance (L),Timestamp";
   const csvRows = rows.map(
     (r) =>
-      `${r.id},"${r.stationName ?? ""}","${r.staffName ?? ""}","${r.shift}","${r.shiftDate}","${r.fuelType}",${r.beginningLevel},${r.sales},${r.calculatedEnding},${r.actualEnding},${r.variance},"${r.createdAt?.toISOString?.() ?? ""}"`
+      `${r.id},"${r.stationName ?? ""}","${r.staffName ?? ""}","${r.shift}","${r.shiftDate}","${r.fuelType}",${r.beginningLevel},${r.dischargeLevel},${r.sales},${r.calculatedEnding},${r.actualEnding},${r.variance},"${r.createdAt?.toISOString?.() ?? ""}"`
   );
 
   res.setHeader("Content-Type", "text/csv");

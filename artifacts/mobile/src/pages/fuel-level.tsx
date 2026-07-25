@@ -4,7 +4,7 @@ import { getStationSession, getStaffSession } from '@/lib/session';
 import { PinPad } from '@/components/PinPad';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowLeft, Wifi, WifiOff, History, ChevronDown, ChevronUp, Loader2, Save } from 'lucide-react';
+import { ArrowLeft, Wifi, WifiOff, History, ChevronDown, ChevronUp, Loader2, Save, Pencil } from 'lucide-react';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -35,6 +35,7 @@ interface OfflineItem {
   entries: {
     fuelType: FuelTypeId;
     beginningLevel: number;
+    dischargeLevel: number;
     sales: number;
     calculatedEnding: number;
     actualEnding: number;
@@ -60,10 +61,10 @@ function todayStr() {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
-function calcEnd(begin: string, sales: string): number | null {
-  const b = parseFloat(begin), s = parseFloat(sales);
+function calcEnd(begin: string, discharge: string, sales: string): number | null {
+  const b = parseFloat(begin), d = parseFloat(discharge || '0'), s = parseFloat(sales);
   if (isNaN(b) || isNaN(s)) return null;
-  return Math.max(0, b - s);
+  return Math.max(0, b + d - s);
 }
 
 function calcVariance(calcEnding: number | null, actualEnding: string): number | null {
@@ -75,14 +76,14 @@ function calcVariance(calcEnding: number | null, actualEnding: string): number |
 
 // ── Component ─────────────────────────────────────────────────────────────────
 
-interface FuelEntry { beginningLevel: string; sales: string; actualEnding: string; }
+interface FuelEntry { beginningLevel: string; dischargeLevel: string; sales: string; actualEnding: string; }
 
 type Entries = Record<FuelTypeId, FuelEntry>;
 
 const defaultEntries = (): Entries => ({
-  unleaded: { beginningLevel: '', sales: '', actualEnding: '' },
-  diesel:   { beginningLevel: '', sales: '', actualEnding: '' },
-  premium:  { beginningLevel: '', sales: '', actualEnding: '' },
+  unleaded: { beginningLevel: '', dischargeLevel: '', sales: '', actualEnding: '' },
+  diesel:   { beginningLevel: '', dischargeLevel: '', sales: '', actualEnding: '' },
+  premium:  { beginningLevel: '', dischargeLevel: '', sales: '', actualEnding: '' },
 });
 
 export default function FuelLevel() {
@@ -94,6 +95,11 @@ export default function FuelLevel() {
   const [shift, setShift] = useState<ShiftId>('06:00-13:00');
   const [shiftDate, setShiftDate] = useState(todayStr());
   const [entries, setEntries] = useState<Entries>(defaultEntries());
+  const [beginningEditable, setBeginningEditable] = useState<Record<FuelTypeId, boolean>>({
+    unleaded: true,
+    diesel: true,
+    premium: true,
+  });
   const [autoFillLoading, setAutoFillLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [isOnline, setIsOnline] = useState(navigator.onLine);
@@ -148,6 +154,13 @@ export default function FuelLevel() {
               next[ft] = { ...next[ft], beginningLevel: String(data[ft]) };
             }
           });
+          setBeginningEditable(prev => {
+            const next = { ...prev };
+            (Object.keys(next) as FuelTypeId[]).forEach(ft => {
+              if (data[ft] !== null && data[ft] !== undefined) next[ft] = false;
+            });
+            return next;
+          });
           return next;
         });
       }
@@ -159,13 +172,14 @@ export default function FuelLevel() {
     if (!showPin) loadPreviousEnding(shift, shiftDate);
   }, [shift, shiftDate, showPin, loadPreviousEnding]);
 
-  // Update a field for a fuel type; auto-update actualEnding when begin/sales change
+  // Update a field for a fuel type; auto-update actualEnding when begin/discharge/sales change
   const updateEntry = (ft: FuelTypeId, field: keyof FuelEntry, value: string) => {
     setEntries(prev => {
       const entry = { ...prev[ft], [field]: value };
-      if (field === 'beginningLevel' || field === 'sales') {
+      if (field === 'beginningLevel' || field === 'dischargeLevel' || field === 'sales') {
         const c = calcEnd(
           field === 'beginningLevel' ? value : entry.beginningLevel,
+          field === 'dischargeLevel' ? value : entry.dischargeLevel,
           field === 'sales' ? value : entry.sales
         );
         if (c !== null) entry.actualEnding = c.toFixed(2);
@@ -181,7 +195,7 @@ export default function FuelLevel() {
     // Validate all fields filled
     for (const ft of FUEL_TYPES) {
       const e = entries[ft.id];
-      if (!e.beginningLevel || !e.sales || !e.actualEnding) {
+        if (!e.beginningLevel || !e.sales || !e.actualEnding) {
         toast({ title: 'Incomplete', description: `Fill all fields for ${ft.label}.`, variant: 'destructive' });
         return;
       }
@@ -196,11 +210,12 @@ export default function FuelLevel() {
       entries: FUEL_TYPES.map(ft => {
         const e = entries[ft.id];
         const beginningLevel = parseFloat(e.beginningLevel);
+        const dischargeLevel = parseFloat(e.dischargeLevel || '0');
         const sales = parseFloat(e.sales);
-        const calculatedEnding = Math.max(0, beginningLevel - sales);
+        const calculatedEnding = Math.max(0, beginningLevel + dischargeLevel - sales);
         const actualEnding = parseFloat(e.actualEnding);
         const variance = actualEnding - calculatedEnding;
-        return { fuelType: ft.id, beginningLevel, sales, calculatedEnding, actualEnding, variance };
+        return { fuelType: ft.id, beginningLevel, dischargeLevel, sales, calculatedEnding, actualEnding, variance };
       }),
       savedAt: new Date().toISOString(),
     };
@@ -224,8 +239,9 @@ export default function FuelLevel() {
         setEntries(prev => {
           const next = { ...prev };
           (Object.keys(next) as FuelTypeId[]).forEach(ft => {
-            next[ft] = { beginningLevel: next[ft].actualEnding, sales: '', actualEnding: '' };
+            next[ft] = { beginningLevel: next[ft].actualEnding, dischargeLevel: '', sales: '', actualEnding: '' };
           });
+          setBeginningEditable({ unleaded: false, diesel: false, premium: false });
           return next;
         });
         if (showHistory) loadHistory();
@@ -300,7 +316,7 @@ export default function FuelLevel() {
       <div className="space-y-4 mb-6">
         {FUEL_TYPES.map(ft => {
           const e = entries[ft.id];
-          const ce = calcEnd(e.beginningLevel, e.sales);
+          const ce = calcEnd(e.beginningLevel, e.dischargeLevel, e.sales);
           const v = calcVariance(ce, e.actualEnding);
           return (
             <div key={ft.id} className="neumorphic p-4 rounded-3xl">
@@ -312,9 +328,23 @@ export default function FuelLevel() {
               <div className="grid grid-cols-2 gap-3">
                 {/* Beginning */}
                 <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Beginning (L)</label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">Beginning (L)</label>
+                    <button type="button" onClick={() => setBeginningEditable(prev => ({ ...prev, [ft.id]: true }))}
+                      className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-primary"
+                      aria-label={`Edit ${ft.label} beginning level`} title={`Edit ${ft.label} beginning level`}>
+                      <Pencil className="w-3 h-3" /> Edit
+                    </button>
+                  </div>
                   <input type="number" inputMode="decimal" value={e.beginningLevel}
                     onChange={ev => updateEntry(ft.id, 'beginningLevel', ev.target.value)}
+                    readOnly={!beginningEditable[ft.id]}
+                    className={`w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40 ${!beginningEditable[ft.id] ? 'opacity-70' : ''}`}
+                    placeholder="0.00" min="0" step="0.01" />
+
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-3 mb-1 block">Discharge (L)</label>
+                  <input type="number" inputMode="decimal" value={e.dischargeLevel}
+                    onChange={ev => updateEntry(ft.id, 'dischargeLevel', ev.target.value)}
                     className="w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
                     placeholder="0.00" min="0" step="0.01" />
                 </div>

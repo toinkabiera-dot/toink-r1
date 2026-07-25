@@ -15,7 +15,8 @@ Both in `lib/db/src/schema/index.ts`. API route: `artifacts/api-server/src/route
 ## Mobile page: artifacts/mobile/src/pages/fuel-level.tsx
 - Offline queue stored in localStorage key `fuelLevelOfflineQueue`; auto-syncs on 'online' event
 - Auto-fill beginning level from previous shift's ending via GET /fuel-levels/station/:id/previous-ending
-- Calculation: calculatedEnding = beginningLevel - sales; variance = actualEnding - calculatedEnding
+- Calculation: adjustedBeginning = beginningLevel + dischargeLevel; calculatedEnding = adjustedBeginning - sales; variance = actualEnding - calculatedEnding
+- Auto-filled beginning values are read-only until the per-fuel Edit control is used to correct a prior ending.
 - PIN guard uses existing PinPad component (same pattern as earn.tsx)
 - Dashboard Fuel Level button: full-width row after Transaction History in dashboard.tsx
 
