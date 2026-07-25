@@ -348,9 +348,11 @@ type XlRow = {
 
 /** Normalize a Philippine mobile number to +63XXXXXXXXX format */
 function normalizeTo63(raw: string): string | null {
-  let s = raw.trim().replace(/[\s\-()]/g, "");
+  // Defensive: accept any input type and convert to string first
+  let s = String(raw ?? "").trim().replace(/[\s\-()]/g, "");
+  if (!s) return null;
   if (s.startsWith("+63")) {
-    // already country-code prefixed — validate length
+    // already country-code prefixed — validate length below
   } else if (s.startsWith("63") && s.length === 12) {
     s = "+" + s;
   } else if (s.startsWith("09") && s.length === 11) {
@@ -358,7 +360,25 @@ function normalizeTo63(raw: string): string | null {
   } else if (s.startsWith("9") && s.length === 10) {
     s = "+63" + s;
   }
+  // Must match +639XXXXXXXXX (13 chars total)
   return /^\+639\d{9}$/.test(s) ? s : null;
+}
+
+/**
+ * Read a single cell from a worksheet by row/col index.
+ * Prefers the formatted text (.w) so that phone numbers stored as
+ * numbers in Excel still come out with their leading zeros preserved.
+ * Completely avoids sheet_to_json to prevent "c.trim is not a function"
+ * errors caused by formula-error or object-type cells.
+ */
+function getCellText(ws: ReturnType<typeof XLSX.read>["Sheets"][string], row: number, col: number): string {
+  const addr = XLSX.utils.encode_cell({ r: row, c: col });
+  const cell = ws[addr];
+  if (cell == null) return "";
+  // .w = formatted text (preserves leading zeros for numeric cells)
+  // .v = raw value (fallback)
+  const val = cell.w !== undefined ? cell.w : cell.v;
+  return String(val ?? "").trim();
 }
 
 function parseXlFile(file: File): Promise<XlRow[]> {
@@ -367,31 +387,31 @@ function parseXlFile(file: File): Promise<XlRow[]> {
     reader.onload = (e) => {
       try {
         const data = new Uint8Array(e.target!.result as ArrayBuffer);
-        // cellText:true + raw:false forces SheetJS to return formatted strings,
-        // which preserves leading zeros in phone numbers.
-        const wb = XLSX.read(data, { type: "array", cellText: true, cellNF: false });
+        // cellText:true ensures SheetJS populates .w (formatted string) for
+        // every cell type including numbers, so getCellText can always use .w.
+        const wb = XLSX.read(data, { type: "array", cellText: true });
         const ws = wb.Sheets[wb.SheetNames[0]];
-        const rawSheet = XLSX.utils.sheet_to_json<(string | number)[]>(ws, {
-          header: 1,
-          defval: "",
-          raw: false,
-        }) as (string | number)[][];
+
+        // Determine the used range; bail out early if the sheet is empty.
+        const ref = ws["!ref"];
+        if (!ref) { resolve([]); return; }
+        const range = XLSX.utils.decode_range(ref);
 
         let profileCounter = 0;
         const rows: XlRow[] = [];
 
-        for (let i = 0; i < rawSheet.length; i++) {
-          const cols = rawSheet[i];
-          // Skip entirely empty rows
-          if (!cols.some((c) => String(c).trim() !== "")) continue;
+        for (let r = range.s.r; r <= range.e.r; r++) {
+          const rawPhone = getCellText(ws, r, 0); // Col A
+          const rawName  = getCellText(ws, r, 1); // Col B
+          const rawPts1  = getCellText(ws, r, 2); // Col C
+          const rawPts2  = getCellText(ws, r, 3); // Col D
 
-          const rowNum   = i + 1;
-          const rawPhone = String(cols[0] ?? "").trim();
-          const rawName  = String(cols[1] ?? "").trim();
-          const rawPts1  = String(cols[2] ?? "").trim();
-          const rawPts2  = String(cols[3] ?? "").trim();
+          // Skip rows that are completely empty across all 4 columns
+          if (!rawPhone && !rawName && !rawPts1 && !rawPts2) continue;
 
-          // Skip rows that have no phone number at all
+          const rowNum = r + 1;
+
+          // Skip rows with no phone (but other data present — e.g. header row)
           if (!rawPhone) continue;
 
           const phone = normalizeTo63(rawPhone);
@@ -400,14 +420,18 @@ function parseXlFile(file: File): Promise<XlRow[]> {
             continue;
           }
 
-          const pts1 = rawPts1 === "" ? 0 : parseFloat(rawPts1);
-          if (isNaN(pts1) || pts1 < 0) {
+          // Col C: first points (blank → 0)
+          const pts1Raw = rawPts1.replace(/,/g, ""); // strip thousands separators
+          const pts1 = pts1Raw === "" ? 0 : parseFloat(pts1Raw);
+          if (!isFinite(pts1) || pts1 < 0) {
             rows.push({ rowNum, rawPhone, phone, name: rawName || "—", pts1: 0, pts2: 0, total: 0, valid: false, error: `Invalid Col C points: "${rawPts1}"` });
             continue;
           }
 
-          const pts2 = rawPts2 === "" ? 0 : parseFloat(rawPts2);
-          if (isNaN(pts2) || pts2 < 0) {
+          // Col D: second points (blank → 0)
+          const pts2Raw = rawPts2.replace(/,/g, "");
+          const pts2 = pts2Raw === "" ? 0 : parseFloat(pts2Raw);
+          if (!isFinite(pts2) || pts2 < 0) {
             rows.push({ rowNum, rawPhone, phone, name: rawName || "—", pts1, pts2: 0, total: 0, valid: false, error: `Invalid Col D points: "${rawPts2}"` });
             continue;
           }
@@ -415,7 +439,7 @@ function parseXlFile(file: File): Promise<XlRow[]> {
           // Auto-generate name if blank
           profileCounter++;
           const name  = rawName || `Profile ${profileCounter}`;
-          const total = pts1 + pts2;
+          const total = Math.round((pts1 + pts2) * 1e10) / 1e10; // avoid floating-point drift
 
           rows.push({ rowNum, rawPhone, phone, name, pts1, pts2, total, valid: true });
         }
@@ -504,8 +528,25 @@ function ExcelImporterSection() {
         updated  += res.updated ?? 0;
         skipped  += res.skipped;
         errors.push(...res.errors);
-      } catch {
-        errors.push(`Batch ${i + 1} failed.`);
+      } catch (err: unknown) {
+        // Extract the real reason from the API response body when available
+        let reason = "unknown error";
+        try {
+          const e = err as Record<string, unknown>;
+          // TanStack Query / orval wraps the response — try common shapes
+          const body =
+            (e?.response as Record<string, unknown>)?.data ??
+            (e?.response as Record<string, unknown>) ??
+            e?.data ??
+            e;
+          const bodyAny = body as Record<string, unknown>;
+          if (typeof bodyAny?.error === "string") reason = bodyAny.error;
+          else if (typeof bodyAny?.message === "string") reason = bodyAny.message;
+          else if (typeof (e as { message?: string })?.message === "string")
+            reason = (e as { message: string }).message;
+        } catch { /* ignore extraction errors */ }
+        errors.push(`Batch ${i + 1} failed: ${reason}`);
+        skipped += chunks[i].length;
       }
       setXlProgress({ done: i + 1, total: chunks.length });
     }
