@@ -32,6 +32,21 @@ pnpm --filter @workspace/customer run dev
 pnpm --filter @workspace/mobile run dev
 ```
 
+The available previews are:
+
+- Station / mobile app: `/`
+- Admin dashboard: `/admin/`
+- Customer portal: `/customer/`
+- API health check: `/api/healthz`
+
+For a fresh import, install the locked workspace dependencies before starting
+the workflows:
+
+```
+pnpm install --frozen-lockfile
+pnpm --filter @workspace/db run push
+```
+
 ## Database
 
 Uses Replit's managed PostgreSQL. The schema lives in `lib/db/src/schema/`.
@@ -44,7 +59,7 @@ pnpm --filter @workspace/db run push
 
 ## Default credentials
 
-- **Master admin**: username `r1hqadmin` — password is bcrypt-seeded on first API server boot (see `artifacts/api-server/src/lib/seed-admin.ts`).
+- **Master admin**: username `admin` — password is bcrypt-seeded on first API server boot (see `artifacts/api-server/src/lib/seed-admin.ts`).
 - Station accounts are created via the admin dashboard.
 
 ## Project structure

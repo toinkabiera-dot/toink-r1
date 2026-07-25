@@ -79,7 +79,7 @@ router.post("/accounts/admins", requireAdminAuth, requireMasterAdmin, async (req
 
 /** PUT /api/accounts/admins/:id — update a sub-account (profile or password) */
 router.put("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(String(req.params.id));
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
   const { accountPassword, fullName, permissionsJson, allowedStations, isActive } = req.body as {
@@ -112,7 +112,7 @@ router.put("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, async (
 
 /** DELETE /api/accounts/admins/:id — delete a sub-account (cannot delete master) */
 router.delete("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
-  const id = parseInt(req.params.id);
+  const id = parseInt(String(req.params.id));
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
   const [target] = await db
@@ -133,7 +133,7 @@ router.post(
   requireAdminAuth,
   requireMasterAdmin,
   async (req, res) => {
-    const id = parseInt(req.params.id);
+    const id = parseInt(String(req.params.id));
     if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
     const { newPassword } = req.body as { newPassword?: string };
@@ -192,7 +192,7 @@ router.post(
   requireAdminAuth,
   requireMasterAdmin,
   async (req, res) => {
-    const id = parseInt(req.params.id);
+    const id = parseInt(String(req.params.id));
     if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
     const { newPassword } = req.body as { newPassword?: string };

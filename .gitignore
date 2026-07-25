@@ -48,3 +48,6 @@ Thumbs.db
 .cache/
 .local/
 zipFile.zip
+
+# Runtime customer-import backups (may contain personal data)
+/artifacts/api-server/backups/

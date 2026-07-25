@@ -59,8 +59,9 @@ export async function seedAdminIfNeeded(): Promise<void> {
  * Verify an arbitrary password against the master admin's stored bcrypt hash.
  * Used by password-gated admin operations (batch-delete, verify-password, etc.).
  */
-export async function verifyMasterPassword(inputPassword: string): Promise<boolean> {
+export async function verifyMasterPassword(inputPassword: string | undefined): Promise<boolean> {
   try {
+    if (!inputPassword) return false;
     const [master] = await db
       .select({ passwordHash: adminSubaccountsTable.passwordHash })
       .from(adminSubaccountsTable)
