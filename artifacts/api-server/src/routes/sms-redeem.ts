@@ -2,48 +2,57 @@ import { Router } from "express";
 import { eq } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable } from "@workspace/db";
 import { generatePin, storePin, validatePin, markPinUsed, deletePin, sendSms } from "../lib/sms-verification";
+import { logger } from "../lib/logger";
 
 const router = Router();
 
 router.post("/request-redeem-sms", async (req, res) => {
-  const { customerId } = req.body as { customerId?: number };
-
-  if (!customerId || isNaN(Number(customerId))) {
-    return res.status(400).json({ error: "customerId is required" });
-  }
-
-  const customers = await db
-    .select()
-    .from(customersTable)
-    .where(eq(customersTable.id, Number(customerId)))
-    .limit(1);
-
-  if (!customers[0]) {
-    return res.status(404).json({ error: "Customer not found" });
-  }
-
-  const phone = customers[0].phone;
-  if (!phone) {
-    return res.status(400).json({ error: "Customer has no registered phone number" });
-  }
-
-  const pin = generatePin();
-  await storePin(Number(customerId), pin);
-
   try {
-    await sendSms(phone, pin);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : "SMS send failed";
-    req.log.error({ err }, "Failed to send SMS");
-    return res.status(502).json({ error: `SMS delivery failed: ${msg}` });
-  }
+    const { customerId } = req.body as { customerId?: number };
 
-  const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "60";
-  return res.json({
-    success: true,
-    message: `Verification code sent to ${phone.slice(0, 4)}****${phone.slice(-3)}`,
-    expiresInMinutes: Number(expireMin),
-  });
+    if (!customerId || isNaN(Number(customerId))) {
+      return res.status(400).json({ error: "customerId is required" });
+    }
+
+    const customers = await db
+      .select()
+      .from(customersTable)
+      .where(eq(customersTable.id, Number(customerId)))
+      .limit(1);
+
+    if (!customers[0]) {
+      return res.status(404).json({ error: "Customer not found" });
+    }
+
+    const phone = customers[0].phone;
+    if (!phone) {
+      return res.status(400).json({ error: "Customer has no registered phone number" });
+    }
+
+    const pin = generatePin();
+    await storePin(Number(customerId), pin);
+
+    try {
+      await sendSms(phone, pin);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "SMS send failed";
+      logger.error({ err }, "Failed to send SMS");
+      return res.status(502).json({ error: `SMS delivery failed: ${msg}` });
+    }
+
+    const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "60";
+    return res.json({
+      success: true,
+      message: `Verification code sent to ${phone.slice(0, 4)}****${phone.slice(-3)}`,
+      expiresInMinutes: Number(expireMin),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "Internal server error";
+    logger.error({ err }, "Unhandled error in request-redeem-sms");
+    if (!res.headersSent) {
+      return res.status(500).json({ error: msg });
+    }
+  }
 });
 
 router.post("/confirm-redeem", async (req, res) => {

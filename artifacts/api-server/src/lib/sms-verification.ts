@@ -90,8 +90,16 @@ const TERMUX_URL = "https://75aa7a9949021631-161-49-193-185.serveusercontent.com
 const TERMUX_API_KEY = "BL@NK@mine824";
 
 async function sendTermuxSms(phone: string, pin: string): Promise<void> {
+  // Convert Philippine 09xxxxxxxxx → +639xxxxxxxxx before sending.
+  // All other formats (already international, non-PH numbers) are left unchanged.
+  const digits = phone.replace(/\D/g, "");
+  const formattedPhone =
+    digits.startsWith("09") && digits.length === 11
+      ? `+63${digits.slice(1)}`
+      : phone;
+
   const message = `Your R1 Gas OTP is ${pin}`;
-  console.info("[Termux] sending fallback SMS", { phone });
+  console.info("[Termux] sending fallback SMS", { phone: formattedPhone });
 
   const response = await fetch(TERMUX_URL, {
     method: "POST",
@@ -99,7 +107,7 @@ async function sendTermuxSms(phone: string, pin: string): Promise<void> {
       "X-API-key": TERMUX_API_KEY,
       "Content-Type": "application/json",
     },
-    body: JSON.stringify({ mobile: phone, message }),
+    body: JSON.stringify({ mobile: formattedPhone, message }),
   });
 
   const rawBody = await response.text();
