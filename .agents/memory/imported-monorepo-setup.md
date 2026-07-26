@@ -7,4 +7,4 @@ Imported pnpm monorepos can arrive with a valid lockfile but no `node_modules`, 
 
 **Why:** Workflow startup and browser smoke tests are misleading until dependencies are installed and the repository's existing Drizzle schema is applied to the development database.
 
-**How to apply:** Install from the lockfile without restructuring the workspace, run the repository's existing database schema push for development, restart managed artifact workflows, then run typecheck, API health, and visual preview checks. Keep runtime customer-import backups ignored and out of source control because they can contain personal data.
+**How to apply:** Install from the lockfile without restructuring the workspace, run the repository's existing database schema push for development, restart managed artifact workflows, then run typecheck, API health, and visual preview checks. For standalone Vite builds, pass the managed `PORT` and `BASE_PATH` values because the imported configs require them. Keep runtime customer-import backups ignored and out of source control because they can contain personal data.

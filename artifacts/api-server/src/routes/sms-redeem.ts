@@ -52,6 +52,7 @@ router.post("/request-redeem-sms", async (req, res) => {
     if (!res.headersSent) {
       return res.status(500).json({ error: msg });
     }
+    return;
   }
 });
 
