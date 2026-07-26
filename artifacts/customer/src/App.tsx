@@ -453,7 +453,7 @@ function HomeTab() {
       {selected && (
         <div className="neumorphic p-6 flex flex-col items-center gap-5">
           {/* Logo */}
-          <img src="/customer/r1-logo.png" alt="R1 Loyalty" className="w-16 h-16 object-contain drop-shadow-md" />
+          <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="w-16 h-16 object-contain drop-shadow-md" />
 
           {/* Customer full name */}
           <p className="text-xl font-bold text-foreground text-center">{selected.full_name}</p>
@@ -847,7 +847,7 @@ export default function App() {
     <div className="min-h-[100dvh] flex flex-col bg-background max-w-md mx-auto relative">
       {/* Header */}
       <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10">
-        <img src="/customer/r1-logo.png" alt="R1 Loyalty" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" />
+        <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" />
         <div>
           <h1 className="text-base font-bold text-foreground leading-tight">R1 Loyalty</h1>
           <p className="text-xs text-muted-foreground leading-tight">Customer Portal</p>

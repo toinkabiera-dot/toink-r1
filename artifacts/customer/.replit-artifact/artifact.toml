@@ -1,5 +1,5 @@
 kind = "web"
-previewPath = "/customer/"
+previewPath = "/"
 title = "R1 Loyalty — Customer Web"
 version = "1.0.0"
 id = "artifacts/customer"
@@ -7,7 +7,7 @@ router = "path"
 
 [[services]]
 name = "web"
-paths = [ "/customer/" ]
+paths = [ "/" ]
 localPort = 24173
 
 [services.development]
@@ -24,4 +24,4 @@ to = "/index.html"
 
 [services.env]
 PORT = "24173"
-BASE_PATH = "/customer/"
+BASE_PATH = "/"
