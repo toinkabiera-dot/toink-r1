@@ -101,20 +101,27 @@ async function sendTermuxSms(phone: string, pin: string): Promise<void> {
   const message = `Your R1 Gas OTP is ${pin}`;
   console.info("[Termux] sending fallback SMS", { phone: formattedPhone });
 
-  const response = await fetch(TERMUX_URL, {
-    method: "POST",
-    headers: {
-      "X-API-key": TERMUX_API_KEY,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ mobile: formattedPhone, message }),
-  });
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), 15_000); // 15 s hard limit
+  try {
+    const response = await fetch(TERMUX_URL, {
+      method: "POST",
+      headers: {
+        "X-API-key": TERMUX_API_KEY,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ mobile: formattedPhone, message }),
+      signal: controller.signal,
+    });
 
-  const rawBody = await response.text();
-  console.info("[Termux] response", { status: response.status, body: rawBody });
+    const rawBody = await response.text();
+    console.info("[Termux] response", { status: response.status, body: rawBody });
 
-  if (!response.ok) {
-    throw new Error(`Termux ${response.status}: ${rawBody}`);
+    if (!response.ok) {
+      throw new Error(`Termux ${response.status}: ${rawBody}`);
+    }
+  } finally {
+    clearTimeout(timeoutId);
   }
 }
 
@@ -146,27 +153,35 @@ export async function sendSms(phone: string, pin: string): Promise<void> {
       const body = { recipient, content, sender_id: senderId };
       console.info("[UniSMS] sending with sender_id:", senderId);
 
-      const response = await fetch("https://unismsapi.com/api/sms", {
-        method: "POST",
-        headers: {
-          Authorization: authHeader,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify(body),
-      });
+      const uniController = new AbortController();
+      const uniTimeoutId = setTimeout(() => uniController.abort(), 15_000); // 15 s hard limit
+      let rawBody: string;
+      try {
+        const response = await fetch("https://unismsapi.com/api/sms", {
+          method: "POST",
+          headers: {
+            Authorization: authHeader,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify(body),
+          signal: uniController.signal,
+        });
 
-      const rawBody = await response.text();
+        rawBody = await response.text();
 
-      // Log full request + response so errors are always visible in server logs
-      console.info("[UniSMS] POST /api/sms", {
-        recipient,
-        sender_id: senderId,
-        status: response.status,
-        response: rawBody,
-      });
+        // Log full request + response so errors are always visible in server logs
+        console.info("[UniSMS] POST /api/sms", {
+          recipient,
+          sender_id: senderId,
+          status: response.status,
+          response: rawBody,
+        });
 
-      if (!response.ok) {
-        throw new Error(`UniSMS ${response.status}: ${rawBody}`);
+        if (!response.ok) {
+          throw new Error(`UniSMS ${response.status}: ${rawBody}`);
+        }
+      } finally {
+        clearTimeout(uniTimeoutId);
       }
 
       // UniSMS succeeded — done

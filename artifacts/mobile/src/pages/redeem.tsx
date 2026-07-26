@@ -10,18 +10,27 @@ import { PinPad } from '@/components/PinPad';
 
 type SmsStep = 'idle' | 'sending' | 'awaiting_code' | 'verifying' | 'done';
 
-const BASE = import.meta.env.BASE_URL ?? '/';
-const apiBase = BASE.replace(/\/$/, '');
+// API server is always at /api on the same origin regardless of this app's base path.
+// Do NOT derive this from import.meta.env.BASE_URL — that is the mobile app prefix
+// (/mobile/) and would produce /mobile/api/... which routes to the wrong server.
+const API_ROOT = '/api';
+
+/** Parse a fetch Response safely — never throws on empty or non-JSON bodies. */
+async function safeJson(res: Response): Promise<Record<string, any>> {
+  const text = await res.text();
+  if (!text) return {};
+  try { return JSON.parse(text); } catch { return { error: text }; }
+}
 
 async function requestSmsCode(customerId: number): Promise<{ expiresInMinutes: number }> {
-  const res = await fetch(`${apiBase}/api/request-redeem-sms`, {
+  const res = await fetch(`${API_ROOT}/request-redeem-sms`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ customerId }),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error ?? 'Failed to send SMS');
-  return data;
+  const data = await safeJson(res);
+  if (!res.ok) throw new Error(data.error ?? `Server error ${res.status}`);
+  return data as { expiresInMinutes: number };
 }
 
 async function confirmRedeem(params: {
@@ -31,14 +40,14 @@ async function confirmRedeem(params: {
   staffId: number;
   pointsToRedeem: number;
 }): Promise<{ newBalance: number }> {
-  const res = await fetch(`${apiBase}/api/confirm-redeem`, {
+  const res = await fetch(`${API_ROOT}/confirm-redeem`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
   });
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error ?? 'Verification failed');
-  return data;
+  const data = await safeJson(res);
+  if (!res.ok) throw new Error(data.error ?? `Server error ${res.status}`);
+  return data as { newBalance: number };
 }
 
 export default function RedeemPoints() {
