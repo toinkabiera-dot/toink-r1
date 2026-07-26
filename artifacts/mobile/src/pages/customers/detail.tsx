@@ -72,7 +72,8 @@ export default function CustomerDetail() {
       <div className="grid grid-cols-2 gap-4 mb-8">
         <Button 
           onClick={() => handleAction('earn')}
-          className="h-24 rounded-[24px] bg-primary text-primary-foreground font-bold primary-glow border-none flex flex-col items-center justify-center space-y-2"
+          className="h-24 rounded-[24px] font-bold border-none flex flex-col items-center justify-center space-y-2 text-white"
+          style={{ backgroundColor: '#008000' }}
         >
           <Plus className="w-8 h-8" />
           <span className="text-lg">Earn</span>
