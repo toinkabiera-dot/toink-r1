@@ -81,7 +81,8 @@ export default function CustomerDetail() {
 
         <Button 
           onClick={() => handleAction('redeem')}
-          className="h-24 rounded-[24px] neumorphic text-foreground font-bold border-none flex flex-col items-center justify-center space-y-2 active:neumorphic-inset"
+          className="h-24 rounded-[24px] font-bold border-none flex flex-col items-center justify-center space-y-2 text-white"
+          style={{ backgroundColor: '#ff0000' }}
         >
           <Minus className="w-8 h-8 text-primary" />
           <span className="text-lg">Redeem</span>
