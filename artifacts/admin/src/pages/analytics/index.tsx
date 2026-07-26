@@ -3,7 +3,6 @@ import { Layout } from "@/components/layout";
 import { useGetAdminAnalytics } from "@workspace/api-client-react";
 import {
   ComposedChart,
-  Bar,
   Line,
   XAxis,
   YAxis,
@@ -41,43 +40,6 @@ function fmtPeriod(isoStr: string, gran: string): string {
   if (gran === "month") return d.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
   if (gran === "week") return `W${Math.ceil(d.getUTCDate() / 7)} ${d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}`;
   return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-}
-
-// ─── 3D Bar Shape ─────────────────────────────────────────────────────────────
-function Bar3D(props: {
-  x?: number; y?: number; width?: number; height?: number;
-  fill?: string; radius?: number;
-}) {
-  const { x = 0, y = 0, width = 0, height = 0, fill = "#000" } = props;
-  if (height <= 0 || width <= 0) return null;
-  const d = Math.min(6, width * 0.3);
-  const lighten = (hex: string, pct: number) => {
-    const n = parseInt(hex.slice(1), 16);
-    const r = Math.min(255, Math.floor((n >> 16) + (255 - (n >> 16)) * pct));
-    const g = Math.min(255, Math.floor(((n >> 8) & 0xff) + (255 - ((n >> 8) & 0xff)) * pct));
-    const b = Math.min(255, Math.floor((n & 0xff) + (255 - (n & 0xff)) * pct));
-    return `rgb(${r},${g},${b})`;
-  };
-  const darken = (hex: string, pct: number) => {
-    const n = parseInt(hex.slice(1), 16);
-    const r = Math.max(0, Math.floor((n >> 16) * (1 - pct)));
-    const g = Math.max(0, Math.floor(((n >> 8) & 0xff) * (1 - pct)));
-    const b = Math.max(0, Math.floor((n & 0xff) * (1 - pct)));
-    return `rgb(${r},${g},${b})`;
-  };
-  return (
-    <g>
-      <rect x={x} y={y} width={width} height={height} fill={fill} rx={3} />
-      <path
-        d={`M${x},${y} l${d},-${d} l${width},0 l${-d},${d} Z`}
-        fill={lighten(fill, 0.35)}
-      />
-      <path
-        d={`M${x + width},${y} l${d},-${d} l0,${height} l${-d},${d} Z`}
-        fill={darken(fill, 0.25)}
-      />
-    </g>
-  );
 }
 
 // ─── Summary Card ─────────────────────────────────────────────────────────────
@@ -426,29 +388,33 @@ export default function Analytics() {
                 />
                 <Tooltip content={<CustomTooltip />} />
 
-                {/* Grand total bars */}
+                {/* Grand total lines */}
                 {!hiddenSeries["totalSales"] && (
-                  <Bar
+                  <Line
                     yAxisId="money"
+                    type="monotone"
                     dataKey="totalSales"
                     name="Total Liters"
-                    fill="#06B6D4"
-                    shape={<Bar3D />}
-                    animationDuration={700}
+                    stroke="#06B6D4"
+                    strokeWidth={2.5}
+                    dot={{ r: 4, fill: "#06B6D4", strokeWidth: 2, stroke: "#fff" }}
+                    activeDot={{ r: 6 }}
+                    animationDuration={800}
                     animationEasing="ease-in-out"
-                    maxBarSize={40}
                   />
                 )}
                 {!hiddenSeries["totalPointsIssued"] && (
-                  <Bar
+                  <Line
                     yAxisId="pts"
+                    type="monotone"
                     dataKey="totalPointsIssued"
                     name="Points Issued"
-                    fill="#10B981"
-                    shape={<Bar3D />}
-                    animationDuration={700}
+                    stroke="#10B981"
+                    strokeWidth={2.5}
+                    dot={{ r: 4, fill: "#10B981", strokeWidth: 2, stroke: "#fff" }}
+                    activeDot={{ r: 6 }}
+                    animationDuration={800}
                     animationEasing="ease-in-out"
-                    maxBarSize={40}
                   />
                 )}
 
