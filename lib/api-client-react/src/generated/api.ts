@@ -38,6 +38,8 @@ import type {
   AnalyticsResponse,
   Customer,
   CustomerInput,
+  CustomerNameEdit,
+  CustomerNameUpdate,
   CustomerUpdate,
   DashboardSummary,
   EarnInput,
@@ -47,6 +49,7 @@ import type {
   GetAlertsParams,
   GetStationTransactionsParams,
   HealthStatus,
+  ListAdminCustomerNameEditsParams,
   ListAdminCustomersParams,
   ListCustomersParams,
   PinVerifyInput,
@@ -1411,6 +1414,77 @@ export const useDeleteCustomer = <TError = ErrorType<unknown>,
       return useMutation(getDeleteCustomerMutationOptions(options));
     }
 
+export const getUpdateCustomerNameUrl = (id: number,) => {
+
+
+
+
+  return `/api/customers/${id}/name`
+}
+
+/**
+ * @summary Update a customer's name from a station after staff PIN verification
+ */
+export const updateCustomerName = async (id: number,
+    customerNameUpdate: CustomerNameUpdate, options?: RequestInit): Promise<Customer> => {
+
+  return customFetch<Customer>(getUpdateCustomerNameUrl(id),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(customerNameUpdate)
+  }
+);}
+
+
+
+
+export const getUpdateCustomerNameMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCustomerName>>, TError,{id: number;data: BodyType<CustomerNameUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateCustomerName>>, TError,{id: number;data: BodyType<CustomerNameUpdate>}, TContext> => {
+
+const mutationKey = ['updateCustomerName'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateCustomerName>>, {id: number;data: BodyType<CustomerNameUpdate>}> = (props) => {
+          const {id,data} = props ?? {};
+
+          return  updateCustomerName(id,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateCustomerNameMutationResult = NonNullable<Awaited<ReturnType<typeof updateCustomerName>>>
+    export type UpdateCustomerNameMutationBody = BodyType<CustomerNameUpdate>
+    export type UpdateCustomerNameMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Update a customer's name from a station after staff PIN verification
+ */
+export const useUpdateCustomerName = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateCustomerName>>, TError,{id: number;data: BodyType<CustomerNameUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateCustomerName>>,
+        TError,
+        {id: number;data: BodyType<CustomerNameUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateCustomerNameMutationOptions(options));
+    }
+
 export const getFindCustomerByQrUrl = (qrCode: string,) => {
 
 
@@ -2714,6 +2788,90 @@ export function useAdminExportCustomers<TData = Awaited<ReturnType<typeof adminE
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getAdminExportCustomersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAdminCustomerNameEditsUrl = (params?: ListAdminCustomerNameEditsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/customer-name-edits?${stringifiedParams}` : `/api/admin/customer-name-edits`
+}
+
+/**
+ * @summary List customer name changes made at stations
+ */
+export const listAdminCustomerNameEdits = async (params?: ListAdminCustomerNameEditsParams, options?: RequestInit): Promise<CustomerNameEdit[]> => {
+
+  return customFetch<CustomerNameEdit[]>(getListAdminCustomerNameEditsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminCustomerNameEditsQueryKey = (params?: ListAdminCustomerNameEditsParams,) => {
+    return [
+    `/api/admin/customer-name-edits`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminCustomerNameEditsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminCustomerNameEdits>>, TError = ErrorType<ErrorResponse>>(params?: ListAdminCustomerNameEditsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminCustomerNameEdits>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminCustomerNameEditsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminCustomerNameEdits>>> = ({ signal }) => listAdminCustomerNameEdits(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminCustomerNameEdits>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminCustomerNameEditsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminCustomerNameEdits>>>
+export type ListAdminCustomerNameEditsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List customer name changes made at stations
+ */
+
+export function useListAdminCustomerNameEdits<TData = Awaited<ReturnType<typeof listAdminCustomerNameEdits>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListAdminCustomerNameEditsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminCustomerNameEdits>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminCustomerNameEditsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

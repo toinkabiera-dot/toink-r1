@@ -13,6 +13,8 @@ import {
   useAdminVerifyPassword,
   useAdminBatchDeleteCustomers,
   useAdminBatchAdjustPoints,
+  useListAdminCustomerNameEdits,
+  getListAdminCustomerNameEditsQueryKey,
   ListAdminCustomersSortBy,
   ListAdminCustomersSortDir,
 } from "@workspace/api-client-react";
@@ -203,6 +205,16 @@ export default function Customers() {
   const { data: customers, isLoading } = useListAdminCustomers(params, {
     query: {
       queryKey: getListAdminCustomersQueryKey(params),
+      refetchInterval: 30000,
+    },
+  });
+
+  const nameEditParams = selectedStationId !== undefined
+    ? { stationId: selectedStationId, limit: 100 }
+    : { limit: 100 };
+  const { data: nameEdits, isLoading: nameEditsLoading } = useListAdminCustomerNameEdits(nameEditParams, {
+    query: {
+      queryKey: getListAdminCustomerNameEditsQueryKey(nameEditParams),
       refetchInterval: 30000,
     },
   });
@@ -676,6 +688,71 @@ export default function Customers() {
                       )}
                     </tr>
                   ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        {/* Station customer-name audit report. This is separate from the existing
+            general customer edit flow so existing Admin behavior is unchanged. */}
+        <div className="neumorphic p-0 overflow-hidden rounded-3xl">
+          <div className="border-b border-border/50 px-5 py-4">
+            <h2 className="text-lg font-bold text-foreground">Customer Name Change Reports</h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Names edited from the station app, including the staff member and station.
+            </p>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm text-left">
+              <thead className="border-b border-border/50">
+                <tr className="bg-background/40">
+                  <th className={thClass}>Date &amp; Time</th>
+                  <th className={thClass}>Customer</th>
+                  <th className={thClass}>Old Name</th>
+                  <th className={thClass}>New Name</th>
+                  <th className={thClass}>Staff / Editor</th>
+                  <th className={thClass}>Station</th>
+                </tr>
+              </thead>
+              <tbody>
+                {nameEditsLoading ? (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-8 text-center text-muted-foreground">
+                      Loading name change reports…
+                    </td>
+                  </tr>
+                ) : nameEdits?.length ? (
+                  nameEdits.map((edit) => (
+                    <tr key={edit.id} className="border-b border-border/30 last:border-0">
+                      <td className={tdClass}>
+                        <span className="text-xs text-muted-foreground">
+                          {new Date(edit.createdAt).toLocaleString()}
+                        </span>
+                      </td>
+                      <td className={tdClass}>
+                        <span className="font-semibold text-foreground">#{edit.customerId}</span>
+                      </td>
+                      <td className={tdClass}>
+                        <span className="text-muted-foreground">{edit.previousName}</span>
+                      </td>
+                      <td className={tdClass}>
+                        <span className="font-semibold text-foreground">{edit.newName}</span>
+                      </td>
+                      <td className={tdClass}>{edit.staffName}</td>
+                      <td className={tdClass}>
+                        <Badge variant="outline" className="border-border bg-background text-xs font-semibold">
+                          {edit.stationName}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={6} className="px-5 py-8 text-center text-muted-foreground">
+                      No station name changes recorded yet.
+                    </td>
+                  </tr>
                 )}
               </tbody>
             </table>

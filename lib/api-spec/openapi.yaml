@@ -430,6 +430,55 @@ paths:
         "204":
           description: Deleted
 
+  /customers/{id}/name:
+    patch:
+      operationId: updateCustomerName
+      tags: [customers]
+      summary: Update a customer's name from a station after staff PIN verification
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerNameUpdate"
+      responses:
+        "200":
+          description: Updated customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "400":
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Station authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Staff is not active or does not belong to the station
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Customer not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /customers/scan/{qrCode}:
     get:
       operationId: findCustomerByQr
@@ -833,6 +882,38 @@ paths:
                 items:
                   $ref: "#/components/schemas/AdminExportRow"
 
+  /admin/customer-name-edits:
+    get:
+      operationId: listAdminCustomerNameEdits
+      tags: [admin]
+      summary: List customer name changes made at stations
+      parameters:
+        - name: stationId
+          in: query
+          schema:
+            type: integer
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+      responses:
+        "200":
+          description: Customer name change audit records
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/CustomerNameEdit"
+        "401":
+          description: Admin authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
   schemas:
     HealthStatus:
@@ -1017,6 +1098,40 @@ components:
           type: string
         phone:
           type: string
+
+    CustomerNameUpdate:
+      type: object
+      required: [fullName, staffId]
+      properties:
+        fullName:
+          type: string
+          minLength: 1
+        staffId:
+          type: integer
+
+    CustomerNameEdit:
+      type: object
+      required: [id, customerId, previousName, newName, staffName, stationId, stationName, createdAt]
+      properties:
+        id:
+          type: integer
+        customerId:
+          type: integer
+        previousName:
+          type: string
+        newName:
+          type: string
+        staffId:
+          type: ["integer", "null"]
+        staffName:
+          type: string
+        stationId:
+          type: ["integer", "null"]
+        stationName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
 
     AdminPointsAdjust:
       type: object

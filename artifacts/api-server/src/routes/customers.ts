@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { eq, and, ilike, or, asc, desc, ne } from "drizzle-orm";
-import { db, customersTable } from "@workspace/db";
-import { CreateCustomerBody } from "@workspace/api-zod";
+import { db, customersTable, customerNameEditsTable, staffTable } from "@workspace/db";
+import { CreateCustomerBody, UpdateCustomerNameBody, UpdateCustomerNameResponse } from "@workspace/api-zod";
 import { requireStation } from "../middleware/requireStation";
 import { sendPushNotification } from "../lib/fcm";
 import crypto from "crypto";
@@ -120,6 +120,87 @@ router.patch("/customers/:id", async (req, res) => {
 
   if (!updated) return res.status(404).json({ error: "Customer not found" });
   return res.json(updated);
+});
+
+// Station-only customer name edit. The station and staff relationship are
+// verified server-side; the station ID is never accepted from the request body.
+router.patch("/customers/:id/name", requireStation, async (req, res) => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
+  if (isNaN(id)) {
+    res.status(400).json({ error: "Invalid id" });
+    return;
+  }
+
+  const parsed = UpdateCustomerNameBody.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: "A non-empty name and staff ID are required" });
+    return;
+  }
+
+  const stationId = req.verifiedStation!.stationId;
+  const newName = parsed.data.fullName.trim();
+  if (!newName) {
+    res.status(400).json({ error: "A non-empty name is required" });
+    return;
+  }
+
+  const updated = await db.transaction(async (tx) => {
+    const [customer] = await tx
+      .select()
+      .from(customersTable)
+      .where(eq(customersTable.id, id))
+      .limit(1);
+    if (!customer) return { kind: "not_found" as const };
+
+    const [staff] = await tx
+      .select()
+      .from(staffTable)
+      .where(
+        and(
+          eq(staffTable.id, parsed.data.staffId),
+          eq(staffTable.stationId, stationId),
+          eq(staffTable.active, true),
+        ),
+      )
+      .limit(1);
+    if (!staff) return { kind: "forbidden" as const };
+
+    if (newName === customer.fullName) return { kind: "unchanged" as const };
+
+    const [nextCustomer] = await tx
+      .update(customersTable)
+      .set({ fullName: newName })
+      .where(eq(customersTable.id, id))
+      .returning();
+
+    await tx.insert(customerNameEditsTable).values({
+      customerId: customer.id,
+      previousName: customer.fullName,
+      newName,
+      staffId: staff.id,
+      staffName: staff.fullName,
+      stationId,
+      stationName: req.verifiedStation!.stationName,
+    });
+
+    return { kind: "updated" as const, customer: nextCustomer };
+  });
+
+  if (updated.kind === "not_found") {
+    res.status(404).json({ error: "Customer not found" });
+    return;
+  }
+  if (updated.kind === "forbidden") {
+    res.status(403).json({ error: "Staff is not active or does not belong to this station" });
+    return;
+  }
+  if (updated.kind === "unchanged") {
+    res.status(400).json({ error: "Customer name is unchanged" });
+    return;
+  }
+
+  res.json(UpdateCustomerNameResponse.parse(updated.customer));
 });
 
 router.delete("/customers/:id", async (req, res) => {

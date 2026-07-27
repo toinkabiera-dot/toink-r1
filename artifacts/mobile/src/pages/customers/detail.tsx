@@ -1,18 +1,35 @@
 import { useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { useRoute, useLocation, Link } from 'wouter';
 import { QRCodeSVG } from 'qrcode.react';
-import { useGetCustomer, getGetCustomerQueryKey, useGetCustomerTransactions, getGetCustomerTransactionsQueryKey } from '@workspace/api-client-react';
+import {
+  useGetCustomer,
+  getGetCustomerQueryKey,
+  useGetCustomerTransactions,
+  getGetCustomerTransactionsQueryKey,
+  useUpdateCustomerName,
+} from '@workspace/api-client-react';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, History, Plus, Minus, Loader2 } from 'lucide-react';
+import { Input } from '@/components/ui/input';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ArrowLeft, History, Plus, Minus, Loader2, MoreVertical, Pencil } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
+import { useToast } from '@/hooks/use-toast';
+import type { StaffSession } from '@/lib/session';
 
 export default function CustomerDetail() {
   const [, params] = useRoute('/customers/:id');
   const [, setLocation] = useLocation();
   const customerId = Number(params?.id);
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
 
   const [showPin, setShowPin] = useState(false);
-  const [pendingAction, setPendingAction] = useState<'earn' | 'redeem' | 'history' | null>(null);
+  const [showMenu, setShowMenu] = useState(false);
+  const [showNameEditor, setShowNameEditor] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [pendingAction, setPendingAction] = useState<'earn' | 'redeem' | 'history' | 'edit-name' | null>(null);
+  const updateNameMutation = useUpdateCustomerName();
 
   const { data: customer, isLoading } = useGetCustomer(customerId, {
     query: { enabled: !!customerId, queryKey: getGetCustomerQueryKey(customerId) }
@@ -27,7 +44,7 @@ export default function CustomerDetail() {
     setShowPin(true);
   };
 
-  const handlePinSuccess = () => {
+  const handlePinSuccess = async (staff: StaffSession) => {
     setShowPin(false);
     if (pendingAction === 'earn') {
       setLocation(`/earn/${customerId}`);
@@ -35,7 +52,44 @@ export default function CustomerDetail() {
       setLocation(`/redeem/${customerId}`);
     } else if (pendingAction === 'history') {
       // Just keep pendingAction as history, it will show the tx list below
+    } else if (pendingAction === 'edit-name') {
+      try {
+        await updateNameMutation.mutateAsync({
+          id: customerId,
+          data: { fullName: editName.trim(), staffId: staff.staffId },
+        });
+        await queryClient.invalidateQueries({ queryKey: getGetCustomerQueryKey(customerId) });
+        setShowNameEditor(false);
+        toast({ title: 'Name updated', description: 'The customer name was updated successfully.' });
+      } catch {
+        toast({
+          title: 'Update failed',
+          description: 'The customer name could not be updated. Please try again.',
+          variant: 'destructive',
+        });
+      }
     }
+  };
+
+  const openNameEditor = () => {
+    if (!customer) return;
+    setEditName(customer.fullName);
+    setShowMenu(false);
+    setShowNameEditor(true);
+  };
+
+  const requestNameUpdate = () => {
+    if (!editName.trim()) {
+      toast({
+        title: 'Name required',
+        description: 'Enter a customer name before continuing.',
+        variant: 'destructive',
+      });
+      return;
+    }
+    setShowNameEditor(false);
+    setPendingAction('edit-name');
+    setShowPin(true);
   };
 
   if (isLoading || !customer) {
@@ -56,7 +110,29 @@ export default function CustomerDetail() {
         >
           <ArrowLeft className="w-6 h-6" />
         </Button>
-        <h1 className="text-xl font-bold text-foreground truncate">{customer.fullName}</h1>
+        <h1 className="text-xl font-bold text-foreground truncate flex-1">{customer.fullName}</h1>
+        <div className="relative ml-2">
+          <Button
+            variant="ghost"
+            aria-label="Customer actions"
+            onClick={() => setShowMenu((open) => !open)}
+            className="w-12 h-12 rounded-full neumorphic text-foreground active:neumorphic-inset"
+          >
+            <MoreVertical className="w-6 h-6" />
+          </Button>
+          {showMenu && (
+            <div className="absolute right-0 top-14 z-20 w-48 rounded-2xl neumorphic bg-background p-2 shadow-xl">
+              <button
+                type="button"
+                onClick={openNameEditor}
+                className="flex w-full items-center gap-3 rounded-xl px-3 py-3 text-left text-sm font-semibold text-foreground hover:bg-primary/10"
+              >
+                <Pencil className="w-4 h-4 text-primary" />
+                Edit name
+              </button>
+            </div>
+          )}
+        </div>
       </div>
 
       <div className="neumorphic p-6 mb-8 text-center flex flex-col items-center">
@@ -126,7 +202,47 @@ export default function CustomerDetail() {
         open={showPin} 
         onOpenChange={setShowPin} 
         onSuccess={handlePinSuccess} 
+        title={pendingAction === 'edit-name' ? 'Confirm Name Edit' : 'Enter Staff PIN'}
       />
+
+      <Dialog open={showNameEditor} onOpenChange={setShowNameEditor}>
+        <DialogContent className="sm:max-w-[400px] bg-background border-none neumorphic">
+          <DialogHeader>
+            <DialogTitle className="text-xl font-bold text-foreground">Edit Customer Name</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <p className="text-sm text-muted-foreground">
+              Only the customer name can be changed here. Staff PIN verification is required before saving.
+            </p>
+            <Input
+              value={editName}
+              onChange={(event) => setEditName(event.target.value)}
+              placeholder="Customer name"
+              autoFocus
+              className="h-12 rounded-2xl neumorphic-inset border-none bg-background px-4"
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') requestNameUpdate();
+              }}
+            />
+            <div className="flex gap-3">
+              <Button
+                variant="outline"
+                onClick={() => setShowNameEditor(false)}
+                className="flex-1 h-11 rounded-2xl"
+              >
+                Cancel
+              </Button>
+              <Button
+                onClick={requestNameUpdate}
+                disabled={updateNameMutation.isPending}
+                className="flex-1 h-11 rounded-2xl bg-primary text-primary-foreground font-bold"
+              >
+                Continue
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

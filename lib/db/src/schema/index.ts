@@ -42,6 +42,22 @@ export const insertCustomerSchema = createInsertSchema(customersTable).omit({ id
 export type InsertCustomer = z.infer<typeof insertCustomerSchema>;
 export type Customer = typeof customersTable.$inferSelect;
 
+export const customerNameEditsTable = pgTable("customer_name_edits", {
+  id: serial("id").primaryKey(),
+  customerId: integer("customer_id").references(() => customersTable.id, { onDelete: "cascade" }).notNull(),
+  previousName: text("previous_name").notNull(),
+  newName: text("new_name").notNull(),
+  staffId: integer("staff_id"),
+  staffName: text("staff_name").notNull(),
+  stationId: integer("station_id"),
+  stationName: text("station_name").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertCustomerNameEditSchema = createInsertSchema(customerNameEditsTable).omit({ id: true, createdAt: true });
+export type InsertCustomerNameEdit = z.infer<typeof insertCustomerNameEditSchema>;
+export type CustomerNameEdit = typeof customerNameEditsTable.$inferSelect;
+
 export const transactionsTable = pgTable("transactions", {
   id: serial("id").primaryKey(),
   stationId: integer("station_id").references(() => stationsTable.id).notNull(),

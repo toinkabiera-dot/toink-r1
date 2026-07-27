@@ -112,6 +112,26 @@ export interface CustomerUpdate {
   phone?: string;
 }
 
+export interface CustomerNameUpdate {
+  /** @minLength 1 */
+  fullName: string;
+  staffId: number;
+}
+
+export interface CustomerNameEdit {
+  id: number;
+  customerId: number;
+  previousName: string;
+  newName: string;
+  /** @nullable */
+  staffId?: number | null;
+  staffName: string;
+  /** @nullable */
+  stationId: number | null;
+  stationName: string;
+  createdAt: string;
+}
+
 export interface AdminPointsAdjust {
   delta: number;
 }
@@ -404,5 +424,14 @@ export const ListAdminCustomersSortDir = {
 
 export type AdminExportCustomersParams = {
 stationId?: number;
+};
+
+export type ListAdminCustomerNameEditsParams = {
+stationId?: number;
+/**
+ * @minimum 1
+ * @maximum 200
+ */
+limit?: number;
 };
 

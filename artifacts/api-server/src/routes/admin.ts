@@ -2,16 +2,19 @@ import { Router } from "express";
 import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray } from "drizzle-orm";
 import fs from "fs";
 import path from "path";
-import { db, stationsTable, customersTable, transactionsTable, staffTable } from "@workspace/db";
+import { db, stationsTable, customersTable, transactionsTable, staffTable, customerNameEditsTable } from "@workspace/db";
 import {
   AdminVerifyPasswordBody,
   AdminBatchDeleteCustomersBody,
   AdminBatchAdjustPointsBody,
   AdminImportCustomersBody,
   AdminExportCustomersQueryParams,
+  ListAdminCustomerNameEditsQueryParams,
+  ListAdminCustomerNameEditsResponse,
 } from "@workspace/api-zod";
 import { logger } from "../lib/logger";
 import { verifyMasterPassword } from "../lib/seed-admin";
+import { requireAdminAuth } from "../middleware/adminAuth";
 
 const router = Router();
 
@@ -613,6 +616,39 @@ router.get("/admin/customers/export", async (req, res) => {
     .orderBy(asc(customersTable.fullName));
 
   return res.json(rows);
+});
+
+router.get("/admin/customer-name-edits", requireAdminAuth, async (req, res) => {
+  const parsed = ListAdminCustomerNameEditsQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: "Invalid query parameters" });
+    return;
+  }
+
+  const requestedStationId = parsed.data.stationId;
+  const allowedStations = req.admin?.allowedStations ?? [];
+  const stationId =
+    req.admin?.accountType !== "master" && allowedStations.length > 0
+      ? (requestedStationId !== undefined && allowedStations.includes(requestedStationId)
+        ? requestedStationId
+        : undefined)
+      : requestedStationId;
+
+  const conditions = [
+    ...(stationId !== undefined ? [eq(customerNameEditsTable.stationId, stationId)] : []),
+    ...(req.admin?.accountType !== "master" && allowedStations.length > 0
+      ? [inArray(customerNameEditsTable.stationId, allowedStations)]
+      : []),
+  ];
+
+  const edits = await db
+    .select()
+    .from(customerNameEditsTable)
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(customerNameEditsTable.createdAt))
+    .limit(parsed.data.limit ?? 100);
+
+  res.json(ListAdminCustomerNameEditsResponse.parse(edits));
 });
 
 export default router;

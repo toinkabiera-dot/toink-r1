@@ -328,6 +328,32 @@ export const DeleteCustomerResponse = zod.void()
 
 
 /**
+ * @summary Update a customer's name from a station after staff PIN verification
+ */
+export const UpdateCustomerNameParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+
+
+
+export const UpdateCustomerNameBody = zod.object({
+  "fullName": zod.string().min(1),
+  "staffId": zod.number()
+})
+
+export const UpdateCustomerNameResponse = zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "fullName": zod.string(),
+  "phone": zod.string(),
+  "points": zod.number(),
+  "qrCode": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
  * @summary Find customer by QR code scan
  */
 export const FindCustomerByQrParams = zod.object({
@@ -736,5 +762,31 @@ export const AdminExportCustomersResponseItem = zod.object({
   "createdAt": zod.coerce.date()
 })
 export const AdminExportCustomersResponse = zod.array(AdminExportCustomersResponseItem)
+
+
+/**
+ * @summary List customer name changes made at stations
+ */
+export const listAdminCustomerNameEditsQueryLimitMax = 200;
+
+
+
+export const ListAdminCustomerNameEditsQueryParams = zod.object({
+  "stationId": zod.coerce.number().optional(),
+  "limit": zod.coerce.number().min(1).max(listAdminCustomerNameEditsQueryLimitMax).optional()
+})
+
+export const ListAdminCustomerNameEditsResponseItem = zod.object({
+  "id": zod.number(),
+  "customerId": zod.number(),
+  "previousName": zod.string(),
+  "newName": zod.string(),
+  "staffId": zod.number().nullish(),
+  "staffName": zod.string(),
+  "stationId": zod.number().nullable(),
+  "stationName": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+export const ListAdminCustomerNameEditsResponse = zod.array(ListAdminCustomerNameEditsResponseItem)
 
 

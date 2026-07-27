@@ -16,6 +16,10 @@ import Rewards from "@/pages/rewards/index";
 import Devices from "@/pages/devices/index";
 import Subaccounts from "@/pages/subaccounts/index";
 import FuelLevelDashboard from "@/pages/fuel-level/index";
+import { getAdminToken } from "@/lib/auth";
+import { setAuthTokenGetter } from "@workspace/api-client-react";
+
+setAuthTokenGetter(() => getAdminToken());
 
 const queryClient = new QueryClient({
   defaultOptions: {
