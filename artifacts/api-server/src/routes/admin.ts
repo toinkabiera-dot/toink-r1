@@ -310,7 +310,7 @@ router.post("/admin/customers/:id/points", async (req, res) => {
   const newPoints = rows[0].points + delta;
   const [updated] = await db
     .update(customersTable)
-    .set({ points: newPoints })
+    .set({ points: newPoints, lastUpdatedDate: new Date() })
     .where(eq(customersTable.id, id))
     .returning();
 
@@ -492,7 +492,7 @@ router.post("/admin/customers/batch-points", async (req, res) => {
 
   const updatedRows = await db
     .update(customersTable)
-    .set({ points: sql`${customersTable.points} + ${delta}` })
+    .set({ points: sql`${customersTable.points} + ${delta}`, lastUpdatedDate: new Date() })
     .where(inArray(customersTable.id, ids))
     .returning({ id: customersTable.id });
 
@@ -570,7 +570,7 @@ router.post("/admin/customers/import", async (req, res) => {
       const newPoints = existing.points + points;
       await db
         .update(customersTable)
-        .set({ points: newPoints })
+        .set({ points: newPoints, lastUpdatedDate: new Date() })
         .where(eq(customersTable.id, existing.id));
       existingCustomers.set(normalizedPhone, { ...existing, points: newPoints });
       updated++;

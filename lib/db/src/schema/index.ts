@@ -36,6 +36,10 @@ export const customersTable = pgTable("customers", {
   points: real("points").default(0).notNull(),
   qrCode: text("qr_code").notNull().unique(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  // Tracks the last time points were added or updated for this customer.
+  // Used by the daily inactive-customer cleanup to permanently delete records
+  // that have not had any points activity for 365+ days.
+  lastUpdatedDate: timestamp("last_updated_date").defaultNow(),
 });
 
 export const insertCustomerSchema = createInsertSchema(customersTable).omit({ id: true, createdAt: true, points: true, qrCode: true });

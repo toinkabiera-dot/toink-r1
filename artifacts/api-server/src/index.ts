@@ -1,6 +1,7 @@
 import app from "./app";
 import { logger } from "./lib/logger";
 import { seedAdminIfNeeded } from "./lib/seed-admin";
+import { startInactiveCustomerCleanup } from "./lib/inactive-customer-cleanup";
 
 const rawPort = process.env["PORT"];
 
@@ -26,4 +27,8 @@ app.listen(port, (err) => {
 
   // Seed master admin on first startup (no-op when row already exists)
   seedAdminIfNeeded().catch((e) => logger.error({ err: e }, "seed-admin failed"));
+
+  // Start the daily inactive-customer cleanup scheduler.
+  // Deletes customer records whose lastUpdatedDate is older than 365 days.
+  startInactiveCustomerCleanup();
 });

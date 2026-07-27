@@ -68,7 +68,9 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   const pointsEarned = await calcPoints(fuelType, amount);
   const balanceAfter = customer.points + pointsEarned;
 
-  await db.update(customersTable).set({ points: balanceAfter }).where(eq(customersTable.id, customerId));
+  await db.update(customersTable)
+    .set({ points: balanceAfter, lastUpdatedDate: new Date() })
+    .where(eq(customersTable.id, customerId));
 
   const [transaction] = await db.insert(transactionsTable).values({
     stationId,
@@ -144,7 +146,9 @@ router.post("/customers/:customerId/redeem", requireStation, async (req, res) =>
   }
 
   const balanceAfter = customer.points - pointsToRedeem;
-  await db.update(customersTable).set({ points: balanceAfter }).where(eq(customersTable.id, customerId));
+  await db.update(customersTable)
+    .set({ points: balanceAfter, lastUpdatedDate: new Date() })
+    .where(eq(customersTable.id, customerId));
 
   const [transaction] = await db.insert(transactionsTable).values({
     stationId,
