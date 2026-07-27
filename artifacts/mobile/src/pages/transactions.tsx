@@ -185,7 +185,7 @@ export default function TransactionHistory() {
                     <span
                       className={`shrink-0 text-sm font-black ${isEarn ? 'text-emerald-600' : 'text-destructive'}`}
                     >
-                      {isEarn ? `+${pts.toFixed(1)}` : `${pts.toFixed(1)}`}
+                      {isEarn ? `+${pts.toFixed(3)}` : `${pts.toFixed(3)}`}
                     </span>
                   </div>
 

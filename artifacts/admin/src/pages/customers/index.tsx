@@ -642,7 +642,7 @@ export default function Customers() {
                       {/* Total Points */}
                       <td className={tdClass}>
                         <div className="flex items-baseline gap-1">
-                          <span className="text-lg font-black text-primary">{customer.points.toLocaleString()}</span>
+                          <span className="text-lg font-black text-primary">{Number(customer.points).toFixed(3)}</span>
                           <span className="text-xs text-muted-foreground font-semibold">pts</span>
                         </div>
                       </td>
@@ -651,7 +651,7 @@ export default function Customers() {
                       <td className={tdClass}>
                         {customer.pointsAddedToday > 0 ? (
                           <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
-                            +{customer.pointsAddedToday}
+                            +{Number(customer.pointsAddedToday).toFixed(3)}
                           </span>
                         ) : (
                           <span className="text-muted-foreground text-xs">—</span>
@@ -804,14 +804,14 @@ export default function Customers() {
           <div className="space-y-4">
             <div className="neumorphic-inset rounded-2xl px-4 py-3 text-sm text-muted-foreground">
               Customer: <span className="font-bold text-foreground">{activeCustomer.fullName}</span>
-              <span className="ml-3">Current: <span className="text-primary font-black">{activeCustomer.points} pts</span></span>
+              <span className="ml-3">Current: <span className="text-primary font-black">{Number(activeCustomer.points).toFixed(3)} pts</span></span>
             </div>
             <div className="space-y-1.5">
               <Label className="text-sm font-semibold text-foreground">Points to Add</Label>
               <Input
                 type="number"
                 min="0"
-                step="0.1"
+                step="any"
                 value={pointsAmount}
                 onChange={e => setPointsAmount(e.target.value)}
                 className="h-14 rounded-2xl neumorphic-inset border-none bg-background px-4 text-2xl font-bold"
@@ -821,7 +821,7 @@ export default function Customers() {
             </div>
             {pointsAmount && !isNaN(parseFloat(pointsAmount)) && parseFloat(pointsAmount) > 0 && (
               <div className="text-sm text-emerald-600 font-semibold px-1">
-                New balance: {(activeCustomer.points + parseFloat(pointsAmount)).toLocaleString()} pts
+                New balance: {(activeCustomer.points + parseFloat(pointsAmount)).toFixed(3)} pts
               </div>
             )}
             {formError && <p className="text-sm text-destructive font-medium">{formError}</p>}
@@ -845,14 +845,14 @@ export default function Customers() {
           <div className="space-y-4">
             <div className="neumorphic-inset rounded-2xl px-4 py-3 text-sm text-muted-foreground">
               Customer: <span className="font-bold text-foreground">{activeCustomer.fullName}</span>
-              <span className="ml-3">Current: <span className="text-primary font-black">{activeCustomer.points} pts</span></span>
+              <span className="ml-3">Current: <span className="text-primary font-black">{Number(activeCustomer.points).toFixed(3)} pts</span></span>
             </div>
             <div className="space-y-1.5">
               <Label className="text-sm font-semibold text-foreground">Points to Deduct</Label>
               <Input
                 type="number"
                 min="0"
-                step="0.1"
+                step="any"
                 value={pointsAmount}
                 onChange={e => setPointsAmount(e.target.value)}
                 className="h-14 rounded-2xl neumorphic-inset border-none bg-background px-4 text-2xl font-bold"
@@ -862,7 +862,7 @@ export default function Customers() {
             </div>
             {pointsAmount && !isNaN(parseFloat(pointsAmount)) && parseFloat(pointsAmount) > 0 && (
               <div className={`text-sm font-semibold px-1 ${activeCustomer.points - parseFloat(pointsAmount) < 0 ? "text-destructive" : "text-amber-600"}`}>
-                New balance: {(activeCustomer.points - parseFloat(pointsAmount)).toLocaleString()} pts
+                New balance: {(activeCustomer.points - parseFloat(pointsAmount)).toFixed(3)} pts
                 {activeCustomer.points - parseFloat(pointsAmount) < 0 && " (will go negative)"}
               </div>
             )}
@@ -894,7 +894,7 @@ export default function Customers() {
                   Are you sure you want to delete this customer?
                 </p>
                 <p className="text-sm text-muted-foreground mt-0.5">
-                  <span className="font-bold text-foreground">{activeCustomer.fullName}</span> · {activeCustomer.phone} · {activeCustomer.points} pts
+                  <span className="font-bold text-foreground">{activeCustomer.fullName}</span> · {activeCustomer.phone} · {Number(activeCustomer.points).toFixed(3)} pts
                 </p>
               </div>
             </div>
@@ -985,7 +985,7 @@ export default function Customers() {
               <Input
                 type="number"
                 min="0"
-                step="0.1"
+                step="any"
                 value={batchAmount}
                 onChange={e => setBatchAmount(e.target.value)}
                 onKeyDown={e => { if (e.key === "Enter") handleBatchPointsSubmit(); }}

@@ -478,7 +478,7 @@ function HomeTab() {
           {/* Points balance */}
           <div className="neumorphic-inset w-full px-5 py-3 flex items-center justify-between rounded-2xl">
             <span className="text-sm font-semibold text-muted-foreground">Loyalty Points</span>
-            <span className="text-2xl font-bold text-primary">{selected.points.toLocaleString()}</span>
+            <span className="text-2xl font-bold text-primary">{selected.points.toFixed(3)}</span>
           </div>
 
           {/* Download button */}

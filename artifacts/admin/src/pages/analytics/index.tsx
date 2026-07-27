@@ -28,7 +28,7 @@ function fmtLiters(v: number): string {
   return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 function fmtPts(v: number): string {
-  return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  return v.toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 }
 function fmtCount(v: number): string {
   return Math.round(v).toLocaleString();
