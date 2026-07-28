@@ -1,5 +1,5 @@
 {
-  "name": "R1 Loyalty — Staff POS",
+  "name": "R1 Loyalty - Staff POS",
   "short_name": "R1 Station",
   "description": "R1 Fuel/Oil station staff point-of-sale and loyalty management",
   "id": "com.r1gasstation.mobile",
@@ -24,9 +24,6 @@
     }
   ],
   "categories": ["business", "productivity"],
-  "lang": "en-PH",
-  "share_target": {
-    "method": "GET"
-  },
+  "lang": "en",
   "prefer_related_applications": false
 }

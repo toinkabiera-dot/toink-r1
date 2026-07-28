@@ -135,7 +135,7 @@ export default function Dashboard() {
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="text-right">
-                      <div className="font-black text-primary text-base leading-tight">{c.points}</div>
+                      <div className="font-black text-primary text-base leading-tight">{Number(c.points).toFixed(3)}</div>
                       <div className="text-[9px] font-bold text-muted-foreground uppercase tracking-widest">pts</div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-muted-foreground" />
