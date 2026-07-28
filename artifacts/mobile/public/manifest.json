@@ -1,23 +1,23 @@
 {
   "name": "R1 Loyalty — Staff POS",
-  "short_name": "R1 Loyalty",
+  "short_name": "R1 Station",
   "description": "R1 Fuel/Oil station staff point-of-sale and loyalty management",
-  "id": "com.r1gasstation.loyalty",
-  "start_url": "/",
-  "scope": "/",
+  "id": "com.r1gasstation.mobile",
+  "start_url": "/mobile/",
+  "scope": "/mobile/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#F2F3F5",
   "theme_color": "#E31837",
   "icons": [
     {
-      "src": "/r1-logo-192.png",
+      "src": "/mobile/r1-logo-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/r1-logo-512.png",
+      "src": "/mobile/r1-logo-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any"
