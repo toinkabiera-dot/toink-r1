@@ -1,6 +1,7 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { eq, and } from "drizzle-orm";
+import { createHash, randomBytes } from "crypto";
 import {
   db,
   stationsTable,
@@ -8,10 +9,49 @@ import {
   stationDevicesTable,
   stationSettingsTable,
   adminSubaccountsTable,
+  stationSessionsTable,
 } from "@workspace/db";
 import { StationLoginBody, AdminLoginBody, VerifyPinBody } from "@workspace/api-zod";
 import { signStationToken, signAdminToken } from "../lib/jwt";
 import { sendPushNotification } from "../lib/fcm";
+
+// ── Refresh-token helpers ────────────────────────────────────────────────────
+
+function hashToken(raw: string): string {
+  return createHash("sha256").update(raw).digest("hex");
+}
+
+function generateRefreshToken(): string {
+  return randomBytes(48).toString("hex"); // 96-char hex string
+}
+
+/** Create (or rotate) a session row. Returns the raw refresh token to send to client. */
+async function createSession(stationId: number, deviceId: string): Promise<string> {
+  const rawToken = generateRefreshToken();
+  const tokenHash = hashToken(rawToken);
+  const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000); // 1 year
+
+  // Delete any previous session for this station+device (rotate)
+  await db
+    .delete(stationSessionsTable)
+    .where(
+      and(
+        eq(stationSessionsTable.stationId, stationId),
+        eq(stationSessionsTable.deviceId, deviceId),
+      ),
+    );
+
+  await db.insert(stationSessionsTable).values({
+    stationId,
+    deviceId,
+    refreshTokenHash: tokenHash,
+    expiresAt,
+    lastUsedAt: new Date(),
+    isRevoked: false,
+  });
+
+  return rawToken;
+}
 
 const router = Router();
 
@@ -111,7 +151,12 @@ router.post("/auth/station-login", async (req, res) => {
     }
   }
 
-  const token = signStationToken(safeStation.id, safeStation.name);
+  const accessToken = signStationToken(safeStation.id, safeStation.name);
+
+  // Issue a long-lived refresh token (stored server-side as a hash)
+  const effectiveDeviceId = deviceId ?? "unknown";
+  const refreshToken = await createSession(safeStation.id, effectiveDeviceId);
+
   return res.json({
     station: {
       id: safeStation.id,
@@ -119,8 +164,85 @@ router.post("/auth/station-login", async (req, res) => {
       username: safeStation.username,
       createdAt: safeStation.createdAt,
     },
-    token,
+    accessToken,
+    refreshToken,
   });
+});
+
+// ── Station token refresh ─────────────────────────────────────────────────────
+// Validates the stored refresh token, issues a new access token, and rotates
+// the refresh token (one-time-use — each valid call extends the session by 1 year).
+
+router.post("/auth/station-refresh", async (req, res) => {
+  const { refreshToken, deviceId } = req.body as {
+    refreshToken?: string;
+    deviceId?: string;
+  };
+
+  if (!refreshToken) {
+    return res.status(400).json({ error: "refreshToken required" });
+  }
+
+  const tokenHash = hashToken(refreshToken);
+
+  const sessions = await db
+    .select()
+    .from(stationSessionsTable)
+    .where(eq(stationSessionsTable.refreshTokenHash, tokenHash))
+    .limit(1);
+
+  const session = sessions[0];
+
+  if (!session || session.isRevoked || session.expiresAt < new Date()) {
+    return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
+  }
+
+  // Load station to build the access token payload
+  const stations = await db
+    .select()
+    .from(stationsTable)
+    .where(eq(stationsTable.id, session.stationId))
+    .limit(1);
+
+  if (!stations[0]) {
+    return res.status(401).json({ error: "Station not found" });
+  }
+
+  // Rotate: replace the refresh token with a fresh one (extends 1 year from now)
+  const newRawToken = generateRefreshToken();
+  const newHash = hashToken(newRawToken);
+  const newExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+
+  await db
+    .update(stationSessionsTable)
+    .set({
+      refreshTokenHash: newHash,
+      expiresAt: newExpiresAt,
+      lastUsedAt: new Date(),
+      deviceId: deviceId ?? session.deviceId,
+    })
+    .where(eq(stationSessionsTable.id, session.id));
+
+  const accessToken = signStationToken(session.stationId, stations[0].name);
+
+  return res.json({ accessToken, refreshToken: newRawToken });
+});
+
+// ── Station logout ────────────────────────────────────────────────────────────
+// Immediately revokes the session so the refresh token can never be used again.
+
+router.post("/auth/station-logout", async (req, res) => {
+  const { refreshToken } = req.body as { refreshToken?: string };
+
+  if (refreshToken) {
+    const tokenHash = hashToken(refreshToken);
+    await db
+      .update(stationSessionsTable)
+      .set({ isRevoked: true })
+      .where(eq(stationSessionsTable.refreshTokenHash, tokenHash));
+  }
+
+  return res.json({ ok: true });
 });
 
 // ── Admin login ───────────────────────────────────────────────────────────

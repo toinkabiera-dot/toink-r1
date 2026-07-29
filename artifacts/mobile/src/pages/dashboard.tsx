@@ -4,7 +4,7 @@ import { getStationSession } from '@/lib/session';
 import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCustomersQueryKey } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, Gauge, BarChart3, Zap } from 'lucide-react';
+import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, Gauge, BarChart3, Zap, Settings } from 'lucide-react';
 
 export default function Dashboard() {
   const station = getStationSession();
@@ -39,6 +39,11 @@ export default function Dashboard() {
           <div className="neumorphic w-9 h-9 rounded-xl flex items-center justify-center">
             <Zap className="w-4 h-4 text-primary" />
           </div>
+          <Link href="/settings">
+            <div className="neumorphic w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer active:neumorphic-inset transition-all">
+              <Settings className="w-4 h-4 text-muted-foreground" />
+            </div>
+          </Link>
           <div className="neumorphic w-10 h-10 rounded-full flex items-center justify-center overflow-hidden">
             <img src="/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
           </div>

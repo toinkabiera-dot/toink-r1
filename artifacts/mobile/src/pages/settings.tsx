@@ -1,0 +1,192 @@
+import { useState } from 'react';
+import { useLocation, Link } from 'wouter';
+import {
+  ArrowLeft, LogOut, Info, Shield, Smartphone, ChevronRight,
+  Building2, Star, Phone,
+} from 'lucide-react';
+import { getStationSession, logoutStation } from '@/lib/session';
+import { useToast } from '@/hooks/use-toast';
+
+export default function Settings() {
+  const session = getStationSession();
+  const [, setLocation] = useLocation();
+  const { toast } = useToast();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    await logoutStation();
+    toast({ title: 'Logged out', description: 'You have been signed out.' });
+    setLocation('/login');
+  }
+
+  const initial = session?.stationName?.[0]?.toUpperCase() ?? 'S';
+
+  return (
+    <div className="min-h-[100dvh] flex flex-col bg-background pb-8">
+
+      {/* ── Header ── */}
+      <div className="sticky top-0 z-10 px-4 pt-4 pb-3 bg-background neumorphic"
+           style={{ borderRadius: 0 }}>
+        <div className="flex items-center gap-3">
+          <Link href="/dashboard">
+            <button className="w-9 h-9 rounded-xl neumorphic flex items-center justify-center active:neumorphic-inset transition-all">
+              <ArrowLeft className="w-4 h-4 text-foreground" />
+            </button>
+          </Link>
+          <h1 className="text-lg font-black text-foreground">Settings</h1>
+        </div>
+      </div>
+
+      <div className="flex-1 px-4 pt-5 space-y-4">
+
+        {/* ── Station info card ── */}
+        <div className="neumorphic rounded-3xl p-5">
+          <div className="flex items-center gap-4">
+            <div className="w-14 h-14 rounded-full bg-primary primary-glow flex items-center justify-center shrink-0">
+              <span className="text-2xl font-black text-primary-foreground">{initial}</span>
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Active Station</p>
+              <p className="text-lg font-black text-foreground leading-tight truncate">
+                {session?.stationName ?? '—'}
+              </p>
+              <p className="text-xs text-muted-foreground mt-0.5 flex items-center gap-1">
+                <Shield className="w-3 h-3" /> Session active
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* ── Account section ── */}
+        <div className="neumorphic rounded-3xl overflow-hidden">
+          <div className="px-5 pt-4 pb-2">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Account</p>
+          </div>
+
+          {/* Device info */}
+          <div className="px-5 py-3 flex items-center gap-3 border-t border-border/40">
+            <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+              <Smartphone className="w-4 h-4 text-primary" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-sm font-semibold text-foreground">Device ID</p>
+              <p className="text-xs text-muted-foreground font-mono truncate">
+                {session?.deviceId ?? 'Unknown'}
+              </p>
+            </div>
+          </div>
+
+          {/* Log out row */}
+          <button
+            className="w-full px-5 py-3 flex items-center gap-3 border-t border-border/40 active:bg-destructive/5 transition-colors"
+            onClick={() => setShowLogoutConfirm(true)}
+          >
+            <div className="w-9 h-9 rounded-xl bg-destructive/10 flex items-center justify-center shrink-0">
+              <LogOut className="w-4 h-4 text-destructive" />
+            </div>
+            <div className="flex-1 text-left">
+              <p className="text-sm font-semibold text-destructive">Log Out</p>
+              <p className="text-xs text-muted-foreground">Sign out and invalidate this session</p>
+            </div>
+            <ChevronRight className="w-4 h-4 text-muted-foreground shrink-0" />
+          </button>
+        </div>
+
+        {/* ── About section ── */}
+        <div className="neumorphic rounded-3xl overflow-hidden">
+          <div className="px-5 pt-4 pb-2">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">About</p>
+          </div>
+
+          <div className="px-5 py-4 border-t border-border/40 flex items-center gap-4">
+            <img
+              src="/r1-logo.png"
+              alt="R1 Loyalty"
+              className="w-12 h-12 object-contain drop-shadow-md shrink-0"
+            />
+            <div>
+              <p className="font-black text-foreground text-base">R1 Loyalty</p>
+              <p className="text-xs text-muted-foreground">Station Management Portal</p>
+              <p className="text-xs text-muted-foreground mt-0.5 font-mono">Version 1.0</p>
+            </div>
+          </div>
+
+          <div className="px-5 py-3 flex items-center gap-3 border-t border-border/40">
+            <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+              <Building2 className="w-4 h-4 text-primary" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-foreground">Developer</p>
+              <p className="text-xs text-muted-foreground">Ndf and Sons Corp.</p>
+            </div>
+          </div>
+
+          <div className="px-5 py-3 flex items-center gap-3 border-t border-border/40">
+            <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+              <Star className="w-4 h-4 text-primary" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-foreground">Program</p>
+              <p className="text-xs text-muted-foreground">R1 Fuel Station Loyalty System</p>
+            </div>
+          </div>
+
+          <div className="px-5 py-3 flex items-center gap-3 border-t border-border/40">
+            <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+              <Info className="w-4 h-4 text-primary" />
+            </div>
+            <div>
+              <p className="text-sm font-semibold text-foreground">Support</p>
+              <p className="text-xs text-muted-foreground">Contact your HQ administrator</p>
+            </div>
+          </div>
+        </div>
+
+        {/* ── Copyright ── */}
+        <p className="text-center text-[11px] text-muted-foreground pb-2">
+          © {new Date().getFullYear()} Ndf and Sons Corp. · All rights reserved.
+        </p>
+
+      </div>
+
+      {/* ── Logout confirmation overlay ── */}
+      {showLogoutConfirm && (
+        <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
+          <div className="w-full max-w-sm neumorphic rounded-3xl p-6 space-y-4">
+            <div className="text-center space-y-2">
+              <div className="w-14 h-14 rounded-full bg-destructive/10 flex items-center justify-center mx-auto">
+                <LogOut className="w-6 h-6 text-destructive" />
+              </div>
+              <h2 className="text-lg font-black text-foreground">Log Out?</h2>
+              <p className="text-sm text-muted-foreground leading-relaxed">
+                You'll be signed out of <strong>{session?.stationName}</strong> on this device.
+                Your session will be invalidated immediately.
+              </p>
+            </div>
+
+            <div className="flex gap-3">
+              <button
+                onClick={() => setShowLogoutConfirm(false)}
+                className="flex-1 h-12 rounded-2xl neumorphic text-sm font-bold text-foreground"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleLogout}
+                disabled={loggingOut}
+                className="flex-1 h-12 rounded-2xl bg-destructive text-white text-sm font-bold flex items-center justify-center gap-2 disabled:opacity-60"
+              >
+                {loggingOut
+                  ? <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                  : <><LogOut className="w-4 h-4" /> Log Out</>
+                }
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

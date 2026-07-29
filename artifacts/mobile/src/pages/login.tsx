@@ -84,7 +84,8 @@ export default function Login() {
       setStationSession({
         stationId: data.station.id,
         stationName: data.station.name,
-        token: data.token,
+        token: data.accessToken,
+        refreshToken: data.refreshToken,
         deviceId,
       });
 

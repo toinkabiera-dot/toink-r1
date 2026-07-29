@@ -177,3 +177,20 @@ export const stationTankSettingsTable = pgTable("station_tank_settings", {
 });
 
 export type StationTankSettings = typeof stationTankSettingsTable.$inferSelect;
+
+// ── STATION SESSIONS (refresh-token persistence) ──────────────────────────────
+// Stores one row per logged-in device. The raw refresh token never touches the
+// DB — only a SHA-256 hex digest is stored so a compromised DB can't be replayed.
+
+export const stationSessionsTable = pgTable("station_sessions", {
+  id: serial("id").primaryKey(),
+  stationId: integer("station_id").references(() => stationsTable.id, { onDelete: "cascade" }).notNull(),
+  deviceId: text("device_id").notNull(),
+  refreshTokenHash: text("refresh_token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+  lastUsedAt: timestamp("last_used_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  isRevoked: boolean("is_revoked").default(false).notNull(),
+});
+
+export type StationSessionRow = typeof stationSessionsTable.$inferSelect;

@@ -2,7 +2,10 @@ import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/hooks/use-toast";
-import { Loader2, Smartphone, LogOut, RefreshCw, Settings } from "lucide-react";
+import {
+  Loader2, Smartphone, LogOut, RefreshCw, Settings,
+  ShieldCheck, ShieldOff, Clock, Wifi, WifiOff,
+} from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
 import { useListStations } from "@workspace/api-client-react";
@@ -15,6 +18,10 @@ interface Device {
   brandModel: string | null;
   lastActive: string;
   isActive: boolean;
+  /** Whether this device has a valid (non-revoked, non-expired) refresh-token session */
+  hasActiveSession: boolean;
+  /** ISO timestamp of the last token refresh, or null if no session */
+  sessionLastUsed: string | null;
 }
 
 interface StationSetting {
@@ -31,10 +38,11 @@ export default function DevicesPage() {
   const { toast } = useToast();
 
   const { data: allStations } = useListStations({});
-  // Sub-accounts only see their assigned stations
-  const stations = allStations && !isMaster && allowedStationIds.length > 0
-    ? allStations.filter(s => allowedStationIds.includes(s.id))
-    : allStations;
+  const stations =
+    allStations && !isMaster && allowedStationIds.length > 0
+      ? allStations.filter((s) => allowedStationIds.includes(s.id))
+      : allStations;
+
   const [selectedStation, setSelectedStation] = useState<string>("");
   const [devices, setDevices] = useState<Device[]>([]);
   const [settings, setSettings] = useState<StationSetting[]>([]);
@@ -58,7 +66,9 @@ export default function DevicesPage() {
   async function fetchDevices() {
     setLoading(true);
     try {
-      const url = selectedStation ? `/api/admin/devices?stationId=${selectedStation}` : "/api/admin/devices";
+      const url = selectedStation
+        ? `/api/admin/devices?stationId=${selectedStation}`
+        : "/api/admin/devices";
       const r = await fetch(url);
       setDevices(await r.json());
     } catch {
@@ -93,7 +103,10 @@ export default function DevicesPage() {
       });
       const d = await r.json();
       if (!r.ok) throw new Error(d.error);
-      toast({ title: `Logged out ${d.loggedOut} device(s)` });
+      toast({
+        title: `Logged out ${d.loggedOut} device(s)`,
+        description: "Session token revoked — device will be redirected to login on next app open.",
+      });
       fetchDevices();
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive" });
@@ -127,22 +140,49 @@ export default function DevicesPage() {
     return new Date(ts).toLocaleString("en-PH", { dateStyle: "medium", timeStyle: "short" });
   }
 
+  function timeAgo(ts: string) {
+    const diff = Date.now() - new Date(ts).getTime();
+    const m = Math.floor(diff / 60000);
+    if (m < 1) return "just now";
+    if (m < 60) return `${m}m ago`;
+    const h = Math.floor(m / 60);
+    if (h < 24) return `${h}h ago`;
+    return `${Math.floor(h / 24)}d ago`;
+  }
+
   const activeDevices = devices.filter((d) => d.isActive);
 
   return (
     <Layout>
       <div className="flex flex-col gap-6">
+        {/* ── Header ── */}
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
-            <h1 className="text-3xl font-bold text-foreground">Station Device Management</h1>
-            <p className="text-muted-foreground mt-1">View and control devices logged in at each station</p>
+            <h1 className="text-3xl font-bold text-foreground">Device & Session Manager</h1>
+            <p className="text-muted-foreground mt-1">
+              View active devices and their login sessions — force-logout immediately revokes access
+            </p>
           </div>
           <Button variant="outline" onClick={fetchAll} className="h-10 rounded-2xl">
             <RefreshCw className="w-4 h-4 mr-2" /> Refresh
           </Button>
         </div>
 
-        {/* Station filter */}
+        {/* ── Session legend ── */}
+        <div className="neumorphic p-4 rounded-3xl flex flex-wrap gap-4 text-sm">
+          <div className="flex items-center gap-2">
+            <ShieldCheck className="w-4 h-4 text-green-500" />
+            <span className="text-foreground font-semibold">Active session</span>
+            <span className="text-muted-foreground">— refresh token is valid; force-logout kicks immediately</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <ShieldOff className="w-4 h-4 text-muted-foreground" />
+            <span className="text-foreground font-semibold">No session</span>
+            <span className="text-muted-foreground">— device logged in via old token or already logged out</span>
+          </div>
+        </div>
+
+        {/* ── Station filter ── */}
         <div className="neumorphic p-5 rounded-3xl">
           <label className="text-sm font-semibold text-foreground block mb-2">Filter by Station</label>
           <select
@@ -151,11 +191,13 @@ export default function DevicesPage() {
             className="w-full max-w-xs h-11 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm font-semibold text-foreground"
           >
             <option value="">All Stations</option>
-            {stations?.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {stations?.map((s) => (
+              <option key={s.id} value={s.id}>{s.name}</option>
+            ))}
           </select>
         </div>
 
-        {/* Device list */}
+        {/* ── Device list ── */}
         <div className="neumorphic p-6 rounded-3xl space-y-4">
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
@@ -165,20 +207,57 @@ export default function DevicesPage() {
           </div>
 
           {loading ? (
-            <div className="flex items-center gap-2 text-muted-foreground"><Loader2 className="w-4 h-4 animate-spin" /> Loading…</div>
+            <div className="flex items-center gap-2 text-muted-foreground">
+              <Loader2 className="w-4 h-4 animate-spin" /> Loading…
+            </div>
           ) : activeDevices.length === 0 ? (
             <p className="text-muted-foreground text-sm">No active devices found.</p>
           ) : (
             <div className="space-y-3">
               {activeDevices.map((device) => (
-                <div key={device.id} className="neumorphic-inset rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div>
-                    <p className="font-semibold text-foreground text-sm">{device.brandModel ?? "Unknown Device"}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {device.stationName} · Last active: {formatTime(device.lastActive)}
-                    </p>
-                    <p className="text-xs text-muted-foreground font-mono mt-0.5 truncate max-w-xs">{device.deviceId}</p>
+                <div
+                  key={device.id}
+                  className="neumorphic-inset rounded-2xl px-4 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex items-start gap-3">
+                    {/* Session status icon */}
+                    <div className={`mt-0.5 w-8 h-8 rounded-xl flex items-center justify-center shrink-0 ${
+                      device.hasActiveSession ? "bg-green-100" : "bg-muted"
+                    }`}>
+                      {device.hasActiveSession
+                        ? <ShieldCheck className="w-4 h-4 text-green-600" />
+                        : <ShieldOff className="w-4 h-4 text-muted-foreground" />
+                      }
+                    </div>
+
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <p className="font-semibold text-foreground text-sm">
+                          {device.brandModel ?? "Unknown Device"}
+                        </p>
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                          device.hasActiveSession
+                            ? "bg-green-100 text-green-700"
+                            : "bg-muted text-muted-foreground"
+                        }`}>
+                          {device.hasActiveSession ? "SESSION ACTIVE" : "NO SESSION"}
+                        </span>
+                      </div>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {device.stationName} · Last ping: {formatTime(device.lastActive)}
+                      </p>
+                      {device.hasActiveSession && device.sessionLastUsed && (
+                        <p className="text-xs text-green-600 mt-0.5 flex items-center gap-1">
+                          <Clock className="w-3 h-3" />
+                          Session refreshed {timeAgo(device.sessionLastUsed)}
+                        </p>
+                      )}
+                      <p className="text-xs text-muted-foreground font-mono mt-0.5 truncate max-w-xs">
+                        {device.deviceId}
+                      </p>
+                    </div>
                   </div>
+
                   <Button
                     size="sm"
                     variant="outline"
@@ -194,14 +273,27 @@ export default function DevicesPage() {
           )}
         </div>
 
-        {/* Force logout all per station */}
+        {/* ── Force logout all per station ── */}
         {stations && stations.length > 0 && (
           <div className="neumorphic p-6 rounded-3xl space-y-3">
-            <h2 className="text-lg font-bold text-foreground">Force Logout All — by Station</h2>
+            <div>
+              <h2 className="text-lg font-bold text-foreground">Force Logout All — by Station</h2>
+              <p className="text-sm text-muted-foreground mt-0.5">
+                Revokes all sessions for a station. Every device will be kicked to the login screen on next app open.
+              </p>
+            </div>
             <div className="space-y-2">
               {stations.map((s) => (
-                <div key={s.id} className="neumorphic-inset rounded-2xl px-4 py-3 flex items-center justify-between gap-3">
-                  <span className="font-semibold text-foreground text-sm">{s.name}</span>
+                <div
+                  key={s.id}
+                  className="neumorphic-inset rounded-2xl px-4 py-3 flex items-center justify-between gap-3"
+                >
+                  <div>
+                    <span className="font-semibold text-foreground text-sm">{s.name}</span>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {devices.filter(d => d.stationId === s.id && d.isActive && d.hasActiveSession).length} active session(s)
+                    </p>
+                  </div>
                   <Button
                     size="sm"
                     variant="outline"
@@ -217,21 +309,28 @@ export default function DevicesPage() {
           </div>
         )}
 
-        {/* Device limit settings */}
+        {/* ── Device limit settings ── */}
         <div className="neumorphic p-6 rounded-3xl space-y-4">
           <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
             <Settings className="w-5 h-5 text-primary" /> Device Limit per Station
           </h2>
-          <p className="text-sm text-muted-foreground">Set how many devices can be logged in simultaneously per station (1–10)</p>
+          <p className="text-sm text-muted-foreground">
+            Set how many devices can be logged in simultaneously per station (1–10)
+          </p>
           {settings.length === 0 ? (
             <p className="text-muted-foreground text-sm">No stations found.</p>
           ) : (
             <div className="space-y-3">
               {settings.map((s) => (
-                <div key={s.stationId} className="neumorphic-inset rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                <div
+                  key={s.stationId}
+                  className="neumorphic-inset rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
                   <div>
                     <p className="font-semibold text-foreground text-sm">{s.stationName}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">{s.activeDeviceCount} / {s.maxDevices} devices active</p>
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {s.activeDeviceCount} / {s.maxDevices} devices active
+                    </p>
                   </div>
                   <div className="flex items-center gap-2">
                     <input
@@ -239,7 +338,12 @@ export default function DevicesPage() {
                       min={1}
                       max={10}
                       value={limitEdits[s.stationId] ?? s.maxDevices}
-                      onChange={(e) => setLimitEdits((prev) => ({ ...prev, [s.stationId]: parseInt(e.target.value) || 3 }))}
+                      onChange={(e) =>
+                        setLimitEdits((prev) => ({
+                          ...prev,
+                          [s.stationId]: parseInt(e.target.value) || 3,
+                        }))
+                      }
                       className="w-16 h-9 rounded-xl neumorphic-inset border-none bg-background px-3 text-sm font-bold text-center"
                     />
                     <Button

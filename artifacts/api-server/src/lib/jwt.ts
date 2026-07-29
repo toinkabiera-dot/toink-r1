@@ -10,9 +10,9 @@ export interface StationTokenPayload {
   stationName: string;
 }
 
-/** Issue a signed JWT for a station. Expires in 30 days. */
+/** Issue a signed JWT for a station. Expires in 60 minutes (access token). */
 export function signStationToken(stationId: number, stationName: string): string {
-  return jwt.sign({ stationId, stationName }, SECRET!, { expiresIn: "30d" });
+  return jwt.sign({ stationId, stationName }, SECRET!, { expiresIn: "60m" });
 }
 
 /**

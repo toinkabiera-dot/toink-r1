@@ -1,7 +1,12 @@
+// ── Session types ────────────────────────────────────────────────────────────
+
 export interface StationSession {
   stationId: number;
   stationName: string;
+  /** Short-lived access JWT (60 min). Used as Bearer token on API calls. */
   token: string;
+  /** Long-lived opaque refresh token (1 year, auto-renewed). Stored in localStorage. */
+  refreshToken?: string;
   deviceId?: string;
 }
 
@@ -10,11 +15,13 @@ export interface StaffSession {
   staffName: string;
 }
 
+// ── Station session (localStorage — survives app close, recents clear) ───────
+
 export const getStationSession = (): StationSession | null => {
   try {
     const data = localStorage.getItem('stationSession');
     return data ? JSON.parse(data) : null;
-  } catch (e) {
+  } catch {
     return null;
   }
 };
@@ -27,11 +34,69 @@ export const clearStationSession = () => {
   localStorage.removeItem('stationSession');
 };
 
+// ── Refresh-token flow ────────────────────────────────────────────────────────
+// Called on every app open (Layout mount). Uses the stored refresh token to get
+// a fresh access JWT. If the session was force-loggedout, the server returns 401
+// and we clear the session so the user lands on the login screen.
+
+export async function tryRefreshSession(): Promise<boolean> {
+  const session = getStationSession();
+  if (!session?.refreshToken) return false;
+
+  try {
+    const res = await fetch('/api/auth/station-refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        refreshToken: session.refreshToken,
+        deviceId: session.deviceId,
+      }),
+    });
+
+    if (!res.ok) {
+      clearStationSession();
+      return false;
+    }
+
+    const data = await res.json() as { accessToken: string; refreshToken: string };
+    setStationSession({
+      ...session,
+      token: data.accessToken,
+      refreshToken: data.refreshToken,
+    });
+    return true;
+  } catch {
+    // Network error — keep existing session (might still work offline)
+    return false;
+  }
+}
+
+// ── Server-side logout ────────────────────────────────────────────────────────
+// Revokes the refresh token on the server, then clears localStorage.
+
+export async function logoutStation(): Promise<void> {
+  const session = getStationSession();
+  if (session?.refreshToken) {
+    try {
+      await fetch('/api/auth/station-logout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ refreshToken: session.refreshToken }),
+      });
+    } catch {
+      // Best-effort — clear locally regardless
+    }
+  }
+  clearStationSession();
+}
+
+// ── Staff session (sessionStorage — intentionally per-tab/per-visit) ─────────
+
 export const getStaffSession = (): StaffSession | null => {
   try {
     const data = sessionStorage.getItem('staffSession');
     return data ? JSON.parse(data) : null;
-  } catch (e) {
+  } catch {
     return null;
   }
 };

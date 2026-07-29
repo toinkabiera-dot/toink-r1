@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { sendPushNotification } from "../lib/fcm";
-import { eq, and, desc } from "drizzle-orm";
+import { eq, and, desc, gt } from "drizzle-orm";
 import {
   db,
   stationsTable,
@@ -10,6 +10,7 @@ import {
   stationDevicesTable,
   stationSettingsTable,
   adminSubaccountsTable,
+  stationSessionsTable,
 } from "@workspace/db";
 import { logger } from "../lib/logger";
 import bcrypt from "bcryptjs";
@@ -201,7 +202,38 @@ router.get("/admin/devices", async (req, res) => {
     ? await query.where(eq(stationDevicesTable.stationId, stationId))
     : await query;
 
-  return res.json(rows);
+  // Enrich each device with refresh-token session status
+  const now = new Date();
+  const activeSessions = await db
+    .select({
+      stationId: stationSessionsTable.stationId,
+      deviceId: stationSessionsTable.deviceId,
+      lastUsedAt: stationSessionsTable.lastUsedAt,
+      expiresAt: stationSessionsTable.expiresAt,
+    })
+    .from(stationSessionsTable)
+    .where(eq(stationSessionsTable.isRevoked, false));
+
+  const sessionMap = new Map<string, { lastUsedAt: Date; expiresAt: Date }>();
+  for (const s of activeSessions) {
+    if (s.expiresAt > now) {
+      sessionMap.set(`${s.stationId}:${s.deviceId}`, {
+        lastUsedAt: s.lastUsedAt,
+        expiresAt: s.expiresAt,
+      });
+    }
+  }
+
+  const enriched = rows.map((d) => {
+    const sess = sessionMap.get(`${d.stationId}:${d.deviceId}`);
+    return {
+      ...d,
+      hasActiveSession: !!sess,
+      sessionLastUsed: sess?.lastUsedAt ?? null,
+    };
+  });
+
+  return res.json(enriched);
 });
 
 router.post("/admin/devices/force-logout", async (req, res) => {
@@ -214,7 +246,7 @@ router.post("/admin/devices/force-logout", async (req, res) => {
   if (!stationId) return res.status(400).json({ error: "stationId required" });
 
   if (deviceId) {
-    // Force logout single device
+    // Force logout single device — mark inactive + revoke its refresh-token session
     await db
       .update(stationDevicesTable)
       .set({ isActive: false })
@@ -222,6 +254,15 @@ router.post("/admin/devices/force-logout", async (req, res) => {
         and(
           eq(stationDevicesTable.stationId, stationId),
           eq(stationDevicesTable.deviceId, deviceId),
+        ),
+      );
+    await db
+      .update(stationSessionsTable)
+      .set({ isRevoked: true })
+      .where(
+        and(
+          eq(stationSessionsTable.stationId, stationId),
+          eq(stationSessionsTable.deviceId, deviceId),
         ),
       );
     return res.json({ loggedOut: 1 });
@@ -232,6 +273,10 @@ router.post("/admin/devices/force-logout", async (req, res) => {
       .set({ isActive: false })
       .where(eq(stationDevicesTable.stationId, stationId))
       .returning();
+    await db
+      .update(stationSessionsTable)
+      .set({ isRevoked: true })
+      .where(eq(stationSessionsTable.stationId, stationId));
     return res.json({ loggedOut: result.length });
   }
 });

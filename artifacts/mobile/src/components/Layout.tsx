@@ -1,29 +1,96 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { RefreshCw } from 'lucide-react';
-import { getStationSession } from '@/lib/session';
+import { getStationSession, tryRefreshSession, clearStationSession } from '@/lib/session';
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
   const [spinning, setSpinning] = useState(false);
+  /**
+   * "initializing" is true while we verify the stored session on every app open.
+   * We show a splash screen instead of a flash of protected content or a premature
+   * redirect to login before the refresh attempt completes.
+   */
+  const [initializing, setInitializing] = useState(true);
 
   useEffect(() => {
+    let cancelled = false;
+
+    async function init() {
+      const session = getStationSession();
+
+      if (!session) {
+        // No session at all — go straight to login
+        if (!cancelled) {
+          setInitializing(false);
+          if (location !== '/login') setLocation('/login');
+        }
+        return;
+      }
+
+      if (session.refreshToken) {
+        // Validate / renew the access token on every app open.
+        // If the session was force-loggedout the server returns 401 and
+        // tryRefreshSession clears localStorage automatically.
+        const ok = await tryRefreshSession();
+        if (!cancelled) {
+          if (!ok && !getStationSession()) {
+            // Session was invalidated server-side → force to login
+            setLocation('/login');
+          } else if (location === '/login') {
+            setLocation('/dashboard');
+          }
+          setInitializing(false);
+        }
+      } else {
+        // Old-format session without a refreshToken (pre-upgrade) — trust as-is
+        if (!cancelled) {
+          setInitializing(false);
+          if (location === '/login') setLocation('/dashboard');
+        }
+      }
+    }
+
+    init();
+    return () => { cancelled = true; };
+  }, []); // Run once on mount
+
+  // After init, keep routing consistent when the user navigates
+  useEffect(() => {
+    if (initializing) return;
     const session = getStationSession();
     if (!session && location !== '/login') {
       setLocation('/login');
     } else if (session && location === '/login') {
       setLocation('/dashboard');
     }
-  }, [location, setLocation]);
+  }, [location, initializing]);
 
   function handleRefresh() {
     setSpinning(true);
     setTimeout(() => window.location.reload(), 300);
   }
 
+  // ── Splash / loading screen ───────────────────────────────────────────────
+  if (initializing) {
+    return (
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-background gap-5">
+        <div className="neumorphic w-24 h-24 rounded-full flex items-center justify-center">
+          <img src="/r1-logo.png" alt="R1 Loyalty" className="w-16 h-16 object-contain animate-pulse" />
+        </div>
+        <div className="text-center space-y-1">
+          <p className="text-base font-black text-foreground">R1 Loyalty</p>
+          <p className="text-xs text-muted-foreground">Checking session…</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="min-h-[100dvh] w-full bg-background text-foreground pb-safe">
       {children}
+
+      {/* Small refresh button — bottom-right corner */}
       <button
         onClick={handleRefresh}
         aria-label="Refresh app"
