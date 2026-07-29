@@ -89,6 +89,12 @@ export default function Login() {
         deviceId,
       });
 
+      // Ask the browser to protect our storage from auto-eviction
+      // (reduces the chance Android clears localStorage under low disk space)
+      if (navigator.storage && navigator.storage.persist) {
+        navigator.storage.persist().catch(() => {});
+      }
+
       setLocation('/dashboard');
     } catch {
       toast({

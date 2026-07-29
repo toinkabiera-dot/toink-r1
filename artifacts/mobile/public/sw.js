@@ -35,7 +35,11 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// ── Fetch: network-first for API; cache-first for everything else ─────────────
+// ── Fetch strategies ──────────────────────────────────────────────────────────
+// API      → network only (never serve stale data)
+// HTML/nav → network-first, cache fallback (fresh shell after each deploy,
+//            cached shell only when offline)
+// assets   → cache-first, network fallback (hashed filenames = safe to cache)
 self.addEventListener('fetch', (event) => {
   const { request } = event;
 
@@ -45,8 +49,34 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // For the app shell: try cache first, fall back to network.
+  // Navigations / HTML: network-first so a new deploy is picked up immediately.
+  if (request.mode === 'navigate' || request.destination === 'document') {
+    event.respondWith(
+      fetch(request)
+        .then((res) => {
+          const copy = res.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          return res;
+        })
+        .catch(() =>
+          caches.match(request).then((cached) => cached ?? caches.match('/mobile/index.html'))
+        )
+    );
+    return;
+  }
+
+  // Static assets: cache-first, fall back to network (and cache the result).
   event.respondWith(
-    caches.match(request).then((cached) => cached ?? fetch(request))
+    caches.match(request).then(
+      (cached) =>
+        cached ??
+        fetch(request).then((res) => {
+          if (res.ok && request.url.startsWith(self.location.origin)) {
+            const copy = res.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+          }
+          return res;
+        })
+    )
   );
 });

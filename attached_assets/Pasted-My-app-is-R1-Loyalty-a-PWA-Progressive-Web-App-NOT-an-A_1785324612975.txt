@@ -1,0 +1,37 @@
+My app is R1 Loyalty — a PWA (Progressive Web App, NOT an APK) built in Replit. The problem: when a user logs in, then closes or swipes the app away from Android's recent apps list, they get logged out and are forced to log in again. This should NOT happen. I need the login session to persist indefinitely.
+Requirement: The user should ONLY be logged out when:
+They manually tap a "Log Out" button
+The app is uninstalled or its storage is manually cleared via Android Settings
+An admin forces a logout remotely (via our admin panel)
+Please implement ALL of the following — do not skip any step, and confirm each one is done:
+1. Token storage:
+Store the auth token (and refresh token, if used) in localStorage, NEVER in sessionStorage or an in-memory JS variable.
+Confirm and show me the exact line of code where the token is saved after login, so I can verify it uses localStorage.setItem(...).
+2. Auto-login on app start:
+On app startup/page load, BEFORE rendering the login screen, check localStorage for an existing valid token.
+If a valid token (or refresh token) exists, automatically log the user in — skip the login screen entirely.
+If no valid token exists, show the login screen.
+3. Refresh token flow (if using short-lived access tokens):
+Access token: short-lived (e.g. 15-60 minutes).
+Refresh token: long-lived (e.g. 1 year), and auto-renewed every time it's successfully used, so active users never see expiry.
+Store the refresh token server-side (in the database) linked to the user/device, so it can be individually revoked later.
+4. Service worker — must NOT serve stale cached code after a deploy:
+Use a version-stamped cache name that changes on every deploy (e.g. via timestamp or build hash), so old caches are automatically invalidated.
+Call self.skipWaiting() in the install event so the new service worker activates immediately instead of waiting for all tabs to close.
+Call clients.claim() in the activate event so it takes control of already-open tabs right away.
+In the activate event, delete all old cache versions so nothing stale can ever be served.
+Show me the full updated sw.js file so I can confirm this is correctly implemented.
+5. Persistent storage request:
+After a successful login, call navigator.storage.persist() if supported, to reduce the chance of the browser auto-evicting storage under low disk space.
+6. Logout button:
+Add a visible "Log Out" button in the mobile web UI (currently missing).
+On tap, it must clear the token(s) from localStorage AND invalidate the session/refresh token server-side in the database.
+7. Admin force-logout:
+In the admin panel, add a "Force Logout" action per user or per device.
+This should delete/invalidate that user's refresh token record in the database.
+The mobile PWA must check token validity against the database on every refresh attempt — if the admin revoked it, the refresh must fail and the PWA must redirect to the login screen.
+After implementing all of the above, please also tell me:
+Exactly which files you modified
+The full contents of the updated sw.js
+The full contents of the login/auth code where the token is set and checked
+Do not summarize — show me the actual code so I can verify nothing was skipped.

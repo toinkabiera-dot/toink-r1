@@ -54,7 +54,11 @@ export async function tryRefreshSession(): Promise<boolean> {
     });
 
     if (!res.ok) {
-      clearStationSession();
+      // Only clear the session when the server explicitly rejected the token
+      // (revoked / expired). Transient server errors (5xx) must NOT log out.
+      if (res.status === 401 || res.status === 403) {
+        clearStationSession();
+      }
       return false;
     }
 

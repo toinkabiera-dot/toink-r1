@@ -33,6 +33,10 @@
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
           navigator.serviceWorker.register('/mobile/sw.js', { scope: '/mobile/' })
+            .then(function (reg) {
+              // Check for a new deploy on every app open
+              reg.update();
+            })
             .catch(function (err) {
               console.warn('SW registration failed:', err);
             });
