@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { useStationLogin } from '@workspace/api-client-react';
 import { setStationSession } from '@/lib/session';
@@ -7,6 +7,8 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/hooks/use-toast';
 import { Loader2 } from 'lucide-react';
+import { signInWithCustomToken } from 'firebase/auth';
+import { firebaseAuth } from '@/lib/firebase';
 
 // ── Device fingerprinting ────────────────────────────────────────────────
 
@@ -127,6 +129,14 @@ export default function Login() {
       // (reduces the chance Android clears localStorage under low disk space)
       if (navigator.storage && navigator.storage.persist) {
         navigator.storage.persist().catch(() => {});
+      }
+
+      // Sign into Firebase with the custom token for extra browserLocalPersistence
+      // (best-effort — JWT refresh-token session works even if this fails)
+      if (data.firebaseToken) {
+        signInWithCustomToken(firebaseAuth, data.firebaseToken).catch((err) => {
+          console.warn('[Firebase] Custom token sign-in failed:', err);
+        });
       }
 
       setLocation('/dashboard');

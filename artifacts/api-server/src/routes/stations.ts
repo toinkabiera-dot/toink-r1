@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { db, stationsTable } from "@workspace/db";
 import { CreateStationBody, UpdateStationBody } from "@workspace/api-zod";
 import { sendPushNotification } from "../lib/fcm";
+import { getFirebaseAuth } from "../lib/firebase-admin";
 
 const router = Router();
 
@@ -36,6 +37,23 @@ router.post("/stations", async (req, res) => {
     `Station "${station.name}" has been added to the system.`,
     { type: "new_station", stationId: String(station.id) },
   ).catch(() => {});
+
+  // Sync to Firebase Auth — best-effort, Postgres is the source of truth
+  try {
+    const fbAuth = getFirebaseAuth();
+    if (fbAuth) {
+      await fbAuth.createUser({
+        uid: `station-${station.id}`,
+        email: `${parsed.data.username}@r1station.internal`,
+        password: parsed.data.password,
+        displayName: station.name,
+      });
+      console.info(`[Firebase] Station user created: station-${station.id}`);
+    }
+  } catch (err) {
+    console.warn("[Firebase] Station user creation failed (non-fatal):", err);
+  }
+
   return res.status(201).json(station);
 });
 

@@ -14,6 +14,7 @@ import {
 import { StationLoginBody, AdminLoginBody, VerifyPinBody } from "@workspace/api-zod";
 import { signStationToken, signAdminToken } from "../lib/jwt";
 import { sendPushNotification } from "../lib/fcm";
+import { getFirebaseAuth } from "../lib/firebase-admin";
 
 // ── Refresh-token helpers ────────────────────────────────────────────────────
 
@@ -157,6 +158,18 @@ router.post("/auth/station-login", async (req, res) => {
   const effectiveDeviceId = deviceId ?? "unknown";
   const refreshToken = await createSession(safeStation.id, effectiveDeviceId);
 
+  // Generate Firebase custom token so the mobile PWA can sign into Firebase
+  // with browserLocalPersistence (best-effort — doesn't block login on failure)
+  let firebaseToken: string | undefined;
+  try {
+    const fbAuth = getFirebaseAuth();
+    if (fbAuth) {
+      firebaseToken = await fbAuth.createCustomToken(`station-${safeStation.id}`);
+    }
+  } catch (err) {
+    console.warn("[Firebase] Custom token generation failed:", err);
+  }
+
   return res.json({
     station: {
       id: safeStation.id,
@@ -166,6 +179,7 @@ router.post("/auth/station-login", async (req, res) => {
     },
     accessToken,
     refreshToken,
+    ...(firebaseToken ? { firebaseToken } : {}),
   });
 });
 

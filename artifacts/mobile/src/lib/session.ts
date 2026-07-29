@@ -76,10 +76,12 @@ export async function tryRefreshSession(): Promise<boolean> {
 }
 
 // ── Server-side logout ────────────────────────────────────────────────────────
-// Revokes the refresh token on the server, then clears localStorage.
+// Revokes the refresh token on the server, signs out of Firebase, then clears localStorage.
 
 export async function logoutStation(): Promise<void> {
   const session = getStationSession();
+
+  // 1. Revoke refresh token server-side
   if (session?.refreshToken) {
     try {
       await fetch('/api/auth/station-logout', {
@@ -91,6 +93,16 @@ export async function logoutStation(): Promise<void> {
       // Best-effort — clear locally regardless
     }
   }
+
+  // 2. Sign out of Firebase (clears browserLocalPersistence session)
+  try {
+    const { signOut } = await import('firebase/auth');
+    const { firebaseAuth } = await import('./firebase');
+    await signOut(firebaseAuth);
+  } catch {
+    // Best-effort — don't block logout if Firebase is unavailable
+  }
+
   clearStationSession();
 }
 

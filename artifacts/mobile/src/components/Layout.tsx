@@ -20,7 +20,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       const session = getStationSession();
 
       if (!session) {
-        // No session at all — go straight to login
+        // No local session at all — go straight to login
         if (!cancelled) {
           setInitializing(false);
           if (location !== '/login') setLocation('/login');
@@ -29,13 +29,9 @@ export function Layout({ children }: { children: React.ReactNode }) {
       }
 
       if (session.refreshToken) {
-        // Validate / renew the access token on every app open.
-        // If the session was force-loggedout the server returns 401 and
-        // tryRefreshSession clears localStorage automatically.
         const ok = await tryRefreshSession();
         if (!cancelled) {
           if (!ok && !getStationSession()) {
-            // Session was invalidated server-side → force to login
             setLocation('/login');
           } else if (location === '/login') {
             setLocation('/dashboard');

@@ -76,6 +76,7 @@
     "zod": "catalog:"
   },
   "dependencies": {
+    "firebase": "^10.14.1",
     "html5-qrcode": "^2.3.8"
   }
 }
