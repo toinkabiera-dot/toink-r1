@@ -4,16 +4,6 @@ import { QRCodeSVG } from 'qrcode.react';
 import QRCode from 'qrcode';
 import { Home, Gift, Info, UserPlus, RefreshCw } from 'lucide-react';
 import './index.css';
-import { firebaseAuth } from './lib/firebase';
-import {
-  onAuthStateChanged,
-  signInWithPhoneNumber,
-  RecaptchaVerifier,
-  signOut as firebaseSignOut,
-  type ConfirmationResult,
-  type User,
-} from 'firebase/auth';
-
 // ── Types ─────────────────────────────────────────────────────────────────
 
 interface Customer {
@@ -368,15 +358,6 @@ function HomeTab() {
   const dlBtnRef = useRef<HTMLButtonElement>(null);
   const [bloggerUrl, setBloggerUrl] = useState('');
 
-  // ── Firebase Phone Auth state ─────────────────────────────────────────────
-  const [firebaseUser, setFirebaseUser] = useState<User | null>(null);
-  const [phoneStep, setPhoneStep] = useState<'idle' | 'phone' | 'otp'>('idle');
-  const [phoneInput, setPhoneInput] = useState('');
-  const [otpInput, setOtpInput] = useState('');
-  const [confirmResult, setConfirmResult] = useState<ConfirmationResult | null>(null);
-  const [phoneLoading, setPhoneLoading] = useState(false);
-  const [phoneError, setPhoneError] = useState('');
-  const recaptchaVerifier = useRef<RecaptchaVerifier | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -429,176 +410,12 @@ function HomeTab() {
     debounce.current = setTimeout(() => search(v), 400);
   }
 
-  // ── Firebase Phone Auth helpers ───────────────────────────────────────────
-
-  /** Check Firebase auth on mount — auto-load profile for returning users */
-  useEffect(() => {
-    const unsub = onAuthStateChanged(firebaseAuth, (user) => {
-      setFirebaseUser(user);
-      if (user?.phoneNumber) {
-        // Strip +63, convert to 09-format so the Postgres search matches
-        const local = '0' + user.phoneNumber.replace('+63', '');
-        setQuery(local);
-        search(local);
-      }
-    });
-    return unsub;
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  /** Auto-prepend +63 to a Philippine number entered by the user */
-  function normalizePhone(input: string): string {
-    const digits = input.replace(/\D/g, '');
-    if (digits.startsWith('0') && digits.length === 11) return '+63' + digits.slice(1);
-    if (digits.startsWith('63') && digits.length === 12) return '+' + digits;
-    if (digits.length === 10) return '+63' + digits;
-    return '+63' + digits;
-  }
-
-  async function handleSendOtp() {
-    setPhoneError('');
-    setPhoneLoading(true);
-    try {
-      if (!recaptchaVerifier.current) {
-        recaptchaVerifier.current = new RecaptchaVerifier(
-          firebaseAuth,
-          'recaptcha-container',
-          { size: 'invisible' },
-        );
-      }
-      const result = await signInWithPhoneNumber(
-        firebaseAuth,
-        normalizePhone(phoneInput),
-        recaptchaVerifier.current,
-      );
-      setConfirmResult(result);
-      setPhoneStep('otp');
-    } catch (err: unknown) {
-      setPhoneError((err as { message?: string })?.message ?? 'Failed to send OTP. Try again.');
-      // Reset verifier so it can be recreated on next attempt
-      recaptchaVerifier.current = null;
-    } finally {
-      setPhoneLoading(false);
-    }
-  }
-
-  async function handleVerifyOtp() {
-    if (!confirmResult) return;
-    setPhoneError('');
-    setPhoneLoading(true);
-    try {
-      await confirmResult.confirm(otpInput);
-      setPhoneStep('idle');
-      setOtpInput('');
-    } catch {
-      setPhoneError('Invalid OTP. Please try again.');
-    } finally {
-      setPhoneLoading(false);
-    }
-  }
-
-  async function handlePhoneSignOut() {
-    await firebaseSignOut(firebaseAuth).catch(() => {});
-    setFirebaseUser(null);
-    setSelected(null);
-    setQuery('');
-    setResults([]);
-    setPhoneStep('idle');
-  }
-
   return (
     <div className="flex flex-col gap-5">
       <div className="text-center pt-2">
         <h2 className="text-xl font-bold text-foreground">Find Your Profile</h2>
         <p className="text-sm text-muted-foreground mt-1">Search by full name or phone number</p>
       </div>
-
-      {/* ── Firebase phone auth ────────────────────────────────────────────── */}
-      {/* Invisible recaptcha anchor — must always be in the DOM */}
-      <div id="recaptcha-container" />
-
-      {firebaseUser ? (
-        /* Logged-in pill */
-        <div className="neumorphic-inset px-5 py-3 rounded-2xl flex items-center justify-between">
-          <div>
-            <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wide">Saved account</p>
-            <p className="text-sm font-bold text-foreground">{firebaseUser.phoneNumber}</p>
-          </div>
-          <button onClick={handlePhoneSignOut} className="text-xs text-destructive font-semibold underline">
-            Sign out
-          </button>
-        </div>
-      ) : (
-        /* Phone login card */
-        <div className="neumorphic p-4 space-y-3">
-          <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">📱 Quick access — save your profile</p>
-
-          {phoneStep === 'idle' && (
-            <button
-              onClick={() => setPhoneStep('phone')}
-              className="w-full h-11 rounded-2xl neumorphic-inset text-sm font-semibold text-foreground flex items-center justify-center gap-2 active:scale-[0.98] transition-transform"
-            >
-              Login with my phone number
-            </button>
-          )}
-
-          {phoneStep === 'phone' && (
-            <div className="space-y-2">
-              <div className="flex rounded-2xl overflow-hidden neumorphic-inset">
-                <span className="flex items-center px-3 text-sm font-bold text-muted-foreground bg-transparent border-r border-border/40">+63</span>
-                <input
-                  type="tel"
-                  inputMode="numeric"
-                  value={phoneInput}
-                  onChange={e => setPhoneInput(e.target.value.replace(/\D/g, '').slice(0, 10))}
-                  placeholder="9XXXXXXXXX"
-                  className="flex-1 h-11 bg-transparent px-3 text-base placeholder:text-muted-foreground/50 focus:outline-none"
-                />
-              </div>
-              {phoneError && <p className="text-xs text-destructive px-1">{phoneError}</p>}
-              <div className="flex gap-2">
-                <button onClick={() => { setPhoneStep('idle'); setPhoneError(''); }} className="flex-1 h-10 rounded-xl neumorphic text-sm text-muted-foreground">
-                  Cancel
-                </button>
-                <button
-                  disabled={phoneInput.length < 9 || phoneLoading}
-                  onClick={handleSendOtp}
-                  className="flex-1 h-10 rounded-xl bg-primary text-white font-bold text-sm disabled:opacity-50 active:scale-[0.97]"
-                >
-                  {phoneLoading ? '…' : 'Send OTP'}
-                </button>
-              </div>
-            </div>
-          )}
-
-          {phoneStep === 'otp' && (
-            <div className="space-y-2">
-              <p className="text-xs text-muted-foreground px-1">Enter the 6-digit code sent to +63{phoneInput}</p>
-              <input
-                type="tel"
-                inputMode="numeric"
-                value={otpInput}
-                onChange={e => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                placeholder="------"
-                className="w-full h-11 rounded-2xl neumorphic-inset bg-transparent px-5 text-xl text-center tracking-[0.5em] placeholder:text-muted-foreground/30 focus:outline-none focus:ring-2 focus:ring-primary"
-              />
-              {phoneError && <p className="text-xs text-destructive px-1">{phoneError}</p>}
-              <div className="flex gap-2">
-                <button onClick={() => { setPhoneStep('phone'); setOtpInput(''); setPhoneError(''); }} className="flex-1 h-10 rounded-xl neumorphic text-sm text-muted-foreground">
-                  Back
-                </button>
-                <button
-                  disabled={otpInput.length !== 6 || phoneLoading}
-                  onClick={handleVerifyOtp}
-                  className="flex-1 h-10 rounded-xl bg-primary text-white font-bold text-sm disabled:opacity-50 active:scale-[0.97]"
-                >
-                  {phoneLoading ? '…' : 'Verify'}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
 
       {/* Search input */}
       <div className="relative">
