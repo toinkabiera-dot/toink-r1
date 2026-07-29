@@ -1,10 +1,10 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link, useLocation } from 'wouter';
 import { getStationSession } from '@/lib/session';
 import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCustomersQueryKey } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, Gauge, BarChart3, Zap, Settings } from 'lucide-react';
+import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, Gauge, BarChart3, Zap } from 'lucide-react';
 
 export default function Dashboard() {
   const station = getStationSession();
@@ -14,6 +14,20 @@ export default function Dashboard() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [sortBy, setSortBy] = useState<ListCustomersSortBy>('points');
   const [sortDir, setSortDir] = useState<ListCustomersSortDir>('desc');
+
+  // Triple-tap logo → Settings
+  const tapCountRef = useRef(0);
+  const tapTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleLogoTap = useCallback(() => {
+    tapCountRef.current += 1;
+    if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+    tapTimerRef.current = setTimeout(() => { tapCountRef.current = 0; }, 600);
+    if (tapCountRef.current >= 3) {
+      tapCountRef.current = 0;
+      if (tapTimerRef.current) clearTimeout(tapTimerRef.current);
+      setLocation('/settings');
+    }
+  }, [setLocation]);
 
   useEffect(() => {
     const handler = setTimeout(() => setDebouncedSearch(search), 500);
@@ -39,12 +53,10 @@ export default function Dashboard() {
           <div className="neumorphic w-9 h-9 rounded-xl flex items-center justify-center">
             <Zap className="w-4 h-4 text-primary" />
           </div>
-          <Link href="/settings">
-            <div className="neumorphic w-9 h-9 rounded-xl flex items-center justify-center cursor-pointer active:neumorphic-inset transition-all">
-              <Settings className="w-4 h-4 text-muted-foreground" />
-            </div>
-          </Link>
-          <div className="neumorphic w-10 h-10 rounded-full flex items-center justify-center overflow-hidden">
+          <div
+            className="neumorphic w-10 h-10 rounded-full flex items-center justify-center overflow-hidden cursor-pointer select-none"
+            onClick={handleLogoTap}
+          >
             <img src="/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
           </div>
         </div>
