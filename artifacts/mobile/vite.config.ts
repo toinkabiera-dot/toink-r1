@@ -1,8 +1,60 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
 import tailwindcss from "@tailwindcss/vite";
 import path from "path";
+import { readFileSync, writeFileSync } from "fs";
 import runtimeErrorOverlay from "@replit/vite-plugin-runtime-error-modal";
+
+/**
+ * Injects a build timestamp into public/sw.js so every deploy gets a
+ * unique cache name, forcing the browser to install the new service worker.
+ */
+function swVersionPlugin(): Plugin {
+  const version = Date.now().toString();
+  const swSrc = path.resolve(import.meta.dirname, "public/sw.js");
+
+  return {
+    name: "sw-version-inject",
+
+    // Dev: intercept requests for sw.js and serve the stamped version.
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        if (req.url && (req.url === "/mobile/sw.js" || req.url === "/sw.js")) {
+          try {
+            const content = readFileSync(swSrc, "utf-8").replace(
+              "__CACHE_VERSION__",
+              version,
+            );
+            res.setHeader("Content-Type", "application/javascript");
+            res.setHeader("Service-Worker-Allowed", "/mobile/");
+            res.end(content);
+          } catch {
+            next();
+          }
+        } else {
+          next();
+        }
+      });
+    },
+
+    // Build: rewrite the copied sw.js in the output directory.
+    closeBundle() {
+      const outSw = path.resolve(
+        import.meta.dirname,
+        "dist/public/sw.js",
+      );
+      try {
+        const content = readFileSync(outSw, "utf-8").replace(
+          "__CACHE_VERSION__",
+          version,
+        );
+        writeFileSync(outSw, content);
+      } catch {
+        // sw.js not present in output — nothing to stamp.
+      }
+    },
+  };
+}
 
 const rawPort = process.env.PORT;
 
@@ -32,6 +84,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     runtimeErrorOverlay(),
+    swVersionPlugin(),
     ...(process.env.NODE_ENV !== "production" &&
     process.env.REPL_ID !== undefined
       ? [
