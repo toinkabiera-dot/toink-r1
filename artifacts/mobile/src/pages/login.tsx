@@ -35,13 +35,47 @@ function detectBrandModel(): string {
   return 'Unknown Device';
 }
 
+/** Synchronously checks localStorage for an existing session.
+ *  Returns true if the session has a refresh token (server will validate it)
+ *  OR if it has an access token that hasn't expired yet.
+ *  Runs during the initial render so the form never flashes on screen. */
+function hasValidStoredSession(): boolean {
+  try {
+    const raw = localStorage.getItem('stationSession');
+    if (!raw) return false;
+    const session = JSON.parse(raw);
+    // Refresh token present → Layout will validate with server, trust it for now
+    if (session?.refreshToken) return true;
+    // No refresh token (legacy) → decode JWT and check exp
+    if (session?.token) {
+      const payload = JSON.parse(atob(session.token.split('.')[1]));
+      if (payload?.exp && payload.exp * 1000 > Date.now()) return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
 export default function Login() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const loginMutation = useStationLogin();
 
+  // Redirect immediately (before rendering the form) if a session already exists.
+  // useState initialiser runs synchronously — no flash of the login UI.
+  const [alreadyLoggedIn] = useState(() => hasValidStoredSession());
+
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
+
+  // Perform the navigation side-effect after mount
+  useEffect(() => {
+    if (alreadyLoggedIn) setLocation('/dashboard');
+  }, [alreadyLoggedIn, setLocation]);
+
+  // Don't render the form at all while redirecting
+  if (alreadyLoggedIn) return null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
