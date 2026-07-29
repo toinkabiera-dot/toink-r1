@@ -25,7 +25,6 @@ export default function Settings() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-background pb-8">
-
       {/* ── Header ── */}
       <div className="sticky top-0 z-10 px-4 pt-4 pb-3 bg-background neumorphic"
            style={{ borderRadius: 0 }}>
@@ -38,7 +37,6 @@ export default function Settings() {
           <h1 className="text-lg font-black text-foreground">Settings</h1>
         </div>
       </div>
-
       <div className="flex-1 px-4 pt-5 space-y-4">
 
         {/* ── Station info card ── */}
@@ -119,7 +117,7 @@ export default function Settings() {
             </div>
             <div>
               <p className="text-sm font-semibold text-foreground">Developer</p>
-              <p className="text-xs text-muted-foreground">Ndf and Sons Corp.</p>
+              <p className="text-xs text-muted-foreground">clarks blank abiera</p>
             </div>
           </div>
 
@@ -150,7 +148,6 @@ export default function Settings() {
         </p>
 
       </div>
-
       {/* ── Logout confirmation overlay ── */}
       {showLogoutConfirm && (
         <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4 bg-black/40 backdrop-blur-sm">
