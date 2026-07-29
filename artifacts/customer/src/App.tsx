@@ -2,7 +2,7 @@ import { useState, useEffect, useRef } from 'react';
 import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import QRCode from 'qrcode';
-import { Home, Gift, Info, UserPlus } from 'lucide-react';
+import { Home, Gift, Info, UserPlus, RefreshCw } from 'lucide-react';
 import './index.css';
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -842,16 +842,29 @@ const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
 
 export default function App() {
   const [tab, setTab] = useState<TabId>('home');
+  const [refreshSpinning, setRefreshSpinning] = useState(false);
+
+  function handleRefresh() {
+    setRefreshSpinning(true);
+    setTimeout(() => window.location.reload(), 300);
+  }
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-background max-w-md mx-auto relative">
       {/* Header */}
       <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10">
         <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" />
-        <div>
+        <div className="flex-1">
           <h1 className="text-base font-bold text-foreground leading-tight">R1 Loyalty</h1>
           <p className="text-xs text-muted-foreground leading-tight">Customer Portal</p>
         </div>
+        <button
+          onClick={handleRefresh}
+          aria-label="Refresh app"
+          className="w-9 h-9 flex items-center justify-center bg-background rounded-xl shadow-neumorphic text-muted-foreground hover:text-primary transition-colors shrink-0"
+        >
+          <RefreshCw className={`w-4 h-4 ${refreshSpinning ? 'animate-spin' : ''}`} />
+        </button>
       </header>
 
       {/* Content */}

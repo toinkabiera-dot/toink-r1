@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
-import { LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, Smartphone, UserCog, Gauge, Menu, X, LogOut } from "lucide-react";
+import { LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, Smartphone, UserCog, Gauge, Menu, X, LogOut, RefreshCw } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
 interface LayoutProps {
@@ -12,7 +12,13 @@ export function Layout({ children }: LayoutProps) {
   const { isMaster, permissions, logout } = useAuth();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [mobileMenuHidden, setMobileMenuHidden] = useState(false);
+  const [refreshSpinning, setRefreshSpinning] = useState(false);
   const lastScrollY = useRef(0);
+
+  function handleRefresh() {
+    setRefreshSpinning(true);
+    setTimeout(() => window.location.reload(), 300);
+  }
 
   const navItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -139,6 +145,15 @@ export function Layout({ children }: LayoutProps) {
       <main className="flex-1 p-6 md:p-10 max-w-7xl mx-auto w-full max-md:pt-20">
         {children}
       </main>
+
+      {/* Refresh button — fixed bottom-right */}
+      <button
+        onClick={handleRefresh}
+        aria-label="Refresh app"
+        className="fixed bottom-6 right-4 z-50 w-10 h-10 flex items-center justify-center bg-card rounded-2xl shadow-neumorphic text-muted-foreground hover:text-primary transition-colors"
+      >
+        <RefreshCw className={`w-4 h-4 ${refreshSpinning ? 'animate-spin' : ''}`} />
+      </button>
     </div>
   );
 }
