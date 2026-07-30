@@ -3,12 +3,12 @@ importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js
 importScripts('https://www.gstatic.com/firebasejs/10.12.0/firebase-messaging-compat.js');
 
 firebase.initializeApp({
-  "apiKey": "AIzaSyD7c9Q5IAe-eOLxPxh9WYFonn1Ao4icpLU",
-  "authDomain": "r1loyalty.firebaseapp.com",
-  "projectId": "r1loyalty",
-  "storageBucket": "r1loyalty.firebasestorage.app",
-  "messagingSenderId": "598963410126",
-  "appId": "1:786052455535:web:63138707ff6d6057c4419a"
+  "apiKey": "AIzaSyA0xIHqIWxXu62nk3kesk5byPoDUHCXGgg",
+  "authDomain": "r1loyalty-2c3e7.firebaseapp.com",
+  "projectId": "r1loyalty-2c3e7",
+  "storageBucket": "r1loyalty-2c3e7.firebasestorage.app",
+  "messagingSenderId": "546293360305",
+  "appId": "1:546293360305:web:c91674730a9aced7c5e490"
 });
 
 const messaging = firebase.messaging();

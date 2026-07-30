@@ -106,11 +106,11 @@ export async function logoutStation(): Promise<void> {
   clearStationSession();
 }
 
-// ── Staff session (sessionStorage — intentionally per-tab/per-visit) ─────────
+// ── Staff session (localStorage — persists across tab closes and app restarts) ──
 
 export const getStaffSession = (): StaffSession | null => {
   try {
-    const data = sessionStorage.getItem('staffSession');
+    const data = localStorage.getItem('staffSession');
     return data ? JSON.parse(data) : null;
   } catch {
     return null;
@@ -118,9 +118,9 @@ export const getStaffSession = (): StaffSession | null => {
 };
 
 export const setStaffSession = (session: StaffSession) => {
-  sessionStorage.setItem('staffSession', JSON.stringify(session));
+  localStorage.setItem('staffSession', JSON.stringify(session));
 };
 
 export const clearStaffSession = () => {
-  sessionStorage.removeItem('staffSession');
+  localStorage.removeItem('staffSession');
 };
