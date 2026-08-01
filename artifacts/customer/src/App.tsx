@@ -4,6 +4,7 @@ import { QRCodeSVG } from 'qrcode.react';
 import QRCode from 'qrcode';
 import { Home, Gift, Info, UserPlus, RefreshCw } from 'lucide-react';
 import './index.css';
+import MessengerBanner from '@/components/MessengerBanner';
 // ── Types ─────────────────────────────────────────────────────────────────
 
 interface Customer {
@@ -919,6 +920,9 @@ export default function App() {
           <RefreshCw className={`w-4 h-4 ${refreshSpinning ? 'animate-spin' : ''}`} />
         </button>
       </header>
+
+      {/* In-app browser warning (Messenger / Facebook WebView) */}
+      <MessengerBanner />
 
       {/* Content */}
       <main className="flex-1 overflow-y-auto px-4 py-4 pb-24">
