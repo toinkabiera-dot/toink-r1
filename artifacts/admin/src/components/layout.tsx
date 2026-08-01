@@ -195,14 +195,16 @@ export function Layout({ children }: LayoutProps) {
             </div>
           </div>
 
-          {/* Logo icon only — visible when collapsed */}
-          <div
-            className={`absolute left-1/2 -translate-x-1/2 transition-all duration-300 ${
+          {/* Logo icon only — visible when collapsed, click to expand */}
+          <button
+            onClick={toggleSidebar}
+            aria-label="Expand sidebar"
+            className={`absolute left-1/2 -translate-x-1/2 transition-all duration-300 rounded-xl p-0.5 hover:bg-secondary/60 ${
               sidebarExpanded ? "opacity-0 pointer-events-none" : "opacity-100"
             }`}
           >
             <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
-          </div>
+          </button>
         </div>
 
         {/* ── Nav ─────────────────────────────────────────────────────────── */}
