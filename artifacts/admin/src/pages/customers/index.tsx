@@ -660,8 +660,7 @@ export default function Customers() {
           )}
         </div>
 
-        {/* Desktop table (md and up) — master admin only */}
-        {isMaster && (
+        {/* Desktop table (md and up) */}
         <div className="hidden md:block neumorphic p-0 overflow-hidden rounded-3xl">
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
@@ -813,7 +812,6 @@ export default function Customers() {
             </table>
           </div>
         </div>
-        )}
 
         </>
         )}
