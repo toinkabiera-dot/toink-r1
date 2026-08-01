@@ -21,6 +21,22 @@ const router = Router();
 
 // ── Helpers ──────────────────────────────────────────────────────────────
 
+/** Accepts either the HQ master password OR any active sub-account's password. */
+async function verifyAdminOrSubPassword(input: string | undefined): Promise<boolean> {
+  if (!input) return false;
+  if (await verifyMasterPassword(input)) return true;
+  // Check every active sub-account
+  const accounts = await db
+    .select({ passwordHash: adminSubaccountsTable.passwordHash, password: adminSubaccountsTable.password })
+    .from(adminSubaccountsTable)
+    .where(eq(adminSubaccountsTable.isActive, true));
+  for (const acc of accounts) {
+    if (acc.passwordHash && await bcrypt.compare(input, acc.passwordHash)) return true;
+    if (!acc.passwordHash && acc.password === input) return true; // legacy plaintext fallback
+  }
+  return false;
+}
+
 function generateQrCode(): string {
   return `R1-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
 }
@@ -118,7 +134,7 @@ router.post("/rewards", async (req, res) => {
     pointsRequired?: number;
     description?: string;
   };
-  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyAdminOrSubPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (!name || typeof pointsRequired !== "number") {
     return res.status(400).json({ error: "name and pointsRequired are required" });
   }
@@ -140,7 +156,7 @@ router.put("/rewards/:id", async (req, res) => {
     description?: string;
     isActive?: boolean;
   };
-  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyAdminOrSubPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   const updates: Record<string, unknown> = {};
   if (name !== undefined) updates.name = name;
   if (imageUrl !== undefined) updates.imageUrl = imageUrl;
@@ -156,7 +172,7 @@ router.delete("/rewards/:id", async (req, res) => {
   const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
   const { password } = req.body as { password?: string };
-  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyAdminOrSubPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   const [deleted] = await db.delete(rewardsTable).where(eq(rewardsTable.id, id)).returning();
   if (!deleted) return res.status(404).json({ error: "Reward not found" });
   return res.json({ deleted: true });

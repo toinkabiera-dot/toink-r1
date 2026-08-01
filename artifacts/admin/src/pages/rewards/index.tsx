@@ -249,7 +249,7 @@ export default function RewardsPage() {
             {form.imageUrl && <img src={form.imageUrl} alt="Preview" className="w-full h-28 object-cover rounded-2xl mt-1" />}
           </div>
           <div className="space-y-1.5">
-            <Label className="text-sm font-semibold">HQ Admin Password *</Label>
+            <Label className="text-sm font-semibold">Admin / Sub-Account Password *</Label>
             <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Required" className="h-11 rounded-2xl neumorphic-inset border-none bg-background px-4" />
           </div>
           <Button onClick={handleSave} disabled={saving} className="w-full h-11 rounded-2xl bg-primary text-primary-foreground font-bold">
@@ -264,7 +264,7 @@ export default function RewardsPage() {
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">Delete <strong>{deleteTarget?.name}</strong>? This cannot be undone.</p>
           <div className="space-y-1.5">
-            <Label className="text-sm font-semibold">HQ Admin Password</Label>
+            <Label className="text-sm font-semibold">Admin / Sub-Account Password</Label>
             <Input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Required" className="h-11 rounded-2xl neumorphic-inset border-none bg-background px-4" />
           </div>
           <div className="flex gap-3">
