@@ -104,56 +104,56 @@ export default function Dashboard() {
                   const timeStr = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
                   const dateStr = dt.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
                   return (
-                    <div key={tx.id} className={`rounded-xl p-2 border transition-colors ${isEarn ? 'bg-green-50/60 border-green-200/60 dark:bg-green-950/20 dark:border-green-800/40' : 'bg-orange-50/60 border-orange-200/60 dark:bg-orange-950/20 dark:border-orange-800/40'}`}>
+                    <div key={tx.id} className={`rounded-2xl p-3 border transition-colors ${isEarn ? 'bg-green-50/60 border-green-200/60 dark:bg-green-950/20 dark:border-green-800/40' : 'bg-orange-50/60 border-orange-200/60 dark:bg-orange-950/20 dark:border-orange-800/40'}`}>
                       {/* Row 1: badge + pts + time/date */}
-                      <div className="flex items-center justify-between gap-1 mb-1">
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <div className={`w-5 h-5 rounded-full flex items-center justify-center shrink-0 ${isEarn ? 'bg-green-500 text-white' : 'bg-orange-500 text-white'}`}>
-                            {isEarn ? <TrendingUp size={10} /> : <TrendingDown size={10} />}
+                      <div className="flex items-center justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${isEarn ? 'bg-green-500 text-white' : 'bg-orange-500 text-white'}`}>
+                            {isEarn ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
                           </div>
                           <span className={`text-xs font-bold shrink-0 ${isEarn ? 'text-green-700 dark:text-green-400' : 'text-orange-700 dark:text-orange-400'}`}>
                             {isEarn ? '+' : '−'}{pts} pts
                           </span>
                           {isEarn && tx.fuelType && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] bg-background/70 border border-border/50 rounded-full px-1.5 py-px text-muted-foreground shrink-0">
-                              <Fuel size={8} />{tx.fuelType}
+                            <span className="inline-flex items-center gap-1 text-[11px] bg-background/70 border border-border/50 rounded-full px-2 py-px text-muted-foreground shrink-0">
+                              <Fuel size={9} />{tx.fuelType}
                             </span>
                           )}
                           {!isEarn && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] bg-background/70 border border-border/50 rounded-full px-1.5 py-px text-muted-foreground shrink-0">
+                            <span className="inline-flex items-center gap-1 text-[11px] bg-background/70 border border-border/50 rounded-full px-2 py-px text-muted-foreground shrink-0">
                               Redeemed
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 shrink-0">
-                          <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground">
-                            <Clock size={8} />{timeStr}
+                        <div className="flex flex-col items-end shrink-0">
+                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <Clock size={9} />{timeStr}
                           </span>
-                          <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground">
-                            <Calendar size={8} />{dateStr}
+                          <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                            <Calendar size={9} />{dateStr}
                           </span>
                         </div>
                       </div>
                       {/* Row 2: customer name + phone */}
-                      <div className="flex items-center gap-1 mb-0.5">
-                        <User size={9} className="text-muted-foreground shrink-0" />
-                        <span className="text-[10px] font-semibold text-foreground truncate">{tx.customerName || '—'}</span>
+                      <div className="flex items-center gap-1.5 mb-1.5">
+                        <User size={11} className="text-muted-foreground shrink-0" />
+                        <span className="text-xs font-semibold text-foreground truncate">{tx.customerName || '—'}</span>
                         {(tx as any).customerPhone && (
-                          <span className="text-[10px] text-muted-foreground shrink-0">· {(tx as any).customerPhone}</span>
+                          <span className="text-[11px] text-muted-foreground shrink-0">· {(tx as any).customerPhone}</span>
                         )}
                       </div>
                       {/* Row 3: staff + station + balance */}
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-px">
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                         {tx.staffName && (
-                          <span className="text-[10px] text-muted-foreground">
+                          <span className="text-[11px] text-muted-foreground">
                             Staff: <span className="font-medium text-foreground">{tx.staffName}</span>
                           </span>
                         )}
-                        <span className="inline-flex items-center gap-0.5 text-[10px] text-muted-foreground">
-                          <MapPin size={8} />
+                        <span className="inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                          <MapPin size={9} />
                           <span className="font-medium text-foreground">{(tx as any).stationName || `Station ${tx.stationId}`}</span>
                         </span>
-                        <span className="text-[10px] text-muted-foreground">
+                        <span className="text-[11px] text-muted-foreground">
                           Bal: <span className="font-medium text-foreground">{tx.balanceAfter} pts</span>
                         </span>
                       </div>
