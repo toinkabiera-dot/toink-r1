@@ -165,7 +165,7 @@ export default function SubaccountsPage() {
         username: form.username,
         fullName: form.fullName,
         permissionsJson: form.permissions,
-        allowedStations: form.allowedStations,
+        allowedStations: [],
       };
       if (form.accountPassword) body.accountPassword = form.accountPassword;
 
@@ -487,22 +487,6 @@ export default function SubaccountsPage() {
           <div className="space-y-1.5">
             <Label className="text-sm font-semibold">{editing ? "New Password (leave blank to keep)" : "Password *"}</Label>
             <Input type="password" value={form.accountPassword} onChange={(e) => setForm((f) => ({ ...f, accountPassword: e.target.value }))} placeholder={editing ? "Leave blank to keep current" : "Account password"} className="h-11 rounded-2xl neumorphic-inset border-none bg-background px-4" />
-          </div>
-
-          <div className="space-y-2">
-            <Label className="text-sm font-semibold">Stations this account can see</Label>
-            {!stations || stations.length === 0 ? (
-              <p className="text-sm text-muted-foreground">No stations found</p>
-            ) : (
-              <div className="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                {stations.map((s) => (
-                  <label key={s.id} className="flex items-center gap-3 neumorphic-inset rounded-xl px-3 py-2 cursor-pointer">
-                    <input type="checkbox" checked={form.allowedStations.includes(s.id)} onChange={() => toggleStation(s.id)} className="w-4 h-4 accent-primary" />
-                    <span className="text-sm font-medium text-foreground">{s.name}</span>
-                  </label>
-                ))}
-              </div>
-            )}
           </div>
 
           <div className="space-y-2">
