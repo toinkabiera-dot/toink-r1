@@ -666,7 +666,7 @@ export default function Customers() {
             <table className="w-full text-sm text-left">
               <thead className="border-b border-border/50">
                 <tr className="bg-background/40">
-                  {canEditCustomers && (
+                  {isMaster && (
                     <th className={`${thClass} rounded-tl-3xl w-10`}>
                       <Checkbox
                         checked={allVisibleSelected}
@@ -703,7 +703,7 @@ export default function Customers() {
                 {isLoading ? (
                   Array(6).fill(0).map((_, i) => (
                     <tr key={i} className="border-b border-border/30">
-                      {Array(canEditCustomers ? 9 : 7).fill(0).map((_, j) => (
+                      {Array(isMaster ? 9 : canEditCustomers ? 8 : 7).fill(0).map((_, j) => (
                         <td key={j} className={tdClass}>
                           <Skeleton className="h-5 w-full max-w-[120px]" />
                         </td>
@@ -712,7 +712,7 @@ export default function Customers() {
                   ))
                 ) : customers?.length === 0 ? (
                   <tr>
-                    <td colSpan={canEditCustomers ? 9 : 7} className="py-20 text-center">
+                    <td colSpan={isMaster ? 9 : canEditCustomers ? 8 : 7} className="py-20 text-center">
                       <Users className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
                       <p className="text-muted-foreground font-semibold">No customers found</p>
                       {(searchTerm || selectedStationId !== undefined) && (
@@ -727,7 +727,7 @@ export default function Customers() {
                       className={`border-b border-border/30 last:border-0 hover:bg-primary/5 transition-colors ${idx % 2 === 0 ? "" : "bg-background/20"} ${selectedIds.has(customer.id) ? "bg-primary/5" : ""}`}
                     >
                       {/* Checkbox */}
-                      {canEditCustomers && (
+                      {isMaster && (
                         <td className={tdClass}>
                           <Checkbox
                             checked={selectedIds.has(customer.id)}
