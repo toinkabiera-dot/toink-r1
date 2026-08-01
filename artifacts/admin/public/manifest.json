@@ -1,12 +1,12 @@
 {
-  "name": "R1 Loyalty — HQ Admin",
+  "name": "R1 Loyalty Admin",
   "short_name": "R1 Admin",
   "description": "R1 Fuel/Oil headquarters loyalty system administration dashboard",
   "id": "com.r1gasstation.admin",
   "start_url": "/admin/",
   "scope": "/admin/",
   "display": "standalone",
-  "orientation": "landscape",
+  "orientation": "portrait",
   "background_color": "#F2F3F5",
   "theme_color": "#E31837",
   "icons": [

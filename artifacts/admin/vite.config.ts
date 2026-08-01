@@ -29,7 +29,7 @@ messaging.onBackgroundMessage(function(payload) {
   var title   = (payload.notification && payload.notification.title) || 'R1 Loyalty Alert';
   var options = {
     body: (payload.notification && payload.notification.body) || '',
-    icon: '/admin/icon-192.png',
+    icon: '/admin/admin-icon-192.png',
     tag:  'r1-loyalty',
     data: payload.data || {},
   };

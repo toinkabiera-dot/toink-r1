@@ -2,31 +2,115 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
-    <title>R1 Loyalty — Admin Web</title>
-    <meta name="description" content="R1 Loyalty — Admin Web — built on Replit. Update this description to reflect the app." />
-    <meta name="robots" content="index, follow" />
-    <meta property="og:title" content="R1 Loyalty — Admin Web" />
-    <meta property="og:description" content="R1 Loyalty — Admin Web — built on Replit. Update this description to reflect the app." />
-    <meta property="og:type" content="website" />
-    <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="R1 Loyalty — Admin Web" />
-    <meta name="twitter:description" content="R1 Loyalty — Admin Web — built on Replit. Update this description to reflect the app." />
-    <link rel="icon" type="image/png" sizes="32x32" href="/admin/admin-icon-32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/admin/admin-icon-16.png" />
+
+    <!-- Viewport — viewport-fit=cover for iOS notch/safe-area support -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+
+    <title>R1 Loyalty — Admin</title>
+    <meta name="description" content="R1 Loyalty HQ administration dashboard" />
+    <meta name="robots" content="noindex, nofollow" />
+
+    <!-- ── PWA / Home-screen installation ─────────────────────────────── -->
     <link rel="manifest" href="/admin/manifest.json" />
+
+    <!-- Android Chrome / generic PWA -->
     <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="theme-color" content="#E31837" />
+
+    <!-- iOS Safari / Chrome -->
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="R1 Admin" />
     <link rel="apple-touch-icon" href="/admin/admin-icon-180.png" />
-    <meta name="theme-color" content="#E31837" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#E31837" media="(prefers-color-scheme: dark)" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <!-- iOS splash/startup images are orientation-independent;
+         the manifest orientation:portrait handles the lock for standalone mode -->
+
+    <!-- MIUI / UC Browser / legacy Android orientation hint -->
+    <meta name="x5-orientation" content="portrait" />
+    <meta name="screen-orientation" content="portrait" />
+    <meta name="browsermode" content="application" />
+
+    <!-- ── Favicon ─────────────────────────────────────────────────────── -->
+    <link rel="icon" type="image/png" sizes="32x32" href="/admin/admin-icon-32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/admin/admin-icon-16.png" />
+
+    <!-- ── Fonts ───────────────────────────────────────────────────────── -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+
+    <!-- ── Portrait lock (Web Orientation API — Android PWA standalone) ─ -->
+    <script>
+      (function () {
+        function lockPortrait() {
+          if (
+            screen &&
+            screen.orientation &&
+            typeof screen.orientation.lock === 'function'
+          ) {
+            screen.orientation.lock('portrait').catch(function () {
+              // Silently ignore — browser may not allow lock outside
+              // a user-gesture context or on desktop.
+            });
+          }
+        }
+        // Try immediately (works when launched as installed PWA)
+        lockPortrait();
+        // Also try after the first user interaction as a fallback
+        window.addEventListener('pointerdown', lockPortrait, { once: true });
+      })();
+    </script>
+
+    <!-- ── Portrait-only CSS guard ─────────────────────────────────────── -->
+    <!-- If the OS ignores the lock, show a "rotate back" overlay in landscape -->
+    <style>
+      @media screen and (orientation: landscape) and (max-height: 600px) {
+        #portrait-only-guard {
+          display: flex !important;
+        }
+      }
+      #portrait-only-guard {
+        display: none;
+        position: fixed;
+        inset: 0;
+        z-index: 99999;
+        background: #1a1a1a;
+        color: #fff;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 16px;
+        font-family: Inter, sans-serif;
+        text-align: center;
+        padding: 24px;
+      }
+      #portrait-only-guard svg {
+        width: 56px;
+        height: 56px;
+        opacity: 0.8;
+      }
+      #portrait-only-guard p {
+        font-size: 15px;
+        line-height: 1.5;
+        opacity: 0.85;
+        max-width: 260px;
+        margin: 0;
+      }
+    </style>
   </head>
   <body>
+    <!-- Landscape fallback overlay (hidden by default, shown via CSS above) -->
+    <div id="portrait-only-guard" aria-hidden="true">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5">
+        <rect x="5" y="2" width="14" height="20" rx="2" ry="2"/>
+        <path d="M12 18h.01"/>
+        <!-- Rotation arrow -->
+        <path d="M17 8a6 6 0 0 1-6 10" stroke-linecap="round"/>
+        <path d="M17 8l-2-2m2 2l2-2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <p>Please rotate your device to portrait mode to use R1 Admin.</p>
+    </div>
+
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
