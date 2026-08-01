@@ -90,7 +90,7 @@ export default function DevicesPage() {
   }
 
   async function forceLogout(stationId: number, deviceId?: string) {
-    const pw = prompt("Enter HQ Admin Password:");
+    const pw = prompt("Enter Admin / Sub-Account Password:");
     if (!pw) return;
     setSaving(true);
     try {

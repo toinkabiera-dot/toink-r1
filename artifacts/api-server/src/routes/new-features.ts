@@ -258,7 +258,8 @@ router.post("/admin/devices/force-logout", async (req, res) => {
     stationId?: number;
     deviceId?: string;
   };
-  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
+  // Accept master admin password OR any active sub-account password
+  if (!await verifyAdminOrSubPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (!stationId) return res.status(400).json({ error: "stationId required" });
 
   if (deviceId) {
