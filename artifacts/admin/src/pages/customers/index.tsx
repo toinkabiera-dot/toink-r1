@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
@@ -168,6 +169,9 @@ export default function Customers() {
   const [sortBy, setSortBy] = useState<ListAdminCustomersSortBy>("name");
   const [sortDir, setSortDir] = useState<ListAdminCustomersSortDir>("asc");
   const [stationDropdownOpen, setStationDropdownOpen] = useState(false);
+  const [viewMode, setViewMode] = useState<"customers" | "nameChanges">("customers");
+
+  const isMobile = useIsMobile();
 
   // Modal state
   const [modalMode, setModalMode] = useState<ModalMode>(null);
@@ -447,6 +451,30 @@ export default function Customers() {
 
         {/* Filters */}
         <div className="neumorphic p-5 flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+          {/* View mode radio circles */}
+          <div className="flex items-center gap-3">
+            <button
+              onClick={() => setViewMode("customers")}
+              className="flex items-center gap-2"
+              title="Show Customers"
+            >
+              <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all ${viewMode === "customers" ? "border-primary" : "border-muted-foreground/40"}`}>
+                {viewMode === "customers" && <span className="w-2 h-2 rounded-full bg-primary" />}
+              </span>
+              <span className="text-xs font-semibold text-muted-foreground hidden sm:inline">Customers</span>
+            </button>
+            <button
+              onClick={() => setViewMode("nameChanges")}
+              className="flex items-center gap-2"
+              title="Show Name Change Reports"
+            >
+              <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all ${viewMode === "nameChanges" ? "border-primary" : "border-muted-foreground/40"}`}>
+                {viewMode === "nameChanges" && <span className="w-2 h-2 rounded-full bg-primary" />}
+              </span>
+              <span className="text-xs font-semibold text-muted-foreground hidden sm:inline">Name Changes</span>
+            </button>
+          </div>
+
           {/* Station filter */}
           <div className="relative">
             <button
@@ -495,8 +523,8 @@ export default function Customers() {
           )}
         </div>
 
-        {/* Batch toolbar — only visible when sub-account has editCustomers permission */}
-        {canEditCustomers && (
+        {/* Batch toolbar — desktop only, customers view, with edit permission */}
+        {canEditCustomers && !isMobile && viewMode === "customers" && (
           <div className="neumorphic p-4 flex flex-wrap items-center gap-3">
             <button
               onClick={toggleSelectAll}
@@ -541,8 +569,99 @@ export default function Customers() {
           </div>
         )}
 
-        {/* Table */}
-        <div className="neumorphic p-0 overflow-hidden rounded-3xl">
+        {/* Customer list — viewMode === "customers" only */}
+        {viewMode === "customers" && (
+        <>
+
+        {/* Mobile cards (below md) */}
+        <div className="md:hidden flex flex-col gap-3">
+          {isLoading ? (
+            Array(4).fill(0).map((_, i) => (
+              <div key={i} className="neumorphic rounded-2xl p-4 space-y-3">
+                <div className="flex items-center gap-2.5">
+                  <Skeleton className="w-9 h-9 rounded-full" />
+                  <div className="flex-1 space-y-1.5">
+                    <Skeleton className="h-4 w-32" />
+                    <Skeleton className="h-3 w-24" />
+                  </div>
+                </div>
+                <Skeleton className="h-7 w-24" />
+                <div className="flex gap-2">
+                  <Skeleton className="h-6 w-16" />
+                  <Skeleton className="h-6 w-20" />
+                </div>
+              </div>
+            ))
+          ) : customers?.length === 0 ? (
+            <div className="neumorphic rounded-2xl py-16 text-center">
+              <Users className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
+              <p className="text-muted-foreground font-semibold">No customers found</p>
+              {(searchTerm || selectedStationId !== undefined) && (
+                <p className="text-xs text-muted-foreground mt-1">Try adjusting your filters</p>
+              )}
+            </div>
+          ) : (
+            customers?.map((customer) => (
+              <div
+                key={customer.id}
+                className={`neumorphic rounded-2xl p-4 ${selectedIds.has(customer.id) ? "ring-2 ring-primary" : ""}`}
+              >
+                {/* Header: avatar + name/phone + checkbox + kebab */}
+                <div className="flex items-center gap-2.5">
+                  {canEditCustomers && (
+                    <Checkbox
+                      checked={selectedIds.has(customer.id)}
+                      onCheckedChange={() => toggleSelectOne(customer.id)}
+                    />
+                  )}
+                  <div className="w-9 h-9 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
+                    {customer.fullName.charAt(0).toUpperCase()}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="font-semibold text-foreground text-sm truncate">{customer.fullName}</p>
+                    <p className="text-xs text-muted-foreground font-mono">{customer.phone}</p>
+                  </div>
+                  {canEditCustomers && (
+                    <KebabMenu
+                      customer={customer as AdminCustomerRow}
+                      onEdit={openEdit}
+                      onAdd={openAdd}
+                      onMinus={openMinus}
+                      onDelete={openDelete}
+                    />
+                  )}
+                </div>
+                {/* Points row */}
+                <div className="mt-3 flex items-baseline gap-2">
+                  <span className="text-2xl font-black text-primary">{Number(customer.points).toFixed(3)}</span>
+                  <span className="text-xs text-muted-foreground font-semibold">pts</span>
+                  {customer.pointsAddedToday > 0 && (
+                    <span className="inline-flex items-center text-xs font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-lg ml-1">
+                      +{Number(customer.pointsAddedToday).toFixed(3)} today
+                    </span>
+                  )}
+                </div>
+                {/* Detail pills */}
+                <div className="mt-2.5 flex flex-wrap gap-1.5">
+                  <span className="font-mono text-xs bg-background px-2 py-1 rounded-lg text-muted-foreground border border-border/50">
+                    {customer.qrCode}
+                  </span>
+                  <Badge variant="outline" className="border-border bg-background text-xs font-semibold">
+                    {customer.stationName}
+                  </Badge>
+                  {customer.staffToday && (
+                    <span className="text-xs text-muted-foreground bg-secondary/50 px-2 py-1 rounded-lg">
+                      {customer.staffToday}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+
+        {/* Desktop table (md and up) */}
+        <div className="hidden md:block neumorphic p-0 overflow-hidden rounded-3xl">
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-left">
               <thead className="border-b border-border/50">
@@ -694,8 +813,11 @@ export default function Customers() {
           </div>
         </div>
 
-        {/* Station customer-name audit report. This is separate from the existing
-            general customer edit flow so existing Admin behavior is unchanged. */}
+        </>
+        )}
+
+        {/* Name change report — viewMode === "nameChanges" only */}
+        {viewMode === "nameChanges" && (
         <div className="neumorphic p-0 overflow-hidden rounded-3xl">
           <div className="border-b border-border/50 px-5 py-4">
             <h2 className="text-lg font-bold text-foreground">Customer Name Change Reports</h2>
@@ -758,6 +880,8 @@ export default function Customers() {
             </table>
           </div>
         </div>
+        )}
+
       </div>
 
       {/* ── Edit Modal ──────────────────────────────────────────────────── */}
