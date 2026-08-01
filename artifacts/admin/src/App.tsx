@@ -1,5 +1,5 @@
 import { Switch, Route, Router as WouterRouter, Redirect } from "wouter";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
@@ -16,15 +16,45 @@ import Rewards from "@/pages/rewards/index";
 import Devices from "@/pages/devices/index";
 import Subaccounts from "@/pages/subaccounts/index";
 import FuelLevelDashboard from "@/pages/fuel-level/index";
-import { getAdminToken } from "@/lib/auth";
+import { getAdminToken, removeAdminToken } from "@/lib/auth";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
 
 setAuthTokenGetter(() => getAdminToken());
 
+/**
+ * Global 401 handler — fires when any query or mutation receives an
+ * Unauthorized response (expired / revoked token).  Clears the stored
+ * token and sends the admin to /login so they see a clean login screen
+ * instead of broken error states.  This is the ONLY automatic logout
+ * path; all other navigations require the admin to tap "Sign Out".
+ */
+function handleAuthError(error: unknown) {
+  const status = (error as { status?: number })?.status;
+  if (status === 401) {
+    // Only act if there's actually a token stored (avoids redirect loops
+    // on the login page itself where there is no token yet).
+    if (getAdminToken()) {
+      removeAdminToken();
+      // Hard redirect so React state is fully reset.
+      window.location.replace(
+        import.meta.env.BASE_URL
+          ? `${import.meta.env.BASE_URL.replace(/\/$/, "")}/login`
+          : "/admin/login",
+      );
+    }
+  }
+}
+
 const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: handleAuthError }),
+  mutationCache: new MutationCache({ onError: handleAuthError }),
   defaultOptions: {
     queries: {
-      retry: 1,
+      retry: (failureCount, error) => {
+        // Never retry 401s — the token is expired; retry won't help.
+        if ((error as { status?: number })?.status === 401) return false;
+        return failureCount < 1;
+      },
       staleTime: 0,
       gcTime: 0,
       refetchOnWindowFocus: true,

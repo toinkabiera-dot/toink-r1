@@ -40,9 +40,9 @@ export interface AdminTokenPayload {
   permissions: Record<string, boolean>;
 }
 
-/** Issue a signed JWT for an admin account. Expires in 8 hours. */
+/** Issue a signed JWT for an admin account. Expires in 30 days. */
 export function signAdminToken(payload: AdminTokenPayload): string {
-  return jwt.sign(payload, SECRET!, { expiresIn: "8h" });
+  return jwt.sign(payload, SECRET!, { expiresIn: "30d" });
 }
 
 /**
