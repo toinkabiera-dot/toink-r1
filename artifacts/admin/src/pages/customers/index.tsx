@@ -39,6 +39,7 @@ import {
   X,
   ShieldCheck,
   CheckSquare,
+  Edit2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -464,27 +465,29 @@ export default function Customers() {
 
         {/* Filters */}
         <div className="neumorphic p-5 flex flex-col sm:flex-row gap-4 items-start sm:items-center">
-          {/* View mode radio circles */}
-          <div className="flex items-center gap-3">
+          {/* View mode segmented pill */}
+          <div className="flex items-center neumorphic-inset rounded-2xl p-1 gap-1 shrink-0">
             <button
               onClick={() => setViewMode("customers")}
-              className="flex items-center gap-2"
-              title="Show Customers"
+              className={`flex items-center gap-2 px-4 h-9 rounded-xl text-sm font-semibold transition-all duration-200 ${
+                viewMode === "customers"
+                  ? "bg-primary text-white shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all ${viewMode === "customers" ? "border-primary" : "border-muted-foreground/40"}`}>
-                {viewMode === "customers" && <span className="w-2 h-2 rounded-full bg-primary" />}
-              </span>
-              <span className="text-xs font-semibold text-muted-foreground hidden sm:inline">Customers</span>
+              <Users className="w-3.5 h-3.5 shrink-0" />
+              <span>Customers</span>
             </button>
             <button
               onClick={() => setViewMode("nameChanges")}
-              className="flex items-center gap-2"
-              title="Show Name Change Reports"
+              className={`flex items-center gap-2 px-4 h-9 rounded-xl text-sm font-semibold transition-all duration-200 ${
+                viewMode === "nameChanges"
+                  ? "bg-primary text-white shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              <span className={`w-4 h-4 rounded-full border-2 flex items-center justify-center transition-all ${viewMode === "nameChanges" ? "border-primary" : "border-muted-foreground/40"}`}>
-                {viewMode === "nameChanges" && <span className="w-2 h-2 rounded-full bg-primary" />}
-              </span>
-              <span className="text-xs font-semibold text-muted-foreground hidden sm:inline">Name Changes</span>
+              <Edit2 className="w-3.5 h-3.5 shrink-0" />
+              <span>Name Changes</span>
             </button>
           </div>
 
