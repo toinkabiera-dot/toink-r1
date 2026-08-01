@@ -542,6 +542,7 @@ function HomeTab() {
 function RewardsTab() {
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [loading, setLoading] = useState(true);
+  const [zoomedImg, setZoomedImg] = useState<{ src: string; alt: string } | null>(null);
   const BASE = '';
 
   useEffect(() => {
@@ -551,6 +552,16 @@ function RewardsTab() {
       .catch(() => setRewards([]))
       .finally(() => setLoading(false));
   }, []);
+
+  // Lock body scroll when lightbox is open
+  useEffect(() => {
+    if (zoomedImg) {
+      document.body.style.overflow = 'hidden';
+    } else {
+      document.body.style.overflow = '';
+    }
+    return () => { document.body.style.overflow = ''; };
+  }, [zoomedImg]);
 
   return (
     <div className="flex flex-col gap-5">
@@ -572,7 +583,18 @@ function RewardsTab() {
           {rewards.map(r => (
             <div key={r.id} className="neumorphic overflow-hidden">
               {r.imageUrl && (
-                <img src={r.imageUrl} alt={r.name} className="w-full h-40 object-cover" />
+                <div
+                  className="relative overflow-hidden cursor-zoom-in"
+                  onClick={() => setZoomedImg({ src: r.imageUrl!, alt: r.name })}
+                >
+                  <img src={r.imageUrl} alt={r.name} className="w-full h-48 object-cover transition-transform duration-300 active:scale-95" />
+                  {/* Instagram-style subtle expand hint */}
+                  <div className="absolute bottom-2 right-2 bg-black/40 backdrop-blur-sm rounded-full p-1.5">
+                    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+                    </svg>
+                  </div>
+                </div>
               )}
               <div className="p-5">
                 <div className="flex items-start justify-between gap-2">
@@ -587,6 +609,37 @@ function RewardsTab() {
               </div>
             </div>
           ))}
+        </div>
+      )}
+
+      {/* ── Instagram-style image lightbox ── */}
+      {zoomedImg && (
+        <div
+          className="fixed inset-0 z-[9999] flex items-center justify-center"
+          style={{ backgroundColor: 'rgba(0,0,0,0.95)', animation: 'fadeInLightbox 0.2s ease' }}
+          onClick={() => setZoomedImg(null)}
+        >
+          {/* Close button */}
+          <button
+            className="absolute top-5 right-5 text-white/80 hover:text-white z-10 p-2"
+            onClick={() => setZoomedImg(null)}
+          >
+            <svg xmlns="http://www.w3.org/2000/svg" className="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+            </svg>
+          </button>
+          {/* Image — click stops propagation so only backdrop closes */}
+          <img
+            src={zoomedImg.src}
+            alt={zoomedImg.alt}
+            onClick={e => e.stopPropagation()}
+            className="max-w-full max-h-full object-contain select-none"
+            style={{ animation: 'zoomInImg 0.25s cubic-bezier(0.34,1.56,0.64,1)' }}
+          />
+          {/* Caption */}
+          <div className="absolute bottom-6 left-0 right-0 text-center text-white/70 text-sm font-medium px-6">
+            {zoomedImg.alt}
+          </div>
         </div>
       )}
     </div>
