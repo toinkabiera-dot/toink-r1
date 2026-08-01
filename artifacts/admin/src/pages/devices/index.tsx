@@ -309,57 +309,59 @@ export default function DevicesPage() {
           </div>
         )}
 
-        {/* ── Device limit settings ── */}
-        <div className="neumorphic p-6 rounded-3xl space-y-4">
-          <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
-            <Settings className="w-5 h-5 text-primary" /> Device Limit per Station
-          </h2>
-          <p className="text-sm text-muted-foreground">
-            Set how many devices can be logged in simultaneously per station (1–10)
-          </p>
-          {settings.length === 0 ? (
-            <p className="text-muted-foreground text-sm">No stations found.</p>
-          ) : (
-            <div className="space-y-3">
-              {settings.map((s) => (
-                <div
-                  key={s.stationId}
-                  className="neumorphic-inset rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div>
-                    <p className="font-semibold text-foreground text-sm">{s.stationName}</p>
-                    <p className="text-xs text-muted-foreground mt-0.5">
-                      {s.activeDeviceCount} / {s.maxDevices} devices active
-                    </p>
+        {/* ── Device limit settings — master admin only ── */}
+        {isMaster && (
+          <div className="neumorphic p-6 rounded-3xl space-y-4">
+            <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+              <Settings className="w-5 h-5 text-primary" /> Device Limit per Station
+            </h2>
+            <p className="text-sm text-muted-foreground">
+              Set how many devices can be logged in simultaneously per station (1–10)
+            </p>
+            {settings.length === 0 ? (
+              <p className="text-muted-foreground text-sm">No stations found.</p>
+            ) : (
+              <div className="space-y-3">
+                {settings.map((s) => (
+                  <div
+                    key={s.stationId}
+                    className="neumorphic-inset rounded-2xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div>
+                      <p className="font-semibold text-foreground text-sm">{s.stationName}</p>
+                      <p className="text-xs text-muted-foreground mt-0.5">
+                        {s.activeDeviceCount} / {s.maxDevices} devices active
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        value={limitEdits[s.stationId] ?? s.maxDevices}
+                        onChange={(e) =>
+                          setLimitEdits((prev) => ({
+                            ...prev,
+                            [s.stationId]: parseInt(e.target.value) || 3,
+                          }))
+                        }
+                        className="w-16 h-9 rounded-xl neumorphic-inset border-none bg-background px-3 text-sm font-bold text-center"
+                      />
+                      <Button
+                        size="sm"
+                        onClick={() => saveDeviceLimit(s.stationId)}
+                        disabled={saving}
+                        className="h-9 rounded-xl bg-primary text-primary-foreground font-bold"
+                      >
+                        Save
+                      </Button>
+                    </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="number"
-                      min={1}
-                      max={10}
-                      value={limitEdits[s.stationId] ?? s.maxDevices}
-                      onChange={(e) =>
-                        setLimitEdits((prev) => ({
-                          ...prev,
-                          [s.stationId]: parseInt(e.target.value) || 3,
-                        }))
-                      }
-                      className="w-16 h-9 rounded-xl neumorphic-inset border-none bg-background px-3 text-sm font-bold text-center"
-                    />
-                    <Button
-                      size="sm"
-                      onClick={() => saveDeviceLimit(s.stationId)}
-                      disabled={saving}
-                      className="h-9 rounded-xl bg-primary text-primary-foreground font-bold"
-                    >
-                      Save
-                    </Button>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
     </Layout>
   );
