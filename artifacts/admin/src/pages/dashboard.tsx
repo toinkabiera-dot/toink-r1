@@ -8,9 +8,8 @@ import {
   getGetStationsSummaryQueryKey
 } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
-import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Users, Store, Activity, Droplets, AlertTriangle } from "lucide-react";
+import { Users, Store, Activity, Droplets, AlertTriangle, TrendingUp, TrendingDown, User, Fuel, MapPin, Clock, Calendar } from "lucide-react";
 
 export default function Dashboard() {
   const [, setLocation] = useLocation();
@@ -91,29 +90,76 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Recent Alerts / Activity */}
+          {/* Live Feed */}
           <div className="flex flex-col gap-6">
             <h2 className="text-2xl font-bold text-foreground">Live Feed</h2>
-            <div className="neumorphic p-6 flex flex-col gap-4">
+            <div className="neumorphic p-4 flex flex-col gap-3 max-h-[720px] overflow-y-auto">
               {loadingDashboard ? (
-                Array(5).fill(0).map((_, i) => <Skeleton key={i} className="h-16 w-full rounded-xl" />)
+                Array(5).fill(0).map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-2xl" />)
               ) : dashboard?.recentTransactions && dashboard.recentTransactions.length > 0 ? (
-                dashboard.recentTransactions.map(tx => (
-                  <div key={tx.id} className="flex items-center gap-4 p-3 rounded-2xl hover:bg-background/50 transition-colors">
-                    <div className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${tx.type === 'earn' ? 'bg-green-100 text-green-600' : 'bg-orange-100 text-orange-600'}`}>
-                      {tx.type === 'earn' ? <Activity size={18} /> : <Droplets size={18} />}
+                dashboard.recentTransactions.map(tx => {
+                  const isEarn = tx.type === 'earn';
+                  const pts = isEarn ? tx.pointsEarned : Math.abs(tx.pointsEarned ?? 0);
+                  const dt = new Date(tx.createdAt);
+                  const timeStr = dt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+                  const dateStr = dt.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' });
+                  return (
+                    <div key={tx.id} className={`rounded-2xl p-3 border transition-colors ${isEarn ? 'bg-green-50/60 border-green-200/60 dark:bg-green-950/20 dark:border-green-800/40' : 'bg-orange-50/60 border-orange-200/60 dark:bg-orange-950/20 dark:border-orange-800/40'}`}>
+                      {/* Row 1: badge + pts + time/date */}
+                      <div className="flex items-start justify-between gap-2 mb-2">
+                        <div className="flex items-center gap-2">
+                          <div className={`w-7 h-7 rounded-full flex items-center justify-center shrink-0 ${isEarn ? 'bg-green-500 text-white' : 'bg-orange-500 text-white'}`}>
+                            {isEarn ? <TrendingUp size={13} /> : <TrendingDown size={13} />}
+                          </div>
+                          <span className={`text-sm font-bold ${isEarn ? 'text-green-700 dark:text-green-400' : 'text-orange-700 dark:text-orange-400'}`}>
+                            {isEarn ? '+' : '−'}{pts} pts
+                          </span>
+                          {isEarn && tx.fuelType && (
+                            <span className="inline-flex items-center gap-1 text-xs bg-background/70 border border-border/50 rounded-full px-2 py-0.5 text-muted-foreground">
+                              <Fuel size={10} />{tx.fuelType}
+                            </span>
+                          )}
+                          {!isEarn && (
+                            <span className="inline-flex items-center gap-1 text-xs bg-background/70 border border-border/50 rounded-full px-2 py-0.5 text-muted-foreground">
+                              Reward redeemed
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex flex-col items-end shrink-0 text-right">
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                            <Clock size={10} />{timeStr}
+                          </span>
+                          <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                            <Calendar size={10} />{dateStr}
+                          </span>
+                        </div>
+                      </div>
+                      {/* Row 2: customer name + phone */}
+                      <div className="flex items-center gap-1.5 mb-1">
+                        <User size={11} className="text-muted-foreground shrink-0" />
+                        <span className="text-xs font-semibold text-foreground truncate">{tx.customerName || '—'}</span>
+                        {(tx as any).customerPhone && (
+                          <span className="text-xs text-muted-foreground shrink-0">· {(tx as any).customerPhone}</span>
+                        )}
+                      </div>
+                      {/* Row 3: staff + station + balance */}
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-0.5">
+                        {tx.staffName && (
+                          <span className="text-xs text-muted-foreground">
+                            Staff: <span className="font-medium text-foreground">{tx.staffName}</span>
+                          </span>
+                        )}
+                        <span className="inline-flex items-center gap-1 text-xs text-muted-foreground">
+                          <MapPin size={10} />
+                          <span className="font-medium text-foreground">{(tx as any).stationName || `Station ${tx.stationId}`}</span>
+                        </span>
+                        <span className="text-xs text-muted-foreground">
+                          Bal: <span className="font-medium text-foreground">{tx.balanceAfter} pts</span>
+                        </span>
+                      </div>
                     </div>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-medium text-foreground truncate">
-                        {tx.type === 'earn' ? 'Earned' : 'Redeemed'} <span className="font-bold">{tx.type === 'earn' ? tx.pointsEarned : tx.amount}</span> pts
-                      </p>
-                      <p className="text-xs text-muted-foreground truncate">{tx.customerName || 'Customer'} @ Station {tx.stationId}</p>
-                    </div>
-                    <div className="text-xs text-muted-foreground">
-                      {new Date(tx.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </div>
-                  </div>
-                ))
+                  );
+                })
               ) : (
                 <div className="py-8 text-center text-muted-foreground flex flex-col items-center">
                   <AlertTriangle className="w-8 h-8 mb-2 opacity-50" />

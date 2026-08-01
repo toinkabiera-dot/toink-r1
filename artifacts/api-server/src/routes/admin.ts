@@ -215,6 +215,7 @@ router.get("/admin/dashboard", async (_req, res) => {
     .select({
       id: transactionsTable.id,
       stationId: transactionsTable.stationId,
+      stationName: stationsTable.name,
       customerId: transactionsTable.customerId,
       staffId: transactionsTable.staffId,
       type: transactionsTable.type,
@@ -225,8 +226,10 @@ router.get("/admin/dashboard", async (_req, res) => {
       createdAt: transactionsTable.createdAt,
       staffName: staffTable.fullName,
       customerName: customersTable.fullName,
+      customerPhone: customersTable.phone,
     })
     .from(transactionsTable)
+    .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))
     .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
     .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
     .orderBy(desc(transactionsTable.createdAt))
