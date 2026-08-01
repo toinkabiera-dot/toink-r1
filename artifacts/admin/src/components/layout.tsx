@@ -63,7 +63,8 @@ export function Layout({ children }: LayoutProps) {
     setAccountSheetOpen(false);
   }, [location]);
 
-  const canLogout = isMaster || (!isMaster && !!permissions.canLogout);
+  // Only sub-accounts see Log Out — master admin never sees it
+  const canLogout = !isMaster;
 
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
@@ -161,14 +162,24 @@ export function Layout({ children }: LayoutProps) {
                       </Link>
                     );
                   })}
+                  {/* Log Out — sub-accounts only, lives inside Account section */}
+                  {canLogout && (
+                    <button
+                      onClick={logout}
+                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl w-full text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all"
+                    >
+                      <LogOut className="w-4 h-4 shrink-0" />
+                      <span>Log Out</span>
+                    </button>
+                  )}
                 </div>
               )}
             </div>
           )}
         </nav>
 
-        {/* Sidebar footer: Refresh + Log Out */}
-        <div className="px-3 py-3 border-t border-border/30 space-y-0.5">
+        {/* Sidebar footer: Refresh only */}
+        <div className="px-3 py-3 border-t border-border/30">
           <button
             onClick={handleRefresh}
             className="flex items-center gap-3 px-3 py-2.5 rounded-xl w-full text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-all"
@@ -176,15 +187,6 @@ export function Layout({ children }: LayoutProps) {
             <RefreshCw className={`w-4 h-4 shrink-0 ${refreshSpinning ? "animate-spin" : ""}`} />
             <span>Refresh</span>
           </button>
-          {canLogout && (
-            <button
-              onClick={logout}
-              className="flex items-center gap-3 px-3 py-2.5 rounded-xl w-full text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all"
-            >
-              <LogOut className="w-4 h-4 shrink-0" />
-              <span>Log Out</span>
-            </button>
-          )}
         </div>
       </aside>
 
