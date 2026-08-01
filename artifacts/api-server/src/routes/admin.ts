@@ -365,7 +365,7 @@ router.get("/admin/customers", async (req, res) => {
       createdAt: customersTable.createdAt,
     })
     .from(customersTable)
-    .innerJoin(stationsTable, eq(customersTable.stationId, stationsTable.id))
+    .leftJoin(stationsTable, eq(customersTable.stationId, stationsTable.id))
     .where(conditions.length > 0 ? and(...conditions) : undefined)
     .orderBy(direction(sortCol));
 
