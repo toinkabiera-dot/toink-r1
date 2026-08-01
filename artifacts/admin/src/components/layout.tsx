@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift,
-  Smartphone, UserCog, Gauge, LogOut, RefreshCw, ChevronDown, ChevronRight,
+  Smartphone, UserCog, Gauge, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+
+const SIDEBAR_KEY = "r1-sidebar-expanded";
 
 interface LayoutProps {
   children: React.ReactNode;
@@ -17,12 +19,28 @@ export function Layout({ children }: LayoutProps) {
   const [accountSheetOpen, setAccountSheetOpen] = useState(false);
   const [accountGroupOpen, setAccountGroupOpen] = useState(false);
 
+  // ── Sidebar expand/collapse — persisted to localStorage ───────────────────
+  const [sidebarExpanded, setSidebarExpanded] = useState<boolean>(() => {
+    try {
+      const v = localStorage.getItem(SIDEBAR_KEY);
+      return v === null ? true : v === "true";
+    } catch { return true; }
+  });
+
+  function toggleSidebar() {
+    setSidebarExpanded(prev => {
+      const next = !prev;
+      try { localStorage.setItem(SIDEBAR_KEY, String(next)); } catch {}
+      return next;
+    });
+  }
+
   function handleRefresh() {
     setRefreshSpinning(true);
     setTimeout(() => window.location.reload(), 300);
   }
 
-  // ── Main nav (bottom bar on mobile, sidebar "Main" section on desktop) ─────
+  // ── Nav definitions ────────────────────────────────────────────────────────
   const mainNavItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/stations",  label: "Stations",  icon: Store },
@@ -31,7 +49,6 @@ export function Layout({ children }: LayoutProps) {
     { href: "/rewards",   label: "Rewards",   icon: Gift, permission: "manageRewards" },
   ];
 
-  // ── Account sub-items (bottom sheet on mobile, collapsible on desktop) ─────
   const accountItems = [
     { href: "/point-rates",  label: "Points Rate",  icon: Zap,        permission: "adjustPointRates" },
     { href: "/fuel-level",   label: "Fuel Level",   icon: Gauge },
@@ -46,31 +63,88 @@ export function Layout({ children }: LayoutProps) {
     return true;
   };
 
-  const visibleMainItems  = mainNavItems.filter(filterItem);
+  const visibleMainItems    = mainNavItems.filter(filterItem);
   const visibleAccountItems = accountItems.filter(filterItem);
 
   const isOnAccountPage = visibleAccountItems.some(
     item => location === item.href || location.startsWith(`${item.href}/`),
   );
 
-  // Auto-expand account group when navigated to an account sub-page
   useEffect(() => {
     if (isOnAccountPage) setAccountGroupOpen(true);
   }, [isOnAccountPage]);
 
-  // Close bottom sheet on navigation
   useEffect(() => {
     setAccountSheetOpen(false);
   }, [location]);
 
-  // Only sub-accounts see Log Out — master admin never sees it
   const canLogout = !isMaster;
+
+  // ── Reusable nav item for collapsed-mode tooltip ───────────────────────────
+  const NavItem = ({
+    href,
+    label,
+    icon: Icon,
+    isActive,
+    isAccountChild = false,
+  }: {
+    href: string;
+    label: string;
+    icon: React.ElementType;
+    isActive: boolean;
+    isAccountChild?: boolean;
+  }) => (
+    <Link href={href}>
+      <div
+        className={`group relative flex items-center rounded-xl cursor-pointer transition-all duration-150 text-sm font-medium
+          ${sidebarExpanded
+            ? `gap-3 px-3 py-2.5 ${isAccountChild ? "" : ""}`
+            : "justify-center py-2.5"
+          }
+          ${isActive
+            ? "bg-primary text-white shadow-sm"
+            : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+          }`}
+      >
+        {/* Active left-accent bar */}
+        {isActive && sidebarExpanded && (
+          <span className="absolute left-0 top-1/2 -translate-y-1/2 w-1 h-5 rounded-r-full bg-white/50" />
+        )}
+
+        <Icon className="w-4 h-4 shrink-0" />
+
+        {/* Label — visible when expanded */}
+        <span
+          className={`whitespace-nowrap transition-all duration-200 ${
+            sidebarExpanded ? "opacity-100" : "opacity-0 w-0 overflow-hidden absolute"
+          }`}
+        >
+          {label}
+        </span>
+
+        {/* Floating tooltip — visible when collapsed */}
+        {!sidebarExpanded && (
+          <span className="
+            pointer-events-none absolute left-full ml-3 px-2.5 py-1.5
+            bg-gray-900 text-white text-xs font-semibold rounded-lg
+            opacity-0 group-hover:opacity-100
+            translate-x-1 group-hover:translate-x-0
+            transition-all duration-150 whitespace-nowrap z-[100]
+            shadow-lg
+          ">
+            {label}
+            <span className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
+          </span>
+        )}
+      </div>
+    </Link>
+  );
 
   return (
     <div className="min-h-screen bg-background flex flex-col md:flex-row">
 
       {/* ══════════════════════════════════════════════════════════════════════
-          MOBILE — fixed top bar
+          MOBILE — fixed top bar (unchanged)
           ══════════════════════════════════════════════════════════════════ */}
       <header className="md:hidden fixed top-0 left-0 right-0 z-40 h-14 bg-card border-b border-border/50 shadow-sm flex items-center px-4 gap-3">
         <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
@@ -85,124 +159,222 @@ export function Layout({ children }: LayoutProps) {
       </header>
 
       {/* ══════════════════════════════════════════════════════════════════════
-          DESKTOP — sidebar
+          DESKTOP — Gmail-style collapsible sidebar
           ══════════════════════════════════════════════════════════════════ */}
-      <aside className="hidden md:flex w-64 bg-white border-r border-border/30 shadow-sm h-screen sticky top-0 flex-col z-10">
-        {/* Sidebar header */}
-        <div className="px-6 py-5 flex items-center gap-3 border-b border-border/30">
-          <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-9 h-9 object-contain" />
-          <h1 className="text-base font-bold text-foreground">HQ Admin</h1>
+      <aside
+        className={`
+          hidden md:flex flex-col z-20
+          bg-white border-r border-border/30
+          h-screen sticky top-0
+          transition-[width] duration-300 ease-in-out
+          overflow-hidden
+          ${sidebarExpanded ? "w-64" : "w-[68px]"}
+        `}
+      >
+        {/* ── Header ───────────────────────────────────────────────────────── */}
+        <div className="h-[68px] shrink-0 border-b border-border/30 flex items-center px-3 gap-2">
+          {/* Hamburger / toggle — always visible, leftmost */}
+          <button
+            onClick={toggleSidebar}
+            aria-label={sidebarExpanded ? "Collapse sidebar" : "Expand sidebar"}
+            className="w-9 h-9 shrink-0 flex items-center justify-center rounded-xl text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-all"
+          >
+            <Menu className="w-5 h-5" />
+          </button>
+
+          {/* Logo + title — fade out when collapsed */}
+          <div
+            className={`flex items-center gap-2.5 overflow-hidden transition-all duration-300 ${
+              sidebarExpanded ? "opacity-100 max-w-full" : "opacity-0 max-w-0"
+            }`}
+          >
+            <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain shrink-0" />
+            <div className="min-w-0">
+              <h1 className="text-sm font-bold text-foreground whitespace-nowrap leading-tight">R1 Loyalty</h1>
+              <p className="text-[10px] text-muted-foreground whitespace-nowrap">HQ Admin</p>
+            </div>
+          </div>
+
+          {/* Logo icon only — visible when collapsed */}
+          <div
+            className={`absolute left-1/2 -translate-x-1/2 transition-all duration-300 ${
+              sidebarExpanded ? "opacity-0 pointer-events-none" : "opacity-100"
+            }`}
+          >
+            <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
+          </div>
         </div>
 
-        {/* Sidebar nav */}
-        <nav className="flex-1 px-3 py-4 overflow-y-auto">
-          {/* ── Main section ── */}
-          <p className="px-3 pb-1.5 pt-1 text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest">
-            Main
-          </p>
-          <div className="space-y-0.5">
+        {/* ── Nav ─────────────────────────────────────────────────────────── */}
+        <nav className="flex-1 py-3 overflow-y-auto overflow-x-hidden">
+
+          {/* Section label — Main */}
+          <div className={`overflow-hidden transition-all duration-200 ${sidebarExpanded ? "max-h-8 opacity-100" : "max-h-0 opacity-0"}`}>
+            <p className="px-6 pb-1 pt-1 text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest">
+              Main
+            </p>
+          </div>
+          {!sidebarExpanded && <div className="h-2" />}
+
+          {/* Main nav items */}
+          <div className={`space-y-0.5 ${sidebarExpanded ? "px-3" : "px-2"}`}>
             {visibleMainItems.map((item) => {
-              const Icon = item.icon;
               const isActive = location === item.href || location.startsWith(`${item.href}/`);
               return (
-                <Link key={item.href} href={item.href}>
-                  <div
-                    className={`flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all text-sm font-medium ${
-                      isActive
-                        ? "bg-primary text-white"
-                        : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 shrink-0" />
-                    <span>{item.label}</span>
-                  </div>
-                </Link>
+                <NavItem
+                  key={item.href}
+                  href={item.href}
+                  label={item.label}
+                  icon={item.icon}
+                  isActive={isActive}
+                />
               );
             })}
           </div>
 
-          {/* ── Account section ── */}
+          {/* Section label — Account */}
           {visibleAccountItems.length > 0 && (
-            <div className="mt-4">
-              <p className="px-3 pb-1.5 text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest">
-                Account
-              </p>
-              {/* Collapsible toggle */}
-              <button
-                onClick={() => setAccountGroupOpen(o => !o)}
-                className={`w-full flex items-center gap-3 px-3 py-2.5 rounded-xl transition-all text-sm font-medium ${
-                  isOnAccountPage
-                    ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
-                }`}
-              >
-                <UserCog className="w-4 h-4 shrink-0" />
-                <span className="flex-1 text-left">Account</span>
-                {accountGroupOpen
-                  ? <ChevronDown  className="w-3.5 h-3.5 shrink-0" />
-                  : <ChevronRight className="w-3.5 h-3.5 shrink-0" />}
-              </button>
-              {accountGroupOpen && (
-                <div className="mt-0.5 ml-3 pl-4 border-l border-border/40 space-y-0.5">
-                  {visibleAccountItems.map((item) => {
-                    const Icon = item.icon;
-                    const isActive = location === item.href || location.startsWith(`${item.href}/`);
-                    return (
-                      <Link key={item.href} href={item.href}>
-                        <div
-                          className={`flex items-center gap-3 px-3 py-2.5 rounded-xl cursor-pointer transition-all text-sm font-medium ${
-                            isActive
-                              ? "bg-primary text-white"
-                              : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
-                          }`}
-                        >
-                          <Icon className="w-4 h-4 shrink-0" />
-                          <span>{item.label}</span>
-                        </div>
-                      </Link>
-                    );
-                  })}
-                  {/* Log Out — sub-accounts only, lives inside Account section */}
-                  {canLogout && (
-                    <button
-                      onClick={logout}
-                      className="flex items-center gap-3 px-3 py-2.5 rounded-xl w-full text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all"
-                    >
-                      <LogOut className="w-4 h-4 shrink-0" />
-                      <span>Log Out</span>
-                    </button>
-                  )}
-                </div>
+            <div className="mt-3">
+              <div className={`overflow-hidden transition-all duration-200 ${sidebarExpanded ? "max-h-8 opacity-100" : "max-h-0 opacity-0"}`}>
+                <p className="px-6 pb-1 text-[10px] font-bold text-muted-foreground/60 uppercase tracking-widest">
+                  Account
+                </p>
+              </div>
+              {!sidebarExpanded && (
+                <div className="mx-2 mb-2 mt-1 border-t border-border/30" />
               )}
+
+              <div className={`space-y-0.5 ${sidebarExpanded ? "px-3" : "px-2"}`}>
+                {/* Account group toggle button */}
+                <div className="group relative">
+                  <button
+                    onClick={() => setAccountGroupOpen(o => !o)}
+                    className={`w-full flex items-center rounded-xl transition-all duration-150 text-sm font-medium
+                      ${sidebarExpanded ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"}
+                      ${isOnAccountPage
+                        ? "bg-primary/10 text-primary"
+                        : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+                      }`}
+                  >
+                    <UserCog className="w-4 h-4 shrink-0" />
+                    <span className={`whitespace-nowrap flex-1 text-left transition-all duration-200 ${sidebarExpanded ? "opacity-100" : "opacity-0 w-0 overflow-hidden absolute"}`}>
+                      Account
+                    </span>
+                    {sidebarExpanded && (
+                      accountGroupOpen
+                        ? <ChevronDown  className="w-3.5 h-3.5 shrink-0" />
+                        : <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                    )}
+
+                    {/* Tooltip when collapsed */}
+                    {!sidebarExpanded && (
+                      <span className="
+                        pointer-events-none absolute left-full ml-3 px-2.5 py-1.5
+                        bg-gray-900 text-white text-xs font-semibold rounded-lg
+                        opacity-0 group-hover:opacity-100
+                        translate-x-1 group-hover:translate-x-0
+                        transition-all duration-150 whitespace-nowrap z-[100]
+                        shadow-lg
+                      ">
+                        Account
+                        <span className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
+                      </span>
+                    )}
+                  </button>
+                </div>
+
+                {/* Account sub-items */}
+                {accountGroupOpen && (
+                  <div className={`mt-0.5 space-y-0.5 ${sidebarExpanded ? "ml-3 pl-4 border-l border-border/40" : ""}`}>
+                    {visibleAccountItems.map((item) => {
+                      const isActive = location === item.href || location.startsWith(`${item.href}/`);
+                      return (
+                        <NavItem
+                          key={item.href}
+                          href={item.href}
+                          label={item.label}
+                          icon={item.icon}
+                          isActive={isActive}
+                          isAccountChild
+                        />
+                      );
+                    })}
+                    {canLogout && (
+                      <div className="group relative">
+                        <button
+                          onClick={logout}
+                          className={`flex items-center rounded-xl w-full text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all duration-150
+                            ${sidebarExpanded ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"}`}
+                        >
+                          <LogOut className="w-4 h-4 shrink-0" />
+                          <span className={`whitespace-nowrap transition-all duration-200 ${sidebarExpanded ? "opacity-100" : "opacity-0 w-0 overflow-hidden absolute"}`}>
+                            Log Out
+                          </span>
+                          {!sidebarExpanded && (
+                            <span className="
+                              pointer-events-none absolute left-full ml-3 px-2.5 py-1.5
+                              bg-gray-900 text-white text-xs font-semibold rounded-lg
+                              opacity-0 group-hover:opacity-100
+                              translate-x-1 group-hover:translate-x-0
+                              transition-all duration-150 whitespace-nowrap z-[100]
+                              shadow-lg
+                            ">
+                              Log Out
+                              <span className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
+                            </span>
+                          )}
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </nav>
 
-        {/* Sidebar footer: Refresh only */}
-        <div className="px-3 py-3 border-t border-border/30">
-          <button
-            onClick={handleRefresh}
-            className="flex items-center gap-3 px-3 py-2.5 rounded-xl w-full text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-all"
-          >
-            <RefreshCw className={`w-4 h-4 shrink-0 ${refreshSpinning ? "animate-spin" : ""}`} />
-            <span>Refresh</span>
-          </button>
+        {/* ── Footer ──────────────────────────────────────────────────────── */}
+        <div className={`border-t border-border/30 py-3 ${sidebarExpanded ? "px-3" : "px-2"}`}>
+          <div className="group relative">
+            <button
+              onClick={handleRefresh}
+              className={`flex items-center rounded-xl w-full text-sm font-medium text-muted-foreground hover:bg-secondary/60 hover:text-foreground transition-all duration-150
+                ${sidebarExpanded ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"}`}
+            >
+              <RefreshCw className={`w-4 h-4 shrink-0 ${refreshSpinning ? "animate-spin" : ""}`} />
+              <span className={`whitespace-nowrap transition-all duration-200 ${sidebarExpanded ? "opacity-100" : "opacity-0 w-0 overflow-hidden absolute"}`}>
+                Refresh
+              </span>
+              {!sidebarExpanded && (
+                <span className="
+                  pointer-events-none absolute left-full ml-3 px-2.5 py-1.5
+                  bg-gray-900 text-white text-xs font-semibold rounded-lg
+                  opacity-0 group-hover:opacity-100
+                  translate-x-1 group-hover:translate-x-0
+                  transition-all duration-150 whitespace-nowrap z-[100]
+                  shadow-lg
+                ">
+                  Refresh
+                  <span className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
+                </span>
+              )}
+            </button>
+          </div>
         </div>
       </aside>
 
       {/* ══════════════════════════════════════════════════════════════════════
           Main content
           ══════════════════════════════════════════════════════════════════ */}
-      <main className="flex-1 p-6 md:p-10 max-w-7xl mx-auto w-full pt-20 md:pt-10 pb-28 md:pb-10">
+      <main className="flex-1 min-w-0 p-6 md:p-10 max-w-7xl mx-auto w-full pt-20 md:pt-10 pb-28 md:pb-10">
         {children}
       </main>
 
       {/* ══════════════════════════════════════════════════════════════════════
-          MOBILE — fixed bottom nav
+          MOBILE — fixed bottom nav (unchanged)
           ══════════════════════════════════════════════════════════════════ */}
       <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card border-t border-border/50 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
         <div className="flex items-stretch h-16">
-          {/* Fixed 6 tabs: 5 main + Account */}
           {(
             [
               { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, isAccount: false },
@@ -250,26 +422,21 @@ export function Layout({ children }: LayoutProps) {
       </nav>
 
       {/* ══════════════════════════════════════════════════════════════════════
-          MOBILE — Account bottom sheet
+          MOBILE — Account bottom sheet (unchanged)
           ══════════════════════════════════════════════════════════════════ */}
       {accountSheetOpen && (
         <div
           className="md:hidden fixed inset-0 z-50"
           onClick={() => setAccountSheetOpen(false)}
         >
-          {/* Backdrop */}
           <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" />
-
-          {/* Sheet */}
           <div
             className="absolute bottom-0 left-0 right-0 bg-card rounded-t-3xl shadow-2xl"
             onClick={e => e.stopPropagation()}
           >
-            {/* Handle */}
             <div className="flex justify-center pt-3 pb-1">
               <div className="w-10 h-1 rounded-full bg-border/60" />
             </div>
-
             <div className="px-4 pt-2 pb-8">
               <p className="text-xs font-bold text-muted-foreground/60 uppercase tracking-widest px-2 pb-3">
                 Account
@@ -305,8 +472,6 @@ export function Layout({ children }: LayoutProps) {
                     </Link>
                   );
                 })}
-
-                {/* Log Out */}
                 {canLogout && (
                   <button
                     onClick={() => { setAccountSheetOpen(false); logout(); }}
