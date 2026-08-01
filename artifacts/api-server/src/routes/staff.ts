@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { db, staffTable } from "@workspace/db";
 import { CreateStaffBody, UpdateStaffBody } from "@workspace/api-zod";
 
@@ -23,6 +23,15 @@ router.post("/stations/:stationId/staff", async (req, res) => {
   if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
   const parsed = CreateStaffBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
+
+  // Enforce PIN uniqueness within the station
+  const [existing] = await db
+    .select({ id: staffTable.id })
+    .from(staffTable)
+    .where(and(eq(staffTable.stationId, stationId), eq(staffTable.pinCode, parsed.data.pinCode)))
+    .limit(1);
+  if (existing) return res.status(409).json({ error: "PIN already taken" });
+
   const [staff] = await db.insert(staffTable).values({ ...parsed.data, stationId }).returning({
     id: staffTable.id,
     stationId: staffTable.stationId,
@@ -38,6 +47,20 @@ router.patch("/staff/:id", async (req, res) => {
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
   const parsed = UpdateStaffBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
+
+  // If a new PIN is being set, check it isn't already used by another staff at this station
+  if (parsed.data.pinCode) {
+    const [current] = await db.select({ stationId: staffTable.stationId }).from(staffTable).where(eq(staffTable.id, id)).limit(1);
+    if (current) {
+      const [conflict] = await db
+        .select({ id: staffTable.id })
+        .from(staffTable)
+        .where(and(eq(staffTable.stationId, current.stationId), eq(staffTable.pinCode, parsed.data.pinCode), ne(staffTable.id, id)))
+        .limit(1);
+      if (conflict) return res.status(409).json({ error: "PIN already taken" });
+    }
+  }
+
   const [updated] = await db.update(staffTable).set(parsed.data).where(eq(staffTable.id, id)).returning({
     id: staffTable.id,
     stationId: staffTable.stationId,

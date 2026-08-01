@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, ArrowLeft, UserSquare2, Trash2, Edit2, Activity, Droplets, UserMinus } from "lucide-react";
+import { Plus, ArrowLeft, UserSquare2, Trash2, Edit2, Activity, Droplets, UserMinus, Shuffle } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -85,6 +85,21 @@ export default function StationDetail() {
     return null;
   }
 
+  // Generate a random 4-digit PIN not already used by any staff at this station.
+  // staffList comes from the server but without pinCode (not exposed); so we
+  // generate randomly — the server enforces true uniqueness and returns 409 if
+  // there's still a collision (extremely rare), at which point we auto-retry.
+  function generateUniquePin(exclude: string[] = []): string {
+    const used = new Set(exclude);
+    let pin: string;
+    let tries = 0;
+    do {
+      pin = String(Math.floor(1000 + Math.random() * 9000)); // always 4 digits, 1000-9999
+      tries++;
+    } while (used.has(pin) && tries < 100);
+    return pin;
+  }
+
   const handleStaffCreate = () => {
     createStaff.mutate({ stationId, data: { fullName: staffForm.fullName, pinCode: staffForm.pinCode } }, {
       onSuccess: () => {
@@ -93,7 +108,20 @@ export default function StationDetail() {
         setStaffForm({ fullName: "", pinCode: "" });
         toast({ title: "Staff added successfully" });
       },
-      onError: () => toast({ title: "Failed to add staff", variant: "destructive" })
+      onError: (err: any) => {
+        const msg: string = err?.response?.data?.error ?? err?.message ?? "";
+        if (msg === "PIN already taken") {
+          const newPin = generateUniquePin([staffForm.pinCode]);
+          setStaffForm(f => ({ ...f, pinCode: newPin }));
+          toast({
+            title: "PIN already taken",
+            description: `A new PIN (${newPin}) has been generated — click Add Staff to try again.`,
+            variant: "destructive",
+          });
+        } else {
+          toast({ title: "Failed to add staff", variant: "destructive" });
+        }
+      }
     });
   };
 
@@ -111,7 +139,20 @@ export default function StationDetail() {
         setSelectedStaff(null);
         toast({ title: "Staff updated successfully" });
       },
-      onError: () => toast({ title: "Failed to update staff", variant: "destructive" })
+      onError: (err: any) => {
+        const msg: string = err?.response?.data?.error ?? err?.message ?? "";
+        if (msg === "PIN already taken") {
+          const newPin = generateUniquePin([staffForm.pinCode]);
+          setStaffForm(f => ({ ...f, pinCode: newPin }));
+          toast({
+            title: "PIN already taken",
+            description: `A new PIN (${newPin}) has been generated — click Save to try again.`,
+            variant: "destructive",
+          });
+        } else {
+          toast({ title: "Failed to update staff", variant: "destructive" });
+        }
+      }
     });
   };
 
@@ -320,14 +361,25 @@ export default function StationDetail() {
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium ml-1">4-Digit PIN</label>
-              <Input 
-                value={staffForm.pinCode}
-                onChange={e => setStaffForm({...staffForm, pinCode: e.target.value.replace(/\D/g, '').substring(0, 4)})}
-                placeholder="1234"
-                maxLength={4}
-                className="neumorphic-inset border-none bg-background rounded-xl h-12 text-center text-xl tracking-[0.5em]"
-              />
-              <p className="text-[10px] text-muted-foreground text-center">Used for app login</p>
+              <div className="flex gap-2">
+                <Input 
+                  value={staffForm.pinCode}
+                  onChange={e => setStaffForm({...staffForm, pinCode: e.target.value.replace(/\D/g, '').substring(0, 4)})}
+                  placeholder="1234"
+                  maxLength={4}
+                  className="neumorphic-inset border-none bg-background rounded-xl h-12 text-center text-xl tracking-[0.5em] flex-1"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setStaffForm(f => ({ ...f, pinCode: generateUniquePin([f.pinCode]) }))}
+                  className="h-12 px-3 rounded-xl shrink-0"
+                  title="Generate a random PIN"
+                >
+                  <Shuffle className="w-4 h-4" />
+                </Button>
+              </div>
+              <p className="text-[10px] text-muted-foreground text-center">Used for app login · tap <Shuffle className="inline w-3 h-3" /> to auto-generate</p>
             </div>
           </div>
           <DialogFooter>
@@ -356,13 +408,25 @@ export default function StationDetail() {
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium ml-1">New PIN (Optional)</label>
-              <Input 
-                value={staffForm.pinCode}
-                onChange={e => setStaffForm({...staffForm, pinCode: e.target.value.replace(/\D/g, '').substring(0, 4)})}
-                placeholder="Leave blank to keep current"
-                maxLength={4}
-                className="neumorphic-inset border-none bg-background rounded-xl h-12 text-center text-xl tracking-[0.5em]"
-              />
+              <div className="flex gap-2">
+                <Input 
+                  value={staffForm.pinCode}
+                  onChange={e => setStaffForm({...staffForm, pinCode: e.target.value.replace(/\D/g, '').substring(0, 4)})}
+                  placeholder="Leave blank to keep current"
+                  maxLength={4}
+                  className="neumorphic-inset border-none bg-background rounded-xl h-12 text-center text-xl tracking-[0.5em] flex-1"
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => setStaffForm(f => ({ ...f, pinCode: generateUniquePin([f.pinCode]) }))}
+                  className="h-12 px-3 rounded-xl shrink-0"
+                  title="Generate a random PIN"
+                >
+                  <Shuffle className="w-4 h-4" />
+                </Button>
+              </div>
+              <p className="text-[10px] text-muted-foreground text-center">Tap <Shuffle className="inline w-3 h-3" /> to auto-generate a new PIN</p>
             </div>
             <div className="flex items-center justify-between p-4 neumorphic-inset rounded-xl mt-2 bg-background">
               <div>
