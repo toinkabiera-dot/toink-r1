@@ -477,6 +477,10 @@ router.post("/admin/customers/batch-delete", async (req, res) => {
   if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (ids.length === 0) return res.json({ deleted: 0 });
 
+  // Delete dependent transactions first (no CASCADE on the FK) to avoid a
+  // foreign-key violation when the customer row itself is removed.
+  await db.delete(transactionsTable).where(inArray(transactionsTable.customerId, ids));
+
   const deletedRows = await db
     .delete(customersTable)
     .where(inArray(customersTable.id, ids))
