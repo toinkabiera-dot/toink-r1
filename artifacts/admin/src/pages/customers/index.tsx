@@ -169,7 +169,20 @@ export default function Customers() {
   const [sortBy, setSortBy] = useState<ListAdminCustomersSortBy>("name");
   const [sortDir, setSortDir] = useState<ListAdminCustomersSortDir>("asc");
   const [stationDropdownOpen, setStationDropdownOpen] = useState(false);
+  const stationDropdownRef = useRef<HTMLDivElement>(null);
   const [viewMode, setViewMode] = useState<"customers" | "nameChanges">("customers");
+
+  // Close station dropdown when clicking outside it
+  useEffect(() => {
+    if (!stationDropdownOpen) return;
+    const handler = (e: MouseEvent) => {
+      if (stationDropdownRef.current && !stationDropdownRef.current.contains(e.target as Node)) {
+        setStationDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [stationDropdownOpen]);
 
   const isMobile = useIsMobile();
 
@@ -476,16 +489,31 @@ export default function Customers() {
           </div>
 
           {/* Station filter */}
-          <div className="relative">
-            <button
-              onClick={() => setStationDropdownOpen(o => !o)}
-              className="flex items-center gap-2 h-12 px-5 rounded-2xl neumorphic text-sm font-semibold text-foreground min-w-[180px] justify-between"
-            >
-              <span>{selectedStation ? selectedStation.name : "All Stations"}</span>
-              <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${stationDropdownOpen ? "rotate-180" : ""}`} />
-            </button>
+          <div className="relative" ref={stationDropdownRef}>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setStationDropdownOpen(o => !o)}
+                className={`flex items-center gap-2 h-12 px-5 rounded-2xl text-sm font-semibold min-w-[160px] justify-between transition-all ${
+                  selectedStationId !== undefined
+                    ? "bg-primary text-white shadow-md"
+                    : "neumorphic text-foreground"
+                }`}
+              >
+                <span>{selectedStation ? selectedStation.name : "All Stations"}</span>
+                <ChevronDown className={`w-4 h-4 transition-transform ${stationDropdownOpen ? "rotate-180" : ""} ${selectedStationId !== undefined ? "text-white/70" : "text-muted-foreground"}`} />
+              </button>
+              {selectedStationId !== undefined && (
+                <button
+                  onClick={() => { setSelectedStationId(undefined); setStationDropdownOpen(false); }}
+                  className="h-12 w-10 rounded-2xl neumorphic flex items-center justify-center text-muted-foreground hover:text-destructive transition-colors"
+                  title="Clear station filter"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              )}
+            </div>
             {stationDropdownOpen && (
-              <div className="absolute top-14 left-0 z-50 neumorphic rounded-2xl overflow-hidden min-w-[200px] py-2 bg-background">
+              <div className="absolute top-14 left-0 z-50 neumorphic rounded-2xl overflow-hidden min-w-[200px] py-2 bg-background shadow-xl">
                 <button
                   onClick={() => { setSelectedStationId(undefined); setStationDropdownOpen(false); }}
                   className={`w-full text-left px-5 py-3 text-sm font-semibold hover:bg-primary/10 transition-colors ${selectedStationId === undefined ? "text-primary" : "text-foreground"}`}
