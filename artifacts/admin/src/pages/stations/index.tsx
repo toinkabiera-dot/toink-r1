@@ -253,14 +253,23 @@ export default function Stations() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium ml-1">Password</label>
-              <Input 
-                type="password"
-                value={formData.password}
-                onChange={e => setFormData({...formData, password: e.target.value})}
-                placeholder="••••••••"
-                className="neumorphic-inset border-none bg-background rounded-xl h-12"
-              />
+              <label className="text-sm font-medium ml-1">Staff Member</label>
+              <div className="flex flex-wrap gap-2">
+                {["lui", "miguel", "joma", "tonton"].map(name => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setFormData({...formData, password: name})}
+                    className={`px-4 py-2 rounded-xl text-sm font-semibold capitalize transition-all ${
+                      formData.password === name
+                        ? "bg-primary text-white"
+                        : "neumorphic text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
             </div>
           </div>
           <DialogFooter>
@@ -296,14 +305,26 @@ export default function Stations() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium ml-1">New Password (optional)</label>
-              <Input 
-                type="password"
-                value={formData.password}
-                onChange={e => setFormData({...formData, password: e.target.value})}
-                placeholder="Leave blank to keep current"
-                className="neumorphic-inset border-none bg-background rounded-xl h-12"
-              />
+              <label className="text-sm font-medium ml-1">Staff Member (optional — change login)</label>
+              <div className="flex flex-wrap gap-2">
+                {["lui", "miguel", "joma", "tonton"].map(name => (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => setFormData({...formData, password: formData.password === name ? "" : name})}
+                    className={`px-4 py-2 rounded-xl text-sm font-semibold capitalize transition-all ${
+                      formData.password === name
+                        ? "bg-primary text-white"
+                        : "neumorphic text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {name}
+                  </button>
+                ))}
+              </div>
+              {!formData.password && (
+                <p className="text-xs text-muted-foreground ml-1">No selection = keep current login</p>
+              )}
             </div>
           </div>
           <DialogFooter>
