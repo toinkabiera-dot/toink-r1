@@ -524,7 +524,7 @@ export default function Customers() {
         </div>
 
         {/* Batch toolbar — desktop only, customers view, with edit permission */}
-        {canEditCustomers && !isMobile && viewMode === "customers" && (
+        {isMaster && !isMobile && viewMode === "customers" && (
           <div className="neumorphic p-4 flex flex-wrap items-center gap-3">
             <button
               onClick={toggleSelectAll}
