@@ -252,10 +252,20 @@ export default function Stations() {
                 className="neumorphic-inset border-none bg-background rounded-xl h-12"
               />
             </div>
+            <div className="space-y-2">
+              <label className="text-sm font-medium ml-1">Password</label>
+              <Input
+                type="password"
+                value={formData.password}
+                onChange={e => setFormData({...formData, password: e.target.value})}
+                placeholder="Station login password"
+                className="neumorphic-inset border-none bg-background rounded-xl h-12"
+              />
+            </div>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setIsCreateOpen(false)} className="rounded-xl">Cancel</Button>
-            <Button onClick={handleCreate} disabled={createMutation.isPending || !formData.name || !formData.username} className="rounded-xl bg-primary text-white hover:bg-primary/90">
+            <Button onClick={handleCreate} disabled={createMutation.isPending || !formData.name || !formData.username || !formData.password} className="rounded-xl bg-primary text-white hover:bg-primary/90">
               {createMutation.isPending ? "Creating..." : "Create Station"}
             </Button>
           </DialogFooter>
@@ -286,26 +296,14 @@ export default function Stations() {
               />
             </div>
             <div className="space-y-2">
-              <label className="text-sm font-medium ml-1">Staff Member (optional — change login)</label>
-              <div className="flex flex-wrap gap-2">
-                {["lui", "miguel", "joma", "tonton"].map(name => (
-                  <button
-                    key={name}
-                    type="button"
-                    onClick={() => setFormData({...formData, password: formData.password === name ? "" : name})}
-                    className={`px-4 py-2 rounded-xl text-sm font-semibold capitalize transition-all ${
-                      formData.password === name
-                        ? "bg-primary text-white"
-                        : "neumorphic text-muted-foreground hover:text-foreground"
-                    }`}
-                  >
-                    {name}
-                  </button>
-                ))}
-              </div>
-              {!formData.password && (
-                <p className="text-xs text-muted-foreground ml-1">No selection = keep current login</p>
-              )}
+              <label className="text-sm font-medium ml-1">New Password <span className="text-muted-foreground font-normal">(leave blank to keep current)</span></label>
+              <Input
+                type="password"
+                value={formData.password}
+                onChange={e => setFormData({...formData, password: e.target.value})}
+                placeholder="Leave blank to keep current"
+                className="neumorphic-inset border-none bg-background rounded-xl h-12"
+              />
             </div>
           </div>
           <DialogFooter>
