@@ -1,4 +1,38 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
+
+// ── Network status hook ──────────────────────────────────────────────────────
+type NetStatus = 'online' | 'poor' | 'offline';
+
+function useNetworkStatus(): NetStatus {
+  const getStatus = (): NetStatus => {
+    if (!navigator.onLine) return 'offline';
+    // Network Information API (Chrome/Android; graceful no-op on Safari)
+    const conn = (navigator as any).connection ?? (navigator as any).mozConnection ?? (navigator as any).webkitConnection;
+    if (conn) {
+      const poor2g = conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g';
+      const highRtt = typeof conn.rtt === 'number' && conn.rtt > 400;
+      if (poor2g || highRtt) return 'poor';
+    }
+    return 'online';
+  };
+
+  const [status, setStatus] = useState<NetStatus>(getStatus);
+
+  useEffect(() => {
+    const update = () => setStatus(getStatus());
+    window.addEventListener('online', update);
+    window.addEventListener('offline', update);
+    const conn = (navigator as any).connection ?? (navigator as any).mozConnection ?? (navigator as any).webkitConnection;
+    conn?.addEventListener('change', update);
+    return () => {
+      window.removeEventListener('online', update);
+      window.removeEventListener('offline', update);
+      conn?.removeEventListener('change', update);
+    };
+  }, []);
+
+  return status;
+}
 import { Link, useLocation } from 'wouter';
 import { getStationSession } from '@/lib/session';
 import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCustomersQueryKey } from '@workspace/api-client-react';
@@ -9,6 +43,7 @@ import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, 
 export default function Dashboard() {
   const station = getStationSession();
   const [, setLocation] = useLocation();
+  const netStatus = useNetworkStatus();
 
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
@@ -50,8 +85,15 @@ export default function Dashboard() {
           <p className="text-xl font-black text-foreground leading-tight">{station?.stationName || 'Loading...'}</p>
         </div>
         <div className="flex items-center gap-2">
-          <div className="neumorphic w-9 h-9 rounded-xl flex items-center justify-center">
-            <Zap className="w-4 h-4 text-primary" />
+          <div
+            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors duration-500 ${
+              netStatus === 'offline' ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]'
+              : netStatus === 'poor'  ? 'bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.6)]'
+              :                         'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]'
+            }`}
+            title={netStatus === 'offline' ? 'No internet connection' : netStatus === 'poor' ? 'Poor connection' : 'Connected'}
+          >
+            <Zap className="w-4 h-4 text-white" />
           </div>
           <div
             className="neumorphic w-10 h-10 rounded-full flex items-center justify-center overflow-hidden cursor-pointer select-none"
