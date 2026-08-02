@@ -1,4 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from "react";
+import { createPortal } from "react-dom";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
@@ -172,15 +173,32 @@ export default function Customers() {
   const [sortDir, setSortDir] = useState<ListAdminCustomersSortDir>("asc");
   const [stationDropdownOpen, setStationDropdownOpen] = useState(false);
   const stationDropdownRef = useRef<HTMLDivElement>(null);
+  const stationTriggerRef = useRef<HTMLButtonElement>(null);
+  const stationMenuRef = useRef<HTMLDivElement>(null);
+  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 220 });
   const [viewMode, setViewMode] = useState<"customers" | "nameChanges">("customers");
 
-  // Close station dropdown when clicking outside it
+  // Open dropdown: calculate position from trigger button
+  const openStationDropdown = () => {
+    if (stationTriggerRef.current) {
+      const rect = stationTriggerRef.current.getBoundingClientRect();
+      setDropdownPos({
+        top: rect.bottom + window.scrollY + 6,
+        left: rect.left + window.scrollX,
+        width: Math.max(rect.width, 220),
+      });
+    }
+    setStationDropdownOpen(o => !o);
+  };
+
+  // Close station dropdown when clicking outside both trigger and portal menu
   useEffect(() => {
     if (!stationDropdownOpen) return;
     const handler = (e: MouseEvent) => {
-      if (stationDropdownRef.current && !stationDropdownRef.current.contains(e.target as Node)) {
-        setStationDropdownOpen(false);
-      }
+      const target = e.target as Node;
+      const insideTrigger = stationDropdownRef.current?.contains(target);
+      const insideMenu = stationMenuRef.current?.contains(target);
+      if (!insideTrigger && !insideMenu) setStationDropdownOpen(false);
     };
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
@@ -496,7 +514,8 @@ export default function Customers() {
           <div className="relative" ref={stationDropdownRef}>
             <div className="flex items-center gap-1">
               <button
-                onClick={() => setStationDropdownOpen(o => !o)}
+                ref={stationTriggerRef}
+                onClick={openStationDropdown}
                 className={`flex items-center gap-2 h-12 px-5 rounded-2xl text-sm font-semibold min-w-[160px] justify-between transition-all ${
                   selectedStationId !== undefined
                     ? "bg-primary text-white shadow-md"
@@ -516,11 +535,22 @@ export default function Customers() {
                 </button>
               )}
             </div>
-            {stationDropdownOpen && (
-              <div className="absolute top-14 left-0 z-50 bg-background border border-border/40 rounded-2xl shadow-xl min-w-[220px]">
-                {/* Scrollable list — no overflow-hidden on outer so names never clip */}
+
+            {/* Portal dropdown — renders on document.body to escape all stacking contexts */}
+            {stationDropdownOpen && createPortal(
+              <div
+                ref={stationMenuRef}
+                style={{
+                  position: "absolute",
+                  top: dropdownPos.top,
+                  left: dropdownPos.left,
+                  minWidth: dropdownPos.width,
+                  zIndex: 9999,
+                }}
+                className="bg-background border border-border/40 rounded-2xl shadow-2xl"
+              >
                 <div className="max-h-72 overflow-y-auto py-1.5 rounded-2xl">
-                  {/* All Stations option */}
+                  {/* All Stations */}
                   <button
                     onClick={() => { setSelectedStationId(undefined); setStationDropdownOpen(false); }}
                     className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 mx-1.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
@@ -539,7 +569,7 @@ export default function Customers() {
                     <div className="my-1.5 mx-4 border-t border-border/40" />
                   )}
 
-                  {/* Station options */}
+                  {/* Station list — loaded live from API, never hardcoded */}
                   {stations && stations.length > 0
                     ? stations.map(station => (
                         <button
@@ -563,7 +593,8 @@ export default function Customers() {
                       )
                   }
                 </div>
-              </div>
+              </div>,
+              document.body
             )}
           </div>
 
