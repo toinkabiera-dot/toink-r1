@@ -40,6 +40,7 @@ import {
   ShieldCheck,
   CheckSquare,
   Edit2,
+  Check,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -518,21 +519,41 @@ export default function Customers() {
             {stationDropdownOpen && (
               <div className="absolute top-14 left-0 z-50 bg-background border border-border/40 rounded-2xl shadow-xl min-w-[220px]">
                 {/* Scrollable list — no overflow-hidden on outer so names never clip */}
-                <div className="max-h-72 overflow-y-auto py-2 rounded-2xl">
+                <div className="max-h-72 overflow-y-auto py-1.5 rounded-2xl">
+                  {/* All Stations option */}
                   <button
                     onClick={() => { setSelectedStationId(undefined); setStationDropdownOpen(false); }}
-                    className={`w-full text-left px-5 py-3 text-sm font-semibold hover:bg-primary/10 transition-colors whitespace-nowrap ${selectedStationId === undefined ? "text-primary" : "text-foreground"}`}
+                    className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 mx-1.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
+                      selectedStationId === undefined
+                        ? "bg-primary text-white"
+                        : "text-foreground hover:bg-muted"
+                    }`}
+                    style={{ width: "calc(100% - 12px)" }}
                   >
-                    All Stations
+                    <span>All Stations</span>
+                    {selectedStationId === undefined && <Check className="w-4 h-4 shrink-0" />}
                   </button>
+
+                  {/* Divider */}
+                  {stations && stations.length > 0 && (
+                    <div className="my-1.5 mx-4 border-t border-border/40" />
+                  )}
+
+                  {/* Station options */}
                   {stations && stations.length > 0
                     ? stations.map(station => (
                         <button
                           key={station.id}
                           onClick={() => { setSelectedStationId(station.id); setStationDropdownOpen(false); }}
-                          className={`w-full text-left px-5 py-3 text-sm font-semibold hover:bg-primary/10 transition-colors whitespace-nowrap ${selectedStationId === station.id ? "text-primary" : "text-foreground"}`}
+                          className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 mx-1.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
+                            selectedStationId === station.id
+                              ? "bg-primary text-white"
+                              : "text-foreground hover:bg-muted"
+                          }`}
+                          style={{ width: "calc(100% - 12px)" }}
                         >
-                          {station.name}
+                          <span>{station.name}</span>
+                          {selectedStationId === station.id && <Check className="w-4 h-4 shrink-0" />}
                         </button>
                       ))
                     : (
