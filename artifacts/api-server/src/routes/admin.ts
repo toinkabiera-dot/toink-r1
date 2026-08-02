@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray } from "drizzle-orm";
+import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray, exists } from "drizzle-orm";
 import fs from "fs";
 import path from "path";
 import { db, stationsTable, customersTable, transactionsTable, staffTable, customerNameEditsTable } from "@workspace/db";
@@ -344,7 +344,22 @@ router.get("/admin/customers", async (req, res) => {
 
   const conditions = [];
   if (stationId && !isNaN(stationId)) {
-    conditions.push(eq(customersTable.stationId, stationId));
+    // Filter by customers who have at least one transaction at this station.
+    // This is more reliable than filtering by customersTable.stationId (the
+    // registration-station column), which may be null or stale for many rows.
+    conditions.push(
+      exists(
+        db
+          .select({ one: sql`1` })
+          .from(transactionsTable)
+          .where(
+            and(
+              eq(transactionsTable.customerId, customersTable.id),
+              eq(transactionsTable.stationId, stationId),
+            ),
+          ),
+      ),
+    );
   }
   if (search) {
     conditions.push(

@@ -516,22 +516,32 @@ export default function Customers() {
               )}
             </div>
             {stationDropdownOpen && (
-              <div className="absolute top-14 left-0 z-50 neumorphic rounded-2xl overflow-hidden min-w-[200px] py-2 bg-background shadow-xl">
-                <button
-                  onClick={() => { setSelectedStationId(undefined); setStationDropdownOpen(false); }}
-                  className={`w-full text-left px-5 py-3 text-sm font-semibold hover:bg-primary/10 transition-colors ${selectedStationId === undefined ? "text-primary" : "text-foreground"}`}
-                >
-                  All Stations
-                </button>
-                {stations?.map(station => (
+              <div className="absolute top-14 left-0 z-50 bg-background border border-border/40 rounded-2xl shadow-xl min-w-[220px]">
+                {/* Scrollable list — no overflow-hidden on outer so names never clip */}
+                <div className="max-h-72 overflow-y-auto py-2 rounded-2xl">
                   <button
-                    key={station.id}
-                    onClick={() => { setSelectedStationId(station.id); setStationDropdownOpen(false); }}
-                    className={`w-full text-left px-5 py-3 text-sm font-semibold hover:bg-primary/10 transition-colors ${selectedStationId === station.id ? "text-primary" : "text-foreground"}`}
+                    onClick={() => { setSelectedStationId(undefined); setStationDropdownOpen(false); }}
+                    className={`w-full text-left px-5 py-3 text-sm font-semibold hover:bg-primary/10 transition-colors whitespace-nowrap ${selectedStationId === undefined ? "text-primary" : "text-foreground"}`}
                   >
-                    {station.name}
+                    All Stations
                   </button>
-                ))}
+                  {stations && stations.length > 0
+                    ? stations.map(station => (
+                        <button
+                          key={station.id}
+                          onClick={() => { setSelectedStationId(station.id); setStationDropdownOpen(false); }}
+                          className={`w-full text-left px-5 py-3 text-sm font-semibold hover:bg-primary/10 transition-colors whitespace-nowrap ${selectedStationId === station.id ? "text-primary" : "text-foreground"}`}
+                        >
+                          {station.name}
+                        </button>
+                      ))
+                    : (
+                        <p className="px-5 py-3 text-sm text-muted-foreground italic">
+                          No stations found
+                        </p>
+                      )
+                  }
+                </div>
               </div>
             )}
           </div>
