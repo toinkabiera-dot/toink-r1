@@ -64,7 +64,9 @@
     <!-- ── Portrait-only CSS guard ─────────────────────────────────────── -->
     <!-- If the OS ignores the lock, show a "rotate back" overlay in landscape -->
     <style>
-      @media screen and (orientation: landscape) and (max-height: 600px) {
+      /* pointer: coarse = touchscreen (phones/tablets).
+         pointer: fine  = mouse (desktops/laptops) — guard never shows there. */
+      @media screen and (orientation: landscape) and (max-height: 600px) and (pointer: coarse) {
         #portrait-only-guard {
           display: flex !important;
         }
