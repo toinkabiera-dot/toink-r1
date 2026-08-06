@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useLocation } from 'wouter';
 import { getStationSession, getStaffSession, clearStaffSession, StaffSession } from '@/lib/session';
 import { PinPad } from '@/components/PinPad';
@@ -94,6 +94,9 @@ export default function FuelLevel() {
   // Always require PIN on every visit — clear any cached staff session on mount
   const [showPin, setShowPin] = useState(true);
   const [activeStaff, setActiveStaff] = useState<StaffSession | null>(null);
+  // Ref tracks successful PIN so onOpenChange closure always sees the current value,
+  // even inside React's batched update cycle where state reads are stale.
+  const pinSucceeded = useRef(false);
 
   // Clear staff session immediately so returning to this page always requires PIN
   useEffect(() => {
@@ -507,10 +510,17 @@ export default function FuelLevel() {
       )}
 
       <PinPad open={showPin} onOpenChange={(open) => {
-        // If dismissed without a successful PIN, go back to dashboard
-        if (!open && !activeStaff) { clearStaffSession(); setLocation('/dashboard'); }
+        // If dismissed without a successful PIN, go back to dashboard.
+        // Must use the ref — activeStaff state is stale in this closure
+        // because React batches the setActiveStaff + onOpenChange calls together.
+        if (!open && !pinSucceeded.current) { clearStaffSession(); setLocation('/dashboard'); }
+        pinSucceeded.current = false;
         setShowPin(open);
-      }} onSuccess={(staff) => { setActiveStaff(staff); setShowPin(false); }} />
+      }} onSuccess={(staff) => {
+        pinSucceeded.current = true;
+        setActiveStaff(staff);
+        setShowPin(false);
+      }} />
     </div>
   );
 }
