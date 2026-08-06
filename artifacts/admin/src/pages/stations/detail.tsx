@@ -59,6 +59,14 @@ interface FuelLog {
   staffName: string | null;
 }
 
+interface EarnTx {
+  id: number;
+  type: string;
+  fuelType: string | null;
+  pointsEarned: number | null;
+  createdAt: string | null;
+}
+
 type DatePreset = "today" | "week" | "month" | "30days" | "all";
 
 function todayStr() {
@@ -112,6 +120,7 @@ export default function StationDetail() {
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState(todayStr());
   const [fuelLogs, setFuelLogs] = useState<FuelLog[]>([]);
+  const [earnTxLogs, setEarnTxLogs] = useState<EarnTx[]>([]);
   const [fuelLoading, setFuelLoading] = useState(false);
 
   // ── Queries ───────────────────────────────────────────────────────────────────
@@ -140,11 +149,18 @@ export default function StationDetail() {
       const dates = datePreset === "all" ? null : presetDates(datePreset);
       const start = datePreset === "all" ? customStart : dates?.start ?? "";
       const end   = datePreset === "all" ? customEnd   : dates?.end   ?? "";
-      let url = `/api/fuel-levels/station/${stationId}/history?limit=1000`;
-      if (start) url += `&startDate=${start}`;
-      if (end)   url += `&endDate=${end}`;
-      const r = await fetch(url);
-      if (r.ok) setFuelLogs(await r.json());
+
+      let fuelUrl = `/api/fuel-levels/station/${stationId}/history?limit=1000`;
+      if (start) fuelUrl += `&startDate=${start}`;
+      if (end)   fuelUrl += `&endDate=${end}`;
+
+      let txUrl = `/api/stations/${stationId}/transactions?limit=5000`;
+      if (start) txUrl += `&dateFrom=${start}`;
+      if (end)   txUrl += `&dateTo=${end}`;
+
+      const [fuelRes, txRes] = await Promise.all([fetch(fuelUrl), fetch(txUrl)]);
+      if (fuelRes.ok) setFuelLogs(await fuelRes.json());
+      if (txRes.ok)   setEarnTxLogs(await txRes.json());
     } catch { /* ignore */ }
     setFuelLoading(false);
   }, [stationId, datePreset, customStart, customEnd]);
@@ -229,10 +245,16 @@ export default function StationDetail() {
   const openStaffDelete = (staff: Staff) => { setSelectedStaff(staff); setIsStaffDeleteOpen(true); };
 
   // ── Fuel summary computations ─────────────────────────────────────────────────
+  // totalSales  = litres from fuel level logs (shift entries)
+  // totalPoints = actual pointsEarned on customer earn transactions, grouped by
+  //               fuelType. Premium already has ×2 applied by the backend when
+  //               the transaction is saved, so we just sum pointsEarned as-is.
   const fuelSummary = FUEL_CFG.map(ft => {
     const rows = fuelLogs.filter(r => r.fuelType === ft.id);
     const totalSales = rows.reduce((s, r) => s + Number(r.sales), 0);
-    return { ...ft, totalSales, totalPoints: totalSales }; // 1 L = 1 point
+    const earnRows = earnTxLogs.filter(r => r.type === "earn" && r.fuelType === ft.id);
+    const totalPoints = earnRows.reduce((s, r) => s + Number(r.pointsEarned ?? 0), 0);
+    return { ...ft, totalSales, totalPoints };
   });
   const grandTotalPoints = fuelSummary.reduce((s, f) => s + f.totalPoints, 0);
   const grandTotalSales  = fuelSummary.reduce((s, f) => s + f.totalSales, 0);
