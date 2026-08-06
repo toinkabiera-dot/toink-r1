@@ -177,10 +177,16 @@ export default function FuelLevel() {
   }, [station?.stationId]);
 
   useEffect(() => {
-    if (!showPin) loadPreviousEnding(shift, shiftDate);
+    if (!showPin) {
+      // Clear the form so stale numbers from a previous shift/date never carry over
+      setEntries(defaultEntries());
+      setBeginningEditable({ unleaded: true, diesel: true, premium: true });
+      loadPreviousEnding(shift, shiftDate);
+    }
   }, [shift, shiftDate, showPin, loadPreviousEnding]);
 
-  // Update a field for a fuel type; auto-update actualEnding when begin/discharge/sales change
+  // Update a field for a fuel type; auto-update actualEnding when begin/discharge/sales change,
+  // but ONLY while actualEnding is still empty — never overwrite a value the user has typed.
   const updateEntry = (ft: FuelTypeId, field: keyof FuelEntry, value: string) => {
     setEntries(prev => {
       const entry = { ...prev[ft], [field]: value };
@@ -190,7 +196,7 @@ export default function FuelLevel() {
           field === 'dischargeLevel' ? value : entry.dischargeLevel,
           field === 'sales' ? value : entry.sales
         );
-        if (c !== null) entry.actualEnding = c.toFixed(2);
+        if (c !== null && entry.actualEnding === '') entry.actualEnding = c.toFixed(2);
       }
       return { ...prev, [ft]: entry };
     });
