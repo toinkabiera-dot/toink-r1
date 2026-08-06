@@ -4,7 +4,7 @@ import { getStationSession, getStaffSession, clearStaffSession, StaffSession } f
 import { PinPad } from '@/components/PinPad';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowLeft, Wifi, WifiOff, History, ChevronDown, ChevronUp, Loader2, Save, Pencil } from 'lucide-react';
+import { ArrowLeft, WifiOff, History, ChevronDown, ChevronUp, Loader2, Save, Pencil } from 'lucide-react';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -293,21 +293,19 @@ export default function FuelLevel() {
           <h1 className="text-xl font-bold text-foreground">Fuel Level Log</h1>
           <p className="text-xs text-muted-foreground font-medium">{station?.stationName}</p>
         </div>
-        <div className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold ${isOnline ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
-          {isOnline ? <Wifi className="w-3.5 h-3.5" /> : <WifiOff className="w-3.5 h-3.5" />}
-          {isOnline ? (pendingSync ? 'Syncing…' : 'Online') : 'Offline'}
-        </div>
       </div>
 
-      {/* Staff badge — shows who is logged in after PIN entry */}
+      {/* Staff greeting — shows after PIN entry */}
       {activeStaff && (
         <div className="mb-4 flex items-center gap-3 px-4 py-3 rounded-2xl bg-primary/10 border border-primary/20">
-          <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-white text-sm font-black shrink-0">
+          <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white text-base font-black shrink-0">
             {activeStaff.staffName.charAt(0).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-[10px] font-bold uppercase tracking-wider text-primary/70">Logged in as</p>
-            <p className="text-sm font-black text-primary truncate">{activeStaff.staffName}</p>
+            <p className="text-base font-black text-primary truncate">
+              Hi, {activeStaff.staffName.split(' ')[0]}!
+            </p>
+            <p className="text-[10px] text-primary/60 font-medium">Ready to log your shift</p>
           </div>
           <button
             onClick={() => { clearStaffSession(); setActiveStaff(null); setShowPin(true); }}
