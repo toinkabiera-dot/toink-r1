@@ -285,7 +285,7 @@ export default function StationDetail() {
                   key={tab.key}
                   variant="ghost"
                   onClick={() => setActiveTab(tab.key as any)}
-                  className={`flex-1 md:flex-none rounded-xl px-3 md:px-5 h-9 md:h-12 text-xs md:text-sm transition-all ${activeTab === tab.key ? "bg-card shadow-sm text-foreground font-bold" : "text-muted-foreground hover:text-foreground"}`}
+                  className={`flex-1 md:flex-none rounded-xl px-1.5 md:px-5 h-9 md:h-12 text-[10px] md:text-sm transition-all ${activeTab === tab.key ? "bg-card shadow-sm text-foreground font-bold" : "text-muted-foreground hover:text-foreground"}`}
                 >
                   {tab.label}
                 </Button>
