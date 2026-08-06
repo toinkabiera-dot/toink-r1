@@ -1,3 +1,10 @@
-<svg width="180" height="180" viewBox="0 0 180 180" fill="none" xmlns="http://www.w3.org/2000/svg">
-<rect width="180" height="180" rx="36" fill="#FF3C00"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 180 180">
+  <!-- Background circle -->
+  <circle cx="90" cy="90" r="90" fill="#E31837"/>
+  <!-- Inner white ring -->
+  <circle cx="90" cy="90" r="82" fill="none" stroke="white" stroke-width="5"/>
+  <!-- "R1" text -->
+  <text x="90" y="106" font-family="Arial Black, Arial, sans-serif" font-size="68" font-weight="900" fill="white" text-anchor="middle" letter-spacing="-2">R1</text>
+  <!-- "LOYALTY" label arc approximated as straight text at top -->
+  <text x="90" y="52" font-family="Arial, sans-serif" font-size="22" font-weight="700" fill="white" text-anchor="middle" letter-spacing="2">LOYALTY</text>
 </svg>
