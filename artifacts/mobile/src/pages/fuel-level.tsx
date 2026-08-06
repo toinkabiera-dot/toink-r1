@@ -150,28 +150,36 @@ export default function FuelLevel() {
 
   useEffect(() => { if (isOnline && pendingSync) syncQueue(); }, [isOnline, pendingSync, syncQueue]);
 
-  // Auto-fill beginning levels from previous shift's ending
+  // Auto-fill beginning levels from previous shift's ending (all three fuel types).
+  // Only fills a fuel type if the previous shift has a saved actualEnding for it;
+  // if null/missing, the beginning field stays empty for manual entry.
   const loadPreviousEnding = useCallback(async (s: ShiftId, date: string) => {
     if (!station?.stationId) return;
     setAutoFillLoading(true);
     try {
       const r = await fetch(`/api/fuel-levels/station/${station.stationId}/previous-ending?shift=${encodeURIComponent(s)}&shiftDate=${date}`);
       if (r.ok) {
-        const data = await r.json();
+        const data: Record<FuelTypeId, number | null> = await r.json();
+        const FUEL_IDS: FuelTypeId[] = ['unleaded', 'diesel', 'premium'];
+
+        // Update beginning levels — separate from setBeginningEditable to avoid
+        // side-effect inside a React state updater function.
         setEntries(prev => {
           const next = { ...prev };
-          (Object.keys(next) as FuelTypeId[]).forEach(ft => {
+          for (const ft of FUEL_IDS) {
             if (data[ft] !== null && data[ft] !== undefined) {
               next[ft] = { ...next[ft], beginningLevel: String(data[ft]) };
             }
-          });
-          setBeginningEditable(prev => {
-            const next = { ...prev };
-            (Object.keys(next) as FuelTypeId[]).forEach(ft => {
-              if (data[ft] !== null && data[ft] !== undefined) next[ft] = false;
-            });
-            return next;
-          });
+          }
+          return next;
+        });
+
+        // Lock the beginning field (show Edit button) for any type that was filled.
+        setBeginningEditable(prev => {
+          const next = { ...prev };
+          for (const ft of FUEL_IDS) {
+            if (data[ft] !== null && data[ft] !== undefined) next[ft] = false;
+          }
           return next;
         });
       }
