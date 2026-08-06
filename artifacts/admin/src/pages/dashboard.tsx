@@ -86,12 +86,10 @@ const DATE_PRESETS: { key: DatePreset; label: string }[] = [
 ];
 
 // ─── API fetch helper ─────────────────────────────────────────────────────────
-const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
-
 async function fetchFeed(params: Record<string, string>) {
   const qs = new URLSearchParams(params).toString();
-  const url = `${BASE}/api/admin/transactions${qs ? `?${qs}` : ""}`;
-  const token = localStorage.getItem("adminToken") ?? sessionStorage.getItem("adminToken") ?? "";
+  const url = `/api/admin/transactions${qs ? `?${qs}` : ""}`;
+  const token = localStorage.getItem("admin_token") ?? "";
   const res = await fetch(url, {
     headers: { Authorization: token ? `Bearer ${token}` : "" },
   });
