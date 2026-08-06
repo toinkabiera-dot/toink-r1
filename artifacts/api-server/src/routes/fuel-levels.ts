@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq, and, desc, gte, SQL } from "drizzle-orm";
+import { eq, and, desc, gte, lte, SQL } from "drizzle-orm";
 import {
   db,
   fuelLevelsTable,
@@ -118,10 +118,20 @@ router.get("/fuel-levels/station/:stationId/previous-ending", async (req, res) =
   return res.json(result);
 });
 
-// GET /fuel-levels/station/:stationId/history — full shift history (last 150 entries)
+// GET /fuel-levels/station/:stationId/history — full shift history
+// Optional query params: startDate, endDate (YYYY-MM-DD), limit (default 150, max 1000)
 router.get("/fuel-levels/station/:stationId/history", async (req, res) => {
   const stationId = parseInt(req.params.stationId);
   if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
+
+  const { startDate, endDate, limit: limitParam } = req.query as {
+    startDate?: string; endDate?: string; limit?: string;
+  };
+  const limit = Math.min(1000, Math.max(1, parseInt(limitParam ?? "150") || 150));
+
+  const conditions: SQL[] = [eq(fuelLevelsTable.stationId, stationId)];
+  if (startDate) conditions.push(gte(fuelLevelsTable.shiftDate, startDate));
+  if (endDate)   conditions.push(lte(fuelLevelsTable.shiftDate, endDate));
 
   const rows = await db
     .select({
@@ -142,9 +152,9 @@ router.get("/fuel-levels/station/:stationId/history", async (req, res) => {
     })
     .from(fuelLevelsTable)
     .leftJoin(staffTable, eq(fuelLevelsTable.staffId, staffTable.id))
-    .where(eq(fuelLevelsTable.stationId, stationId))
+    .where(and(...conditions))
     .orderBy(desc(fuelLevelsTable.createdAt))
-    .limit(150);
+    .limit(limit);
 
   return res.json(rows);
 });

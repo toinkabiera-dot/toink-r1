@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useParams, useLocation } from "wouter";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
-import { 
-  useGetStation, 
+import {
+  useGetStation,
   getGetStationQueryKey,
   useListStaff,
   getListStaffQueryKey,
@@ -14,34 +14,81 @@ import {
   getGetStationTransactionsQueryKey,
   Staff,
   StaffInput,
-  Transaction
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, ArrowLeft, UserSquare2, Trash2, Edit2, Activity, Droplets, UserMinus, Shuffle } from "lucide-react";
 import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogFooter,
+  Plus, ArrowLeft, UserSquare2, Trash2, Edit2, Activity,
+  Droplets, UserMinus, Shuffle, TrendingUp, Loader2, Calendar,
+} from "lucide-react";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
 import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
+  AlertDialog, AlertDialogAction, AlertDialogCancel,
+  AlertDialogContent, AlertDialogDescription,
+  AlertDialogFooter, AlertDialogHeader, AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import {
+  LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer, Legend,
+} from "recharts";
 
+// ── Fuel types ────────────────────────────────────────────────────────────────
+const FUEL_CFG = [
+  { id: "unleaded" as const, label: "Unleaded", color: "#22c55e" },
+  { id: "diesel"   as const, label: "Diesel",   color: "#eab308" },
+  { id: "premium"  as const, label: "Premium",  color: "#ef4444" },
+];
+type FuelId = "unleaded" | "diesel" | "premium";
+
+interface FuelLog {
+  id: number;
+  fuelType: FuelId;
+  sales: number;
+  actualEnding: number;
+  variance: number | null;
+  shift: string;
+  shiftDate: string;
+  createdAt: string | null;
+  staffName: string | null;
+}
+
+type DatePreset = "today" | "week" | "month" | "30days" | "all";
+
+function todayStr() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+function daysAgoStr(n: number) {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+}
+function presetDates(preset: DatePreset): { start: string; end: string } | null {
+  const today = todayStr();
+  if (preset === "today")  return { start: today, end: today };
+  if (preset === "week")   return { start: daysAgoStr(6), end: today };
+  if (preset === "30days") return { start: daysAgoStr(29), end: today };
+  if (preset === "month") {
+    const d = new Date();
+    return { start: `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`, end: today };
+  }
+  return null; // "all" — no filter
+}
+function fuelLabel(id: string) {
+  return FUEL_CFG.find(f => f.id === id)?.label ?? id;
+}
+function fuelColor(id: string) {
+  return FUEL_CFG.find(f => f.id === id)?.color ?? "#888";
+}
+
+// ── Component ─────────────────────────────────────────────────────────────────
 export default function StationDetail() {
   const params = useParams();
   const stationId = parseInt(params.id || "0", 10);
@@ -51,52 +98,68 @@ export default function StationDetail() {
   const { isMaster, permissions } = useAuth();
   const canManageStaff = isMaster || !!permissions.manageStaff;
 
-  const [activeTab, setActiveTab] = useState<"staff" | "transactions">("staff");
-  
-  // Modals state for Staff
+  const [activeTab, setActiveTab] = useState<"staff" | "transactions" | "fuel">("staff");
+
+  // ── Staff modal state ────────────────────────────────────────────────────────
   const [isStaffCreateOpen, setIsStaffCreateOpen] = useState(false);
   const [isStaffEditOpen, setIsStaffEditOpen] = useState(false);
   const [isStaffDeleteOpen, setIsStaffDeleteOpen] = useState(false);
   const [selectedStaff, setSelectedStaff] = useState<Staff | null>(null);
-
-  // Form states for Staff
   const [staffForm, setStaffForm] = useState<StaffInput & { active?: boolean }>({ fullName: "", pinCode: "" });
 
+  // ── Fuel performance state ────────────────────────────────────────────────────
+  const [datePreset, setDatePreset] = useState<DatePreset>("30days");
+  const [customStart, setCustomStart] = useState("");
+  const [customEnd, setCustomEnd] = useState(todayStr());
+  const [fuelLogs, setFuelLogs] = useState<FuelLog[]>([]);
+  const [fuelLoading, setFuelLoading] = useState(false);
+
+  // ── Queries ───────────────────────────────────────────────────────────────────
   const { data: station, isLoading: loadingStation } = useGetStation(stationId, {
     query: { enabled: !!stationId, queryKey: getGetStationQueryKey(stationId) }
   });
-
   const { data: staffList, isLoading: loadingStaff } = useListStaff(stationId, {
     query: { enabled: !!stationId, queryKey: getListStaffQueryKey(stationId) }
   });
-
   const { data: transactions, isLoading: loadingTx } = useGetStationTransactions(stationId, { limit: 50 }, {
     query: { enabled: !!stationId, queryKey: getGetStationTransactionsQueryKey(stationId, { limit: 50 }) }
   });
-
   const stationTransactions = transactions || [];
 
   const createStaff = useCreateStaff();
   const updateStaff = useUpdateStaff();
   const deleteStaff = useDeleteStaff();
 
-  if (!stationId) {
-    setLocation("/stations");
-    return null;
-  }
+  if (!stationId) { setLocation("/stations"); return null; }
 
-  // Generate a random 4-digit PIN not already used by any staff at this station.
-  // staffList comes from the server but without pinCode (not exposed); so we
-  // generate randomly — the server enforces true uniqueness and returns 409 if
-  // there's still a collision (extremely rare), at which point we auto-retry.
+  // ── Fuel data fetch ───────────────────────────────────────────────────────────
+  const fetchFuelHistory = useCallback(async () => {
+    if (!stationId) return;
+    setFuelLoading(true);
+    try {
+      const dates = datePreset === "all" ? null : presetDates(datePreset);
+      const start = datePreset === "all" ? customStart : dates?.start ?? "";
+      const end   = datePreset === "all" ? customEnd   : dates?.end   ?? "";
+      let url = `/api/fuel-levels/station/${stationId}/history?limit=1000`;
+      if (start) url += `&startDate=${start}`;
+      if (end)   url += `&endDate=${end}`;
+      const r = await fetch(url);
+      if (r.ok) setFuelLogs(await r.json());
+    } catch { /* ignore */ }
+    setFuelLoading(false);
+  }, [stationId, datePreset, customStart, customEnd]);
+
+  // Fetch whenever tab is active or filters change
+  useEffect(() => {
+    if (activeTab === "fuel") fetchFuelHistory();
+  }, [activeTab, fetchFuelHistory]);
+
+  // ── Staff helpers ─────────────────────────────────────────────────────────────
   function generateUniquePin(exclude: string[] = []): string {
     const used = new Set(exclude);
-    let pin: string;
-    let tries = 0;
-    do {
-      pin = String(Math.floor(1000 + Math.random() * 9000)); // always 4 digits, 1000-9999
-      tries++;
-    } while (used.has(pin) && tries < 100);
+    let pin: string; let tries = 0;
+    do { pin = String(Math.floor(1000 + Math.random() * 9000)); tries++; }
+    while (used.has(pin) && tries < 100);
     return pin;
   }
 
@@ -113,11 +176,7 @@ export default function StationDetail() {
         if (msg === "PIN already taken") {
           const newPin = generateUniquePin([staffForm.pinCode]);
           setStaffForm(f => ({ ...f, pinCode: newPin }));
-          toast({
-            title: "PIN already taken",
-            description: `A new PIN (${newPin}) has been generated — click Add Staff to try again.`,
-            variant: "destructive",
-          });
+          toast({ title: "PIN already taken", description: `A new PIN (${newPin}) has been generated — click Add Staff to try again.`, variant: "destructive" });
         } else {
           toast({ title: "Failed to add staff", variant: "destructive" });
         }
@@ -128,10 +187,7 @@ export default function StationDetail() {
   const handleStaffEdit = () => {
     if (!selectedStaff) return;
     const updateData: any = { fullName: staffForm.fullName, active: staffForm.active };
-    if (staffForm.pinCode && staffForm.pinCode.length === 4) {
-      updateData.pinCode = staffForm.pinCode;
-    }
-    
+    if (staffForm.pinCode && staffForm.pinCode.length === 4) updateData.pinCode = staffForm.pinCode;
     updateStaff.mutate({ id: selectedStaff.id, data: updateData }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListStaffQueryKey(stationId) });
@@ -144,11 +200,7 @@ export default function StationDetail() {
         if (msg === "PIN already taken") {
           const newPin = generateUniquePin([staffForm.pinCode]);
           setStaffForm(f => ({ ...f, pinCode: newPin }));
-          toast({
-            title: "PIN already taken",
-            description: `A new PIN (${newPin}) has been generated — click Save to try again.`,
-            variant: "destructive",
-          });
+          toast({ title: "PIN already taken", description: `A new PIN (${newPin}) has been generated — click Save to try again.`, variant: "destructive" });
         } else {
           toast({ title: "Failed to update staff", variant: "destructive" });
         }
@@ -174,12 +226,30 @@ export default function StationDetail() {
     setStaffForm({ fullName: staff.fullName, pinCode: "", active: staff.active });
     setIsStaffEditOpen(true);
   };
+  const openStaffDelete = (staff: Staff) => { setSelectedStaff(staff); setIsStaffDeleteOpen(true); };
 
-  const openStaffDelete = (staff: Staff) => {
-    setSelectedStaff(staff);
-    setIsStaffDeleteOpen(true);
-  };
+  // ── Fuel summary computations ─────────────────────────────────────────────────
+  const fuelSummary = FUEL_CFG.map(ft => {
+    const rows = fuelLogs.filter(r => r.fuelType === ft.id);
+    const totalSales = rows.reduce((s, r) => s + Number(r.sales), 0);
+    return { ...ft, totalSales, totalPoints: totalSales }; // 1 L = 1 point
+  });
+  const grandTotalPoints = fuelSummary.reduce((s, f) => s + f.totalPoints, 0);
+  const grandTotalSales  = fuelSummary.reduce((s, f) => s + f.totalSales, 0);
 
+  // Chart: aggregate sales by shiftDate per fuel type
+  const chartDates = [...new Set(fuelLogs.map(r => r.shiftDate))].sort();
+  const chartData = chartDates.map(date => {
+    const row: Record<string, string | number> = { date: date.slice(5) }; // MM-DD
+    for (const ft of FUEL_CFG) {
+      row[ft.id] = fuelLogs
+        .filter(r => r.shiftDate === date && r.fuelType === ft.id)
+        .reduce((s, r) => s + Number(r.sales), 0);
+    }
+    return row;
+  });
+
+  // ── Render ────────────────────────────────────────────────────────────────────
   return (
     <Layout>
       <div className="flex flex-col gap-6">
@@ -187,6 +257,7 @@ export default function StationDetail() {
           <ArrowLeft className="w-4 h-4 mr-2" /> Back to Stations
         </Button>
 
+        {/* Station header card + tab strip */}
         {loadingStation ? (
           <Skeleton className="h-32 neumorphic rounded-3xl" />
         ) : station ? (
@@ -203,43 +274,38 @@ export default function StationDetail() {
                 </div>
               </div>
             </div>
-            
+
             <div className="flex w-full md:w-auto bg-background/50 p-1 rounded-2xl border border-badge-outline z-10 relative self-stretch md:self-auto">
-              <Button 
-                variant="ghost" 
-                onClick={() => setActiveTab("staff")}
-                className={`flex-1 md:flex-none rounded-xl px-3 md:px-6 h-9 md:h-12 text-xs md:text-sm transition-all ${activeTab === "staff" ? "bg-card shadow-sm text-foreground font-bold" : "text-muted-foreground hover:text-foreground"}`}
-              >
-                Staff Directory
-              </Button>
-              <Button 
-                variant="ghost" 
-                onClick={() => setActiveTab("transactions")}
-                className={`flex-1 md:flex-none rounded-xl px-3 md:px-6 h-9 md:h-12 text-xs md:text-sm transition-all ${activeTab === "transactions" ? "bg-card shadow-sm text-foreground font-bold" : "text-muted-foreground hover:text-foreground"}`}
-              >
-                Recent Transactions
-              </Button>
+              {[
+                { key: "staff",        label: "Staff Directory" },
+                { key: "transactions", label: "Transactions" },
+                { key: "fuel",         label: "Fuel Performance" },
+              ].map(tab => (
+                <Button
+                  key={tab.key}
+                  variant="ghost"
+                  onClick={() => setActiveTab(tab.key as any)}
+                  className={`flex-1 md:flex-none rounded-xl px-3 md:px-5 h-9 md:h-12 text-xs md:text-sm transition-all ${activeTab === tab.key ? "bg-card shadow-sm text-foreground font-bold" : "text-muted-foreground hover:text-foreground"}`}
+                >
+                  {tab.label}
+                </Button>
+              ))}
             </div>
           </div>
         ) : null}
 
+        {/* ── Staff tab ──────────────────────────────────────────────────────── */}
         {activeTab === "staff" && (
           <div className="flex flex-col gap-6 mt-4">
             <div className="flex justify-between items-center">
               <h2 className="text-xl font-bold text-foreground">Staff Members</h2>
               {canManageStaff && (
-                <Button 
-                  onClick={() => {
-                    setStaffForm({ fullName: "", pinCode: "" });
-                    setIsStaffCreateOpen(true);
-                  }}
-                  className="h-10 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold"
-                >
+                <Button onClick={() => { setStaffForm({ fullName: "", pinCode: "" }); setIsStaffCreateOpen(true); }}
+                  className="h-10 rounded-xl bg-primary hover:bg-primary/90 text-white font-bold">
                   <Plus className="mr-2 h-4 w-4" /> Add Staff
                 </Button>
               )}
             </div>
-
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {loadingStaff ? (
                 Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-24 neumorphic rounded-2xl" />)
@@ -252,13 +318,13 @@ export default function StationDetail() {
                 staffList?.map(staff => (
                   <div key={staff.id} className="neumorphic p-5 flex items-center justify-between group">
                     <div className="flex items-center gap-4">
-                      <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${staff.active ? 'bg-primary/10 text-primary' : 'bg-muted text-muted-foreground'}`}>
+                      <div className={`w-12 h-12 rounded-xl flex items-center justify-center ${staff.active ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"}`}>
                         <UserSquare2 className="w-6 h-6" />
                       </div>
                       <div>
                         <h3 className="font-bold text-foreground">{staff.fullName}</h3>
-                        <Badge variant={staff.active ? "default" : "secondary"} className={`mt-1 text-[10px] ${staff.active ? 'bg-green-100 text-green-700 hover:bg-green-100' : ''}`}>
-                          {staff.active ? 'ACTIVE' : 'INACTIVE'}
+                        <Badge variant={staff.active ? "default" : "secondary"} className={`mt-1 text-[10px] ${staff.active ? "bg-green-100 text-green-700 hover:bg-green-100" : ""}`}>
+                          {staff.active ? "ACTIVE" : "INACTIVE"}
                         </Badge>
                       </div>
                     </div>
@@ -279,10 +345,10 @@ export default function StationDetail() {
           </div>
         )}
 
+        {/* ── Transactions tab ───────────────────────────────────────────────── */}
         {activeTab === "transactions" && (
           <div className="flex flex-col gap-6 mt-4">
             <h2 className="text-xl font-bold text-foreground">Recent Transactions</h2>
-            
             <div className="neumorphic overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-sm text-left">
@@ -297,7 +363,9 @@ export default function StationDetail() {
                   <tbody>
                     {loadingTx ? (
                       Array(5).fill(0).map((_, i) => (
-                        <tr key={i} className="border-b border-badge-outline"><td colSpan={4} className="p-4"><Skeleton className="h-8 w-full" /></td></tr>
+                        <tr key={i} className="border-b border-badge-outline">
+                          <td colSpan={4} className="p-4"><Skeleton className="h-8 w-full" /></td>
+                        </tr>
                       ))
                     ) : stationTransactions.length === 0 ? (
                       <tr>
@@ -311,24 +379,20 @@ export default function StationDetail() {
                         <tr key={tx.id} className="border-b border-badge-outline last:border-0 hover:bg-background/30 transition-colors">
                           <td className="px-6 py-4">
                             <div className="flex items-center gap-3">
-                              <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${tx.type === 'earn' ? 'bg-green-100 text-green-600' : 'bg-orange-100 text-orange-600'}`}>
-                                {tx.type === 'earn' ? <Activity size={14} /> : <Droplets size={14} />}
+                              <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${tx.type === "earn" ? "bg-green-100 text-green-600" : "bg-orange-100 text-orange-600"}`}>
+                                {tx.type === "earn" ? <Activity size={14} /> : <Droplets size={14} />}
                               </div>
                               <div>
                                 <p className="font-semibold capitalize text-foreground">{tx.type}</p>
-                                <p className="text-[11px] text-muted-foreground">{new Date(tx.createdAt).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}</p>
+                                <p className="text-[11px] text-muted-foreground">{new Date(tx.createdAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}</p>
                               </div>
                             </div>
                           </td>
-                          <td className="px-6 py-4">
-                            <p className="font-medium text-foreground">{tx.customerName || 'Unknown'}</p>
-                          </td>
-                          <td className="px-6 py-4 text-muted-foreground">
-                            {tx.staffName || `ID: ${tx.staffId}`}
-                          </td>
+                          <td className="px-6 py-4"><p className="font-medium text-foreground">{tx.customerName || "Unknown"}</p></td>
+                          <td className="px-6 py-4 text-muted-foreground">{tx.staffName || `ID: ${tx.staffId}`}</td>
                           <td className="px-6 py-4 text-right">
-                            <p className={`font-bold text-base ${tx.type === 'earn' ? 'text-green-600' : 'text-orange-600'}`}>
-                              {tx.type === 'earn' ? '+' : '-'}{tx.type === 'earn' ? tx.pointsEarned : tx.amount}
+                            <p className={`font-bold text-base ${tx.type === "earn" ? "text-green-600" : "text-orange-600"}`}>
+                              {tx.type === "earn" ? "+" : "-"}{tx.type === "earn" ? tx.pointsEarned : tx.amount}
                             </p>
                             <p className="text-[11px] text-muted-foreground">Bal: {tx.balanceAfter}</p>
                           </td>
@@ -341,41 +405,204 @@ export default function StationDetail() {
             </div>
           </div>
         )}
+
+        {/* ── Fuel Performance tab ───────────────────────────────────────────── */}
+        {activeTab === "fuel" && (
+          <div className="flex flex-col gap-6 mt-4">
+
+            {/* Date filter */}
+            <div className="neumorphic p-4 rounded-2xl flex flex-col sm:flex-row gap-3 items-start sm:items-center">
+              <div className="flex items-center gap-2 shrink-0">
+                <Calendar className="w-4 h-4 text-primary" />
+                <span className="text-sm font-bold text-foreground">Filter:</span>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {([
+                  { key: "today",  label: "Today" },
+                  { key: "week",   label: "7 Days" },
+                  { key: "month",  label: "This Month" },
+                  { key: "30days", label: "30 Days" },
+                  { key: "all",    label: "All Time" },
+                ] as const).map(p => (
+                  <button key={p.key} onClick={() => setDatePreset(p.key)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${datePreset === p.key ? "bg-primary text-white" : "neumorphic-inset text-muted-foreground hover:text-foreground"}`}>
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              {datePreset === "all" && (
+                <div className="flex items-center gap-2 ml-0 sm:ml-2">
+                  <input type="date" value={customStart} onChange={e => setCustomStart(e.target.value)}
+                    className="h-8 px-2 rounded-xl neumorphic-inset border-none bg-background text-foreground text-xs font-semibold" />
+                  <span className="text-muted-foreground text-xs">→</span>
+                  <input type="date" value={customEnd} onChange={e => setCustomEnd(e.target.value)}
+                    className="h-8 px-2 rounded-xl neumorphic-inset border-none bg-background text-foreground text-xs font-semibold" />
+                </div>
+              )}
+              <Button variant="ghost" size="icon" onClick={fetchFuelHistory} disabled={fuelLoading}
+                className="ml-auto h-8 w-8 rounded-xl shrink-0" title="Refresh">
+                {fuelLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <TrendingUp className="w-4 h-4 text-primary" />}
+              </Button>
+            </div>
+
+            {/* Single combined summary card */}
+            {fuelLoading ? (
+              <Skeleton className="h-48 neumorphic rounded-3xl" />
+            ) : (
+              <div className="neumorphic p-6 rounded-3xl">
+                {/* Station name header */}
+                <div className="flex items-center gap-3 mb-5 pb-4 border-b border-badge-outline">
+                  <div className="w-10 h-10 rounded-2xl neumorphic-inset flex items-center justify-center text-primary font-bold text-lg">
+                    {station?.name.charAt(0)}
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-foreground">{station?.name}</h2>
+                    <p className="text-xs text-muted-foreground">Fuel Sales Summary · 1 L = 1 Point</p>
+                  </div>
+                  <div className="ml-auto text-right">
+                    <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Total</p>
+                    <p className="text-2xl font-black text-primary">{grandTotalPoints.toLocaleString()}</p>
+                    <p className="text-[10px] text-muted-foreground">pts / {grandTotalSales.toLocaleString()} L</p>
+                  </div>
+                </div>
+
+                {/* Fuel type rows */}
+                <div className="space-y-3">
+                  {fuelSummary.map(ft => (
+                    <div key={ft.id} className="flex items-center gap-4 p-3 neumorphic-inset rounded-2xl">
+                      <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: ft.color }} />
+                      <span className="font-bold text-foreground text-sm w-20 shrink-0">{ft.label}</span>
+                      <div className="flex-1 grid grid-cols-2 gap-2">
+                        <div className="text-center">
+                          <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Points</p>
+                          <p className="text-lg font-black text-foreground">{ft.totalPoints.toLocaleString()}</p>
+                        </div>
+                        <div className="text-center">
+                          <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Sales (L)</p>
+                          <p className="text-lg font-black text-foreground">{ft.totalSales.toLocaleString()}</p>
+                        </div>
+                      </div>
+                      {/* Mini bar */}
+                      <div className="w-24 h-2 rounded-full bg-muted/40 overflow-hidden shrink-0">
+                        <div className="h-full rounded-full" style={{
+                          backgroundColor: ft.color,
+                          width: grandTotalSales > 0 ? `${Math.min(100, (ft.totalSales / grandTotalSales) * 100)}%` : "0%",
+                          opacity: 0.7
+                        }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* Fuel Sales Logs */}
+            <div>
+              <h2 className="text-lg font-bold text-foreground mb-3">Fuel Sales Logs</h2>
+              <div className="neumorphic overflow-hidden rounded-2xl">
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="text-xs text-muted-foreground uppercase bg-background/50 border-b border-badge-outline">
+                      <tr>
+                        <th className="px-5 py-3 font-semibold">Fuel Type</th>
+                        <th className="px-5 py-3 font-semibold text-right">Points</th>
+                        <th className="px-5 py-3 font-semibold text-right">Sales (L)</th>
+                        <th className="px-5 py-3 font-semibold">Shift / Date</th>
+                        <th className="px-5 py-3 font-semibold">Staff</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {fuelLoading ? (
+                        Array(5).fill(0).map((_, i) => (
+                          <tr key={i} className="border-b border-badge-outline">
+                            <td colSpan={5} className="p-3"><Skeleton className="h-7 w-full" /></td>
+                          </tr>
+                        ))
+                      ) : fuelLogs.length === 0 ? (
+                        <tr>
+                          <td colSpan={5} className="px-5 py-10 text-center text-muted-foreground">
+                            <Droplets className="w-8 h-8 mx-auto mb-2 opacity-20" />
+                            No fuel logs for this period
+                          </td>
+                        </tr>
+                      ) : (
+                        fuelLogs.map(log => (
+                          <tr key={log.id} className="border-b border-badge-outline last:border-0 hover:bg-background/30 transition-colors">
+                            <td className="px-5 py-3">
+                              <div className="flex items-center gap-2">
+                                <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: fuelColor(log.fuelType) }} />
+                                <span className="font-semibold text-foreground">{fuelLabel(log.fuelType)}</span>
+                              </div>
+                            </td>
+                            <td className="px-5 py-3 text-right font-bold text-foreground">{Number(log.sales).toLocaleString()}</td>
+                            <td className="px-5 py-3 text-right text-muted-foreground">{Number(log.sales).toLocaleString()} L</td>
+                            <td className="px-5 py-3">
+                              <p className="text-foreground font-medium text-xs">{log.shiftDate}</p>
+                              <p className="text-muted-foreground text-[10px]">
+                                {log.shift}
+                                {log.createdAt ? ` · ${new Date(log.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}
+                              </p>
+                            </td>
+                            <td className="px-5 py-3 text-muted-foreground text-xs">{log.staffName || "—"}</td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            </div>
+
+            {/* Compact line chart */}
+            {chartData.length > 0 && (
+              <div className="neumorphic p-5 rounded-2xl">
+                <h3 className="text-sm font-bold text-foreground mb-4 flex items-center gap-2">
+                  <TrendingUp className="w-4 h-4 text-primary" />
+                  Sales Trend (Litres / Points)
+                </h3>
+                <ResponsiveContainer width="100%" height={200}>
+                  <LineChart data={chartData} margin={{ top: 4, right: 12, left: -16, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" stroke="hsl(var(--border))" strokeOpacity={0.5} />
+                    <XAxis dataKey="date" tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
+                    <YAxis tick={{ fontSize: 10, fill: "hsl(var(--muted-foreground))" }} tickLine={false} axisLine={false} />
+                    <Tooltip
+                      contentStyle={{ background: "hsl(var(--card))", border: "1px solid hsl(var(--border))", borderRadius: 12, fontSize: 12 }}
+                      formatter={(value: any, name: string) => [`${Number(value).toLocaleString()} L`, fuelLabel(name)]}
+                    />
+                    <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 11 }} />
+                    {FUEL_CFG.map(ft => (
+                      <Line key={ft.id} type="monotone" dataKey={ft.id} name={ft.label}
+                        stroke={ft.color} strokeWidth={2} dot={false}
+                        activeDot={{ r: 4, strokeWidth: 0 }} />
+                    ))}
+                  </LineChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
-      {/* Create Staff Dialog */}
+      {/* ── Create Staff Dialog ─────────────────────────────────────────────── */}
       <Dialog open={isStaffCreateOpen} onOpenChange={setIsStaffCreateOpen}>
         <DialogContent className="neumorphic border-none sm:max-w-[400px]">
-          <DialogHeader>
-            <DialogTitle>Add Staff Member</DialogTitle>
-          </DialogHeader>
+          <DialogHeader><DialogTitle>Add Staff Member</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <label className="text-sm font-medium ml-1">Full Name</label>
-              <Input 
-                value={staffForm.fullName}
-                onChange={e => setStaffForm({...staffForm, fullName: e.target.value})}
-                placeholder="Juan Dela Cruz"
-                className="neumorphic-inset border-none bg-background rounded-xl h-12"
-              />
+              <Input value={staffForm.fullName} onChange={e => setStaffForm({...staffForm, fullName: e.target.value})}
+                placeholder="Juan Dela Cruz" className="neumorphic-inset border-none bg-background rounded-xl h-12" />
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium ml-1">4-Digit PIN</label>
               <div className="flex gap-2">
-                <Input 
-                  value={staffForm.pinCode}
-                  onChange={e => setStaffForm({...staffForm, pinCode: e.target.value.replace(/\D/g, '').substring(0, 4)})}
-                  placeholder="1234"
-                  maxLength={4}
-                  className="neumorphic-inset border-none bg-background rounded-xl h-12 text-center text-xl tracking-[0.5em] flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
+                <Input value={staffForm.pinCode}
+                  onChange={e => setStaffForm({...staffForm, pinCode: e.target.value.replace(/\D/g, "").substring(0, 4)})}
+                  placeholder="1234" maxLength={4}
+                  className="neumorphic-inset border-none bg-background rounded-xl h-12 text-center text-xl tracking-[0.5em] flex-1" />
+                <Button type="button" variant="outline"
                   onClick={() => setStaffForm(f => ({ ...f, pinCode: generateUniquePin([f.pinCode]) }))}
-                  className="h-12 px-3 rounded-xl shrink-0"
-                  title="Generate a random PIN"
-                >
+                  className="h-12 px-3 rounded-xl shrink-0" title="Generate a random PIN">
                   <Shuffle className="w-4 h-4" />
                 </Button>
               </div>
@@ -384,45 +611,35 @@ export default function StationDetail() {
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setIsStaffCreateOpen(false)} className="rounded-xl">Cancel</Button>
-            <Button onClick={handleStaffCreate} disabled={createStaff.isPending || !staffForm.fullName || staffForm.pinCode.length !== 4} className="rounded-xl bg-primary text-white hover:bg-primary/90">
+            <Button onClick={handleStaffCreate}
+              disabled={createStaff.isPending || !staffForm.fullName || staffForm.pinCode.length !== 4}
+              className="rounded-xl bg-primary text-white hover:bg-primary/90">
               {createStaff.isPending ? "Adding..." : "Add Staff"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Edit Staff Dialog */}
+      {/* ── Edit Staff Dialog ───────────────────────────────────────────────── */}
       <Dialog open={isStaffEditOpen} onOpenChange={setIsStaffEditOpen}>
         <DialogContent className="neumorphic border-none sm:max-w-[400px]">
-          <DialogHeader>
-            <DialogTitle>Edit Staff Member</DialogTitle>
-          </DialogHeader>
+          <DialogHeader><DialogTitle>Edit Staff Member</DialogTitle></DialogHeader>
           <div className="space-y-4 py-4">
             <div className="space-y-2">
               <label className="text-sm font-medium ml-1">Full Name</label>
-              <Input 
-                value={staffForm.fullName}
-                onChange={e => setStaffForm({...staffForm, fullName: e.target.value})}
-                className="neumorphic-inset border-none bg-background rounded-xl h-12"
-              />
+              <Input value={staffForm.fullName} onChange={e => setStaffForm({...staffForm, fullName: e.target.value})}
+                className="neumorphic-inset border-none bg-background rounded-xl h-12" />
             </div>
             <div className="space-y-2">
               <label className="text-sm font-medium ml-1">New PIN (Optional)</label>
               <div className="flex gap-2">
-                <Input 
-                  value={staffForm.pinCode}
-                  onChange={e => setStaffForm({...staffForm, pinCode: e.target.value.replace(/\D/g, '').substring(0, 4)})}
-                  placeholder="Leave blank to keep current"
-                  maxLength={4}
-                  className="neumorphic-inset border-none bg-background rounded-xl h-12 text-center text-xl tracking-[0.5em] flex-1"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
+                <Input value={staffForm.pinCode}
+                  onChange={e => setStaffForm({...staffForm, pinCode: e.target.value.replace(/\D/g, "").substring(0, 4)})}
+                  placeholder="Leave blank to keep current" maxLength={4}
+                  className="neumorphic-inset border-none bg-background rounded-xl h-12 text-center text-xl tracking-[0.5em] flex-1" />
+                <Button type="button" variant="outline"
                   onClick={() => setStaffForm(f => ({ ...f, pinCode: generateUniquePin([f.pinCode]) }))}
-                  className="h-12 px-3 rounded-xl shrink-0"
-                  title="Generate a random PIN"
-                >
+                  className="h-12 px-3 rounded-xl shrink-0" title="Generate a random PIN">
                   <Shuffle className="w-4 h-4" />
                 </Button>
               </div>
@@ -433,22 +650,22 @@ export default function StationDetail() {
                 <p className="font-medium text-sm">Account Status</p>
                 <p className="text-xs text-muted-foreground">Inactive staff cannot log in</p>
               </div>
-              <Switch 
-                checked={staffForm.active !== false}
-                onCheckedChange={checked => setStaffForm({...staffForm, active: checked})}
-              />
+              <Switch checked={staffForm.active !== false}
+                onCheckedChange={checked => setStaffForm({...staffForm, active: checked})} />
             </div>
           </div>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setIsStaffEditOpen(false)} className="rounded-xl">Cancel</Button>
-            <Button onClick={handleStaffEdit} disabled={updateStaff.isPending || !staffForm.fullName || (staffForm.pinCode.length > 0 && staffForm.pinCode.length !== 4)} className="rounded-xl bg-primary text-white hover:bg-primary/90">
+            <Button onClick={handleStaffEdit}
+              disabled={updateStaff.isPending || !staffForm.fullName || (staffForm.pinCode.length > 0 && staffForm.pinCode.length !== 4)}
+              className="rounded-xl bg-primary text-white hover:bg-primary/90">
               {updateStaff.isPending ? "Saving..." : "Save Changes"}
             </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      {/* Delete Staff Alert */}
+      {/* ── Delete Staff Alert ──────────────────────────────────────────────── */}
       <AlertDialog open={isStaffDeleteOpen} onOpenChange={setIsStaffDeleteOpen}>
         <AlertDialogContent className="neumorphic border-none">
           <AlertDialogHeader>
@@ -459,7 +676,8 @@ export default function StationDetail() {
           </AlertDialogHeader>
           <AlertDialogFooter>
             <AlertDialogCancel className="rounded-xl border-none hover:bg-secondary">Cancel</AlertDialogCancel>
-            <AlertDialogAction onClick={handleStaffDelete} className="bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-xl">
+            <AlertDialogAction onClick={handleStaffDelete}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90 rounded-xl">
               {deleteStaff.isPending ? "Removing..." : "Remove"}
             </AlertDialogAction>
           </AlertDialogFooter>
