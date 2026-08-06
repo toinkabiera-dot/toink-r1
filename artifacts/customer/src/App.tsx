@@ -540,10 +540,16 @@ function HomeTab() {
 
 // ── REWARDS TAB ───────────────────────────────────────────────────────────
 
+function rewardBadge(pts: number): { label: string; cls: string } {
+  if (pts >= 50000) return { label: '💎 EXCLUSIVE', cls: 'bg-purple-100 text-purple-700' };
+  if (pts >= 10000) return { label: '🔥 POPULAR',   cls: 'bg-orange-100 text-orange-700' };
+  return               { label: '🎁 REWARD',       cls: 'bg-green-100  text-green-700'  };
+}
+
 function RewardsTab() {
   const [rewards, setRewards] = useState<Reward[]>([]);
   const [loading, setLoading] = useState(true);
-  const [zoomedImg, setZoomedImg] = useState<{ src: string; alt: string } | null>(null);
+  const [zoomedImg, setZoomedImg] = useState<{ src: string; alt: string; pts: number } | null>(null);
   const BASE = '';
 
   useEffect(() => {
@@ -554,73 +560,134 @@ function RewardsTab() {
       .finally(() => setLoading(false));
   }, []);
 
-  // Lock body scroll when lightbox is open
   useEffect(() => {
-    if (zoomedImg) {
-      document.body.style.overflow = 'hidden';
-    } else {
-      document.body.style.overflow = '';
-    }
+    document.body.style.overflow = zoomedImg ? 'hidden' : '';
     return () => { document.body.style.overflow = ''; };
   }, [zoomedImg]);
 
+  const logoSrc = import.meta.env.BASE_URL + 'r1-logo.png';
+
   return (
-    <div className="flex flex-col gap-5">
+    <div className="flex flex-col gap-5 pb-2">
+
+      {/* ── Page header ── */}
       <div className="text-center pt-2">
-        <h2 className="text-xl font-bold text-foreground">Active Rewards</h2>
-        <p className="text-sm text-muted-foreground mt-1">Redeem your points for these rewards at any R1 station</p>
+        <div className="flex items-center justify-center gap-2 mb-1">
+          <img src={logoSrc} alt="R1" className="w-7 h-7 rounded-full object-cover ring-2 ring-primary/20" />
+          <h2 className="text-xl font-bold text-foreground">R1 Loyalty Rewards</h2>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          {loading
+            ? 'Loading…'
+            : rewards.length === 0
+            ? 'No rewards yet — check back soon'
+            : `${rewards.length} reward${rewards.length !== 1 ? 's' : ''} available · Redeem at any R1 station`}
+        </p>
       </div>
 
       {loading ? (
         <div className="flex justify-center py-10"><Spinner /></div>
       ) : rewards.length === 0 ? (
-        <div className="neumorphic py-12 flex flex-col items-center gap-3 text-muted-foreground">
-          <span className="text-4xl">🎁</span>
-          <p className="font-semibold">No rewards available yet</p>
+        <div className="neumorphic py-14 flex flex-col items-center gap-3 text-muted-foreground">
+          <span className="text-5xl">🎁</span>
+          <p className="font-bold text-base text-foreground">No rewards available yet</p>
           <p className="text-sm">Check back soon!</p>
         </div>
       ) : (
-        <div className="space-y-4">
-          {rewards.map(r => (
-            <div key={r.id} className="neumorphic overflow-hidden">
-              {r.imageUrl && (
-                <div
-                  className="relative overflow-hidden cursor-zoom-in"
-                  onClick={() => setZoomedImg({ src: r.imageUrl!, alt: r.name })}
-                >
-                  <img src={r.imageUrl} alt={r.name} className="w-full h-48 object-cover transition-transform duration-300 active:scale-95" />
-                  {/* Instagram-style subtle expand hint */}
-                  <div className="absolute bottom-2 right-2 bg-black/40 backdrop-blur-sm rounded-full p-1.5">
-                    <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-                      <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
-                    </svg>
+        <div className="space-y-5">
+          {rewards.map(r => {
+            const badge = rewardBadge(r.pointsRequired);
+            return (
+              <div key={r.id} className="neumorphic overflow-hidden" style={{ borderRadius: '1.25rem' }}>
+
+                {/* ── Instagram-style post header ── */}
+                <div className="flex items-center gap-3 px-4 py-3 border-b border-muted/30">
+                  {/* Avatar */}
+                  <div className="w-9 h-9 rounded-full overflow-hidden ring-2 ring-primary/25 shrink-0">
+                    <img src={logoSrc} alt="R1 Loyalty" className="w-full h-full object-cover" />
                   </div>
-                </div>
-              )}
-              <div className="p-5">
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-bold text-foreground text-base">{r.name}</h3>
-                  <span className="shrink-0 bg-primary/10 text-primary font-bold text-sm px-3 py-1 rounded-full whitespace-nowrap">
-                    {r.pointsRequired.toLocaleString()} pts
+                  {/* Title / subtitle */}
+                  <div className="flex-1 min-w-0">
+                    <p className="font-black text-foreground text-sm leading-tight">R1 Loyalty Rewards</p>
+                    <p className="text-[10px] text-muted-foreground">Active Reward</p>
+                  </div>
+                  {/* Tier badge */}
+                  <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-full shrink-0 ${badge.cls}`}>
+                    {badge.label}
                   </span>
                 </div>
-                {r.description && (
-                  <p className="text-sm text-muted-foreground mt-2 leading-relaxed">{r.description}</p>
-                )}
+
+                {/* ── Square image area — full display, no cropping ── */}
+                <div
+                  className="w-full aspect-square relative overflow-hidden bg-gray-900 cursor-zoom-in select-none"
+                  onClick={() => r.imageUrl && setZoomedImg({ src: r.imageUrl, alt: r.name, pts: r.pointsRequired })}
+                >
+                  {r.imageUrl ? (
+                    <>
+                      {/* Blurred bokeh background */}
+                      <img
+                        src={r.imageUrl}
+                        aria-hidden
+                        className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-35 pointer-events-none select-none"
+                      />
+                      {/* Main image — fully contained, no crop */}
+                      <img
+                        src={r.imageUrl}
+                        alt={r.name}
+                        className="relative z-10 w-full h-full object-contain transition-transform duration-300 active:scale-95"
+                      />
+                      {/* Points pill floating on image */}
+                      <div className="absolute top-3 left-3 z-20 bg-black/55 backdrop-blur-md rounded-full px-3 py-1.5 flex items-center gap-1.5">
+                        <span className="w-1.5 h-1.5 rounded-full bg-primary shrink-0" />
+                        <span className="text-white font-black text-xs">{r.pointsRequired.toLocaleString()} pts</span>
+                      </div>
+                      {/* Expand hint */}
+                      <div className="absolute bottom-3 right-3 z-20 bg-black/40 backdrop-blur-sm rounded-full p-1.5">
+                        <svg xmlns="http://www.w3.org/2000/svg" className="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                          <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7"/>
+                        </svg>
+                      </div>
+                    </>
+                  ) : (
+                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white/50">
+                      <span className="text-6xl">🎁</span>
+                      <span className="font-semibold text-sm">No image yet</span>
+                    </div>
+                  )}
+                </div>
+
+                {/* ── Bottom caption — no social icons ── */}
+                <div className="px-4 pt-3.5 pb-4">
+                  {/* Name + points */}
+                  <div className="flex items-start justify-between gap-3 mb-2">
+                    <h3 className="font-black text-foreground text-base leading-snug flex-1 min-w-0">{r.name}</h3>
+                    <span className="shrink-0 bg-primary text-white font-bold text-sm px-3 py-1 rounded-full primary-glow whitespace-nowrap">
+                      {r.pointsRequired.toLocaleString()} pts
+                    </span>
+                  </div>
+                  {r.description && (
+                    <p className="text-sm text-muted-foreground leading-relaxed mb-3">{r.description}</p>
+                  )}
+                  {/* Footer line */}
+                  <div className="flex items-center gap-2 pt-3 border-t border-muted/30">
+                    <span className="text-xs">📍</span>
+                    <span className="text-xs text-muted-foreground font-medium">Redeem at any R1 Fuel Station</span>
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      {/* ── Instagram-style image lightbox ── */}
+      {/* ── Full-screen image lightbox ── */}
       {zoomedImg && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center"
-          style={{ backgroundColor: 'rgba(0,0,0,0.95)', animation: 'fadeInLightbox 0.2s ease' }}
+          style={{ backgroundColor: 'rgba(0,0,0,0.97)', animation: 'fadeInLightbox 0.2s ease' }}
           onClick={() => setZoomedImg(null)}
         >
-          {/* Close button */}
+          {/* Close */}
           <button
             className="absolute top-5 right-5 text-white/80 hover:text-white z-10 p-2"
             onClick={() => setZoomedImg(null)}
@@ -629,17 +696,23 @@ function RewardsTab() {
               <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
             </svg>
           </button>
-          {/* Image — click stops propagation so only backdrop closes */}
+          {/* Top label */}
+          <div className="absolute top-5 left-0 right-0 flex items-center justify-center gap-2 px-16">
+            <img src={logoSrc} alt="" className="w-6 h-6 rounded-full object-cover" />
+            <span className="text-white/80 text-sm font-bold">R1 Loyalty Rewards</span>
+          </div>
+          {/* Image */}
           <img
             src={zoomedImg.src}
             alt={zoomedImg.alt}
             onClick={e => e.stopPropagation()}
-            className="max-w-full max-h-full object-contain select-none"
+            className="max-w-full max-h-[80vh] object-contain select-none rounded-xl"
             style={{ animation: 'zoomInImg 0.25s cubic-bezier(0.34,1.56,0.64,1)' }}
           />
-          {/* Caption */}
-          <div className="absolute bottom-6 left-0 right-0 text-center text-white/70 text-sm font-medium px-6">
-            {zoomedImg.alt}
+          {/* Bottom caption */}
+          <div className="absolute bottom-0 left-0 right-0 px-6 py-6 bg-gradient-to-t from-black/80 to-transparent">
+            <p className="text-white font-black text-base mb-1">{zoomedImg.alt}</p>
+            <p className="text-primary font-bold text-sm">{zoomedImg.pts.toLocaleString()} pts · Redeem at any R1 station</p>
           </div>
         </div>
       )}
