@@ -181,21 +181,20 @@ export default function Customers() {
   const [viewMode, setViewMode] = useState<"customers" | "nameChanges">("customers");
   const [exportLoading, setExportLoading] = useState(false);
 
-  // Export all customers to Excel (.xlsx)
+  // Export all customers — tries Excel (.xlsx), falls back to CSV
   const handleExportExcel = async () => {
     if (exportLoading) return;
     setExportLoading(true);
     try {
-      const base = import.meta.env.BASE_URL.replace(/\/$/, "");
       const qs = selectedStationId !== undefined ? `?stationId=${selectedStationId}` : "";
-      const token = localStorage.getItem("adminToken") ?? sessionStorage.getItem("adminToken") ?? "";
-      const res = await fetch(`${base}/api/admin/customers/export${qs}`, {
+      const token = localStorage.getItem("admin_token") ?? "";
+      const res = await fetch(`/api/admin/customers/export${qs}`, {
         headers: { Authorization: token ? `Bearer ${token}` : "" },
       });
       if (!res.ok) throw new Error("Export failed");
       const rows: any[] = await res.json();
 
-      // Build worksheet with friendly column headers
+      // Build friendly row data used by both xlsx and CSV paths
       const wsData = rows.map(r => ({
         "Full Name":       r.fullName ?? "",
         "Phone":           r.phone ?? "",
@@ -208,22 +207,59 @@ export default function Customers() {
           : "",
       }));
 
-      const ws = XLSX.utils.json_to_sheet(wsData);
-      // Auto-fit column widths
-      ws["!cols"] = [
-        { wch: 30 }, // Full Name
-        { wch: 18 }, // Phone
-        { wch: 12 }, // Points
-        { wch: 24 }, // Station
-        { wch: 20 }, // Registered Date
-      ];
+      // Filename: "r1 january 6 2026 customer file"
+      const now = new Date();
+      const monthName = now.toLocaleDateString("en-US", { month: "long" }).toLowerCase();
+      const day = now.getDate();
+      const year = now.getFullYear();
+      const baseName = `r1 ${monthName} ${day} ${year} customer file`;
 
-      const wb = XLSX.utils.book_new();
-      XLSX.utils.book_append_sheet(wb, ws, "Customers");
+      // ── Try Excel first ──────────────────────────────────────────────────
+      let xlsxOk = false;
+      try {
+        const ws = XLSX.utils.json_to_sheet(wsData);
+        ws["!cols"] = [
+          { wch: 30 }, // Full Name
+          { wch: 18 }, // Phone
+          { wch: 12 }, // Points
+          { wch: 24 }, // Station
+          { wch: 20 }, // Registered Date
+        ];
+        const wb = XLSX.utils.book_new();
+        XLSX.utils.book_append_sheet(wb, ws, "Customers");
+        XLSX.writeFile(wb, `${baseName}.xlsx`);
+        xlsxOk = true;
+      } catch (_xlsxErr) {
+        console.warn("xlsx export failed, falling back to CSV", _xlsxErr);
+      }
 
-      const today = new Date().toISOString().slice(0, 10);
-      const filename = `R1-Loyalty-Customers${selectedStationId !== undefined ? `-Station${selectedStationId}` : ""}-${today}.xlsx`;
-      XLSX.writeFile(wb, filename);
+      // ── CSV fallback ─────────────────────────────────────────────────────
+      if (!xlsxOk) {
+        const headers = ["Full Name", "Phone", "Points", "Station", "Registered Date"];
+        const escape = (v: string | number) => {
+          const s = String(v);
+          return s.includes(",") || s.includes('"') || s.includes("\n")
+            ? `"${s.replace(/"/g, '""')}"`
+            : s;
+        };
+        const csvLines = [
+          headers.join(","),
+          ...wsData.map(r =>
+            [r["Full Name"], r["Phone"], r["Points"], r["Station"], r["Registered Date"]]
+              .map(escape)
+              .join(",")
+          ),
+        ];
+        const blob = new Blob([csvLines.join("\r\n")], { type: "text/csv;charset=utf-8;" });
+        const url  = URL.createObjectURL(blob);
+        const a    = document.createElement("a");
+        a.href     = url;
+        a.download = `${baseName}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+      }
     } catch (err) {
       console.error("Export error:", err);
     } finally {
