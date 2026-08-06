@@ -42,7 +42,9 @@ import {
   CheckSquare,
   Edit2,
   Check,
+  FileDown,
 } from "lucide-react";
+import * as XLSX from "xlsx";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
@@ -177,6 +179,57 @@ export default function Customers() {
   const stationMenuRef = useRef<HTMLDivElement>(null);
   const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 220 });
   const [viewMode, setViewMode] = useState<"customers" | "nameChanges">("customers");
+  const [exportLoading, setExportLoading] = useState(false);
+
+  // Export all customers to Excel (.xlsx)
+  const handleExportExcel = async () => {
+    if (exportLoading) return;
+    setExportLoading(true);
+    try {
+      const base = import.meta.env.BASE_URL.replace(/\/$/, "");
+      const qs = selectedStationId !== undefined ? `?stationId=${selectedStationId}` : "";
+      const token = localStorage.getItem("adminToken") ?? sessionStorage.getItem("adminToken") ?? "";
+      const res = await fetch(`${base}/api/admin/customers/export${qs}`, {
+        headers: { Authorization: token ? `Bearer ${token}` : "" },
+      });
+      if (!res.ok) throw new Error("Export failed");
+      const rows: any[] = await res.json();
+
+      // Build worksheet with friendly column headers
+      const wsData = rows.map(r => ({
+        "Full Name":       r.fullName ?? "",
+        "Phone":           r.phone ?? "",
+        "Points":          r.points ?? 0,
+        "Station":         r.stationName ?? "",
+        "Registered Date": r.createdAt
+          ? new Date(r.createdAt).toLocaleDateString("en-US", {
+              year: "numeric", month: "short", day: "numeric",
+            })
+          : "",
+      }));
+
+      const ws = XLSX.utils.json_to_sheet(wsData);
+      // Auto-fit column widths
+      ws["!cols"] = [
+        { wch: 30 }, // Full Name
+        { wch: 18 }, // Phone
+        { wch: 12 }, // Points
+        { wch: 24 }, // Station
+        { wch: 20 }, // Registered Date
+      ];
+
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, ws, "Customers");
+
+      const today = new Date().toISOString().slice(0, 10);
+      const filename = `R1-Loyalty-Customers${selectedStationId !== undefined ? `-Station${selectedStationId}` : ""}-${today}.xlsx`;
+      XLSX.writeFile(wb, filename);
+    } catch (err) {
+      console.error("Export error:", err);
+    } finally {
+      setExportLoading(false);
+    }
+  };
 
   // Open dropdown: calculate position from trigger button
   const openStationDropdown = () => {
@@ -509,6 +562,20 @@ export default function Customers() {
               <span>Name Changes</span>
             </button>
           </div>
+
+          {/* Export to Excel — desktop only (hidden on mobile) */}
+          <button
+            onClick={handleExportExcel}
+            disabled={exportLoading}
+            className="hidden sm:flex items-center gap-2 h-10 px-4 rounded-2xl neumorphic text-sm font-semibold text-foreground hover:text-green-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
+            title={selectedStationId !== undefined ? "Export filtered station's customers to Excel" : "Export all customers to Excel"}
+          >
+            {exportLoading
+              ? <Loader2 className="w-4 h-4 animate-spin shrink-0" />
+              : <FileDown className="w-4 h-4 shrink-0" />
+            }
+            <span>{exportLoading ? "Exporting…" : "Export Excel"}</span>
+          </button>
 
           {/* Station filter */}
           <div className="relative" ref={stationDropdownRef}>
