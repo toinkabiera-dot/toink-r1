@@ -1,4 +1,5 @@
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect, useRef } from "react";
+import { createPortal } from "react-dom";
 import { Layout } from "@/components/layout";
 import { useGetAdminAnalytics } from "@workspace/api-client-react";
 import {
@@ -12,7 +13,7 @@ import {
   ResponsiveContainer,
   Cell,
 } from "recharts";
-import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown } from "lucide-react";
+import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check } from "lucide-react";
 
 // ─── Color palette for stations ───────────────────────────────────────────────
 const STATION_COLORS = [
@@ -122,6 +123,33 @@ function presetDates(p: Preset): { from: string; to: string; granularity: "day" 
 export default function Analytics() {
   const [selectedStationId, setSelectedStationId] = useState<number | undefined>(undefined);
   const [stationDropOpen, setStationDropOpen] = useState(false);
+  const stationTriggerRef = useRef<HTMLButtonElement>(null);
+  const stationMenuRef = useRef<HTMLDivElement>(null);
+  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 220 });
+
+  const openStationDropdown = () => {
+    if (stationTriggerRef.current) {
+      const rect = stationTriggerRef.current.getBoundingClientRect();
+      setDropdownPos({
+        top: rect.bottom + window.scrollY + 6,
+        left: rect.left + window.scrollX,
+        width: Math.max(rect.width, 220),
+      });
+    }
+    setStationDropOpen(o => !o);
+  };
+
+  useEffect(() => {
+    if (!stationDropOpen) return;
+    const handler = (e: MouseEvent) => {
+      const target = e.target as Node;
+      const insideTrigger = stationTriggerRef.current?.contains(target);
+      const insideMenu = stationMenuRef.current?.contains(target);
+      if (!insideTrigger && !insideMenu) setStationDropOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [stationDropOpen]);
   const [preset, setPreset] = useState<Preset>("daily");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
@@ -235,26 +263,72 @@ export default function Analytics() {
             <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Station</label>
             <div className="relative">
               <button
-                onClick={() => setStationDropOpen(o => !o)}
-                className="flex items-center gap-2 h-11 px-4 rounded-2xl neumorphic text-sm font-semibold text-foreground min-w-[180px] justify-between"
+                ref={stationTriggerRef}
+                onClick={openStationDropdown}
+                className={`flex items-center gap-2 h-11 px-4 rounded-2xl text-sm font-semibold min-w-[180px] justify-between transition-all ${
+                  selectedStationId !== undefined
+                    ? "bg-primary text-white shadow-md"
+                    : "neumorphic text-foreground"
+                }`}
               >
                 <span>{selectedStation ? selectedStation.name : "All Stations"}</span>
-                <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${stationDropOpen ? "rotate-180" : ""}`} />
+                <ChevronDown className={`w-4 h-4 transition-transform ${stationDropOpen ? "rotate-180" : ""} ${selectedStationId !== undefined ? "text-white/70" : "text-muted-foreground"}`} />
               </button>
-              {stationDropOpen && (
-                <div className="absolute top-12 left-0 z-50 rounded-2xl overflow-hidden min-w-[200px] py-2 bg-card border border-border/50 shadow-2xl">
-                  <button
-                    onClick={() => { setSelectedStationId(undefined); setStationDropOpen(false); }}
-                    className={`w-full text-left px-4 py-2.5 text-sm font-semibold hover:bg-primary/10 transition-colors ${selectedStationId === undefined ? "text-primary" : "text-foreground"}`}
-                  >All Stations</button>
-                  {stationList.map(st => (
+
+              {/* Portal dropdown — renders on document.body to escape all stacking contexts */}
+              {stationDropOpen && createPortal(
+                <div
+                  ref={stationMenuRef}
+                  style={{
+                    position: "absolute",
+                    top: dropdownPos.top,
+                    left: dropdownPos.left,
+                    minWidth: dropdownPos.width,
+                    zIndex: 9999,
+                  }}
+                  className="bg-background border border-border/40 rounded-2xl shadow-2xl"
+                >
+                  <div className="max-h-72 overflow-y-auto py-1.5 rounded-2xl">
                     <button
-                      key={st.id}
-                      onClick={() => { setSelectedStationId(st.id); setStationDropOpen(false); }}
-                      className={`w-full text-left px-4 py-2.5 text-sm font-semibold hover:bg-primary/10 transition-colors ${selectedStationId === st.id ? "text-primary" : "text-foreground"}`}
-                    >{st.name}</button>
-                  ))}
-                </div>
+                      onClick={() => { setSelectedStationId(undefined); setStationDropOpen(false); }}
+                      className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 mx-1.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
+                        selectedStationId === undefined
+                          ? "bg-primary text-white"
+                          : "text-foreground hover:bg-muted"
+                      }`}
+                      style={{ width: "calc(100% - 12px)" }}
+                    >
+                      <span>All Stations</span>
+                      {selectedStationId === undefined && <Check className="w-4 h-4 shrink-0" />}
+                    </button>
+
+                    {stationList.length > 0 && (
+                      <div className="my-1.5 mx-4 border-t border-border/40" />
+                    )}
+
+                    {stationList.length > 0
+                      ? stationList.map(st => (
+                          <button
+                            key={st.id}
+                            onClick={() => { setSelectedStationId(st.id); setStationDropOpen(false); }}
+                            className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 mx-1.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
+                              selectedStationId === st.id
+                                ? "bg-primary text-white"
+                                : "text-foreground hover:bg-muted"
+                            }`}
+                            style={{ width: "calc(100% - 12px)" }}
+                          >
+                            <span>{st.name}</span>
+                            {selectedStationId === st.id && <Check className="w-4 h-4 shrink-0" />}
+                          </button>
+                        ))
+                      : (
+                          <p className="px-5 py-3 text-sm text-muted-foreground italic">No stations found</p>
+                        )
+                    }
+                  </div>
+                </div>,
+                document.body
               )}
             </div>
           </div>
