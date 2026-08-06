@@ -449,41 +449,41 @@ export default function StationDetail() {
             {fuelLoading ? (
               <Skeleton className="h-48 neumorphic rounded-3xl" />
             ) : (
-              <div className="neumorphic p-6 rounded-3xl">
+              <div className="neumorphic p-3 md:p-6 rounded-3xl">
                 {/* Station name header */}
-                <div className="flex items-center gap-3 mb-5 pb-4 border-b border-badge-outline">
-                  <div className="w-10 h-10 rounded-2xl neumorphic-inset flex items-center justify-center text-primary font-bold text-lg">
+                <div className="flex items-center gap-2 md:gap-3 mb-3 md:mb-5 pb-3 md:pb-4 border-b border-badge-outline">
+                  <div className="w-7 h-7 md:w-10 md:h-10 rounded-2xl neumorphic-inset flex items-center justify-center text-primary font-bold text-xs md:text-lg shrink-0">
                     {station?.name.charAt(0)}
                   </div>
-                  <div>
-                    <h2 className="text-lg font-bold text-foreground">{station?.name}</h2>
-                    <p className="text-xs text-muted-foreground">Fuel Sales Summary · 1 L = 1 Point</p>
+                  <div className="min-w-0">
+                    <h2 className="text-xs md:text-lg font-bold text-foreground truncate">{station?.name}</h2>
+                    <p className="text-[10px] md:text-xs text-muted-foreground">Fuel Sales Summary · 1 L = 1 Point</p>
                   </div>
-                  <div className="ml-auto text-right">
-                    <p className="text-xs text-muted-foreground uppercase tracking-wider font-semibold">Total</p>
-                    <p className="text-2xl font-black text-primary">{grandTotalPoints.toLocaleString()}</p>
-                    <p className="text-[10px] text-muted-foreground">pts / {grandTotalSales.toLocaleString()} L</p>
+                  <div className="ml-auto text-right shrink-0">
+                    <p className="text-[10px] md:text-xs text-muted-foreground uppercase tracking-wider font-semibold">Total</p>
+                    <p className="text-lg md:text-2xl font-black text-primary">{grandTotalPoints.toLocaleString()}</p>
+                    <p className="text-[9px] md:text-[10px] text-muted-foreground">pts / {grandTotalSales.toLocaleString()} L</p>
                   </div>
                 </div>
 
                 {/* Fuel type rows */}
                 <div className="space-y-3">
                   {fuelSummary.map(ft => (
-                    <div key={ft.id} className="flex items-center gap-4 p-3 neumorphic-inset rounded-2xl">
-                      <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: ft.color }} />
-                      <span className="font-bold text-foreground text-sm w-20 shrink-0">{ft.label}</span>
-                      <div className="flex-1 grid grid-cols-2 gap-2">
+                    <div key={ft.id} className="flex items-center gap-2 md:gap-4 p-2 md:p-3 neumorphic-inset rounded-2xl">
+                      <div className="w-2.5 h-2.5 md:w-3 md:h-3 rounded-full shrink-0" style={{ backgroundColor: ft.color }} />
+                      <span className="font-bold text-foreground text-[10px] md:text-sm w-14 md:w-20 shrink-0 leading-tight">{ft.label}</span>
+                      <div className="flex-1 grid grid-cols-2 gap-1 md:gap-2">
                         <div className="text-center">
-                          <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Points</p>
-                          <p className="text-lg font-black text-foreground">{ft.totalPoints.toLocaleString()}</p>
+                          <p className="text-[9px] md:text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Points</p>
+                          <p className="text-sm md:text-lg font-black text-foreground">{ft.totalPoints.toLocaleString()}</p>
                         </div>
                         <div className="text-center">
-                          <p className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Sales (L)</p>
-                          <p className="text-lg font-black text-foreground">{ft.totalSales.toLocaleString()}</p>
+                          <p className="text-[9px] md:text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">Sales (L)</p>
+                          <p className="text-sm md:text-lg font-black text-foreground">{ft.totalSales.toLocaleString()}</p>
                         </div>
                       </div>
                       {/* Mini bar */}
-                      <div className="w-24 h-2 rounded-full bg-muted/40 overflow-hidden shrink-0">
+                      <div className="w-12 md:w-24 h-1.5 md:h-2 rounded-full bg-muted/40 overflow-hidden shrink-0">
                         <div className="h-full rounded-full" style={{
                           backgroundColor: ft.color,
                           width: grandTotalSales > 0 ? `${Math.min(100, (ft.totalSales / grandTotalSales) * 100)}%` : "0%",
@@ -502,13 +502,13 @@ export default function StationDetail() {
               <div className="neumorphic overflow-hidden rounded-2xl">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
-                    <thead className="text-xs text-muted-foreground uppercase bg-background/50 border-b border-badge-outline">
+                    <thead className="text-[10px] md:text-xs text-muted-foreground uppercase bg-background/50 border-b border-badge-outline">
                       <tr>
-                        <th className="px-5 py-3 font-semibold">Fuel Type</th>
-                        <th className="px-5 py-3 font-semibold text-right">Points</th>
-                        <th className="px-5 py-3 font-semibold text-right">Sales (L)</th>
-                        <th className="px-5 py-3 font-semibold">Shift / Date</th>
-                        <th className="px-5 py-3 font-semibold">Staff</th>
+                        <th className="px-2 md:px-5 py-2 md:py-3 font-semibold">Fuel Type</th>
+                        <th className="px-2 md:px-5 py-2 md:py-3 font-semibold text-right">Points</th>
+                        <th className="px-2 md:px-5 py-2 md:py-3 font-semibold text-right">Sales (L)</th>
+                        <th className="px-2 md:px-5 py-2 md:py-3 font-semibold">Shift / Date</th>
+                        <th className="px-2 md:px-5 py-2 md:py-3 font-semibold">Staff</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -528,22 +528,22 @@ export default function StationDetail() {
                       ) : (
                         fuelLogs.map(log => (
                           <tr key={log.id} className="border-b border-badge-outline last:border-0 hover:bg-background/30 transition-colors">
-                            <td className="px-5 py-3">
-                              <div className="flex items-center gap-2">
-                                <div className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: fuelColor(log.fuelType) }} />
-                                <span className="font-semibold text-foreground">{fuelLabel(log.fuelType)}</span>
+                            <td className="px-2 md:px-5 py-2 md:py-3">
+                              <div className="flex items-center gap-1.5 md:gap-2">
+                                <div className="w-2 h-2 md:w-2.5 md:h-2.5 rounded-full shrink-0" style={{ backgroundColor: fuelColor(log.fuelType) }} />
+                                <span className="font-semibold text-foreground text-[10px] md:text-sm">{fuelLabel(log.fuelType)}</span>
                               </div>
                             </td>
-                            <td className="px-5 py-3 text-right font-bold text-foreground">{Number(log.sales).toLocaleString()}</td>
-                            <td className="px-5 py-3 text-right text-muted-foreground">{Number(log.sales).toLocaleString()} L</td>
-                            <td className="px-5 py-3">
-                              <p className="text-foreground font-medium text-xs">{log.shiftDate}</p>
-                              <p className="text-muted-foreground text-[10px]">
+                            <td className="px-2 md:px-5 py-2 md:py-3 text-right font-bold text-foreground text-[10px] md:text-sm">{Number(log.sales).toLocaleString()}</td>
+                            <td className="px-2 md:px-5 py-2 md:py-3 text-right text-muted-foreground text-[10px] md:text-sm">{Number(log.sales).toLocaleString()} L</td>
+                            <td className="px-2 md:px-5 py-2 md:py-3">
+                              <p className="text-foreground font-medium text-[10px] md:text-xs">{log.shiftDate}</p>
+                              <p className="text-muted-foreground text-[9px] md:text-[10px]">
                                 {log.shift}
                                 {log.createdAt ? ` · ${new Date(log.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}` : ""}
                               </p>
                             </td>
-                            <td className="px-5 py-3 text-muted-foreground text-xs">{log.staffName || "—"}</td>
+                            <td className="px-2 md:px-5 py-2 md:py-3 text-muted-foreground text-[10px] md:text-xs">{log.staffName || "—"}</td>
                           </tr>
                         ))
                       )}
