@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from "react";
+import { useEffect, useState, useMemo, useRef } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
 import { 
@@ -20,6 +20,35 @@ import {
   ComposedChart, Line, XAxis, YAxis, Tooltip,
   ResponsiveContainer, CartesianGrid, Legend,
 } from "recharts";
+
+// ─── Animated integer span (for inline use) ───────────────────────────────────
+function AnimatedInt({ value, className }: { value: number; className?: string }) {
+  const animated = useCountUp(value);
+  return <p className={className}>{Math.round(animated).toLocaleString()}</p>;
+}
+
+// ─── Animated counter hook ────────────────────────────────────────────────────
+function useCountUp(target: number, duration = 1100): number {
+  const [current, setCurrent] = useState(0);
+  const rafRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (rafRef.current !== null) cancelAnimationFrame(rafRef.current);
+    if (target === 0) { setCurrent(0); return; }
+    const startTime = performance.now();
+    const tick = (now: number) => {
+      const t = Math.min((now - startTime) / duration, 1);
+      // ease-out cubic
+      const eased = 1 - Math.pow(1 - t, 3);
+      setCurrent(target * eased);
+      if (t < 1) rafRef.current = requestAnimationFrame(tick);
+    };
+    rafRef.current = requestAnimationFrame(tick);
+    return () => { if (rafRef.current !== null) cancelAnimationFrame(rafRef.current); };
+  }, [target, duration]);
+
+  return current;
+}
 
 // ─── date helpers ────────────────────────────────────────────────────────────
 function toYMD(d: Date) {
@@ -99,7 +128,7 @@ function FuelTooltip({ active, payload, label }: any) {
   );
 }
 
-// ─── Fuel KPI card (Premium has ×1/×2 toggle) ─────────────────────────────────
+// ─── Fuel KPI card (Premium has ×1/×2 toggle) — animated ─────────────────────
 function FuelCard({
   title, liters, icon: Icon, color, accentBg,
   premiumMultiplier, onToggleMultiplier,
@@ -108,9 +137,8 @@ function FuelCard({
   premiumMultiplier?: 1 | 2; onToggleMultiplier?: () => void;
 }) {
   const displayLiters = premiumMultiplier !== undefined ? liters / premiumMultiplier : liters;
-  const displayValue  = premiumMultiplier !== undefined
-    ? `${fmtL(displayLiters)} (${premiumMultiplier === 1 ? liters.toFixed(0) : displayLiters.toFixed(0)} pts)`
-    : fmtL(displayLiters);
+  const animatedLiters = useCountUp(displayLiters);
+  const animatedRaw    = useCountUp(liters);
 
   return (
     <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
@@ -136,11 +164,11 @@ function FuelCard({
         </div>
       </div>
       <p className="text-2xl font-black text-foreground relative z-10 leading-tight truncate">
-        {fmtL(displayLiters)}
+        {fmtL(animatedLiters)}
       </p>
       {premiumMultiplier !== undefined && (
         <p className="text-[10px] text-muted-foreground relative z-10">
-          Rate ×{premiumMultiplier} · {liters.toFixed(0)} pts total
+          Rate ×{premiumMultiplier} · {Math.round(animatedRaw)} pts total
         </p>
       )}
       <div className={`absolute -right-4 -bottom-4 w-24 h-24 rounded-full opacity-[0.06] ${accentBg}`} />
@@ -515,11 +543,11 @@ export default function Dashboard() {
                   <div className="grid grid-cols-2 gap-4 mt-auto">
                     <div>
                       <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Customers</p>
-                      <p className="text-xl font-bold">{station.totalCustomers}</p>
+                      <AnimatedInt value={station.totalCustomers} className="text-xl font-bold" />
                     </div>
                     <div>
                       <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Tx Today</p>
-                      <p className="text-xl font-bold text-primary">{station.transactionsToday}</p>
+                      <AnimatedInt value={station.transactionsToday} className="text-xl font-bold text-primary" />
                     </div>
                   </div>
                 </div>
@@ -536,15 +564,18 @@ export default function Dashboard() {
   );
 }
 
-// ─── Original KPI card (unchanged) ────────────────────────────────────────────
+// ─── Original KPI card — animated ────────────────────────────────────────────
 function KpiCard({ title, value, icon: Icon, color }: { title: string; value: number | string; icon: any; color: string }) {
+  const num = typeof value === "number" ? value : 0;
+  const animated = useCountUp(num);
+  const display = typeof value === "number" ? Math.round(animated).toLocaleString() : value;
   return (
     <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
       <div className="flex justify-between items-start relative z-10">
         <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
         <Icon className={`w-5 h-5 ${color}`} />
       </div>
-      <p className="text-3xl font-bold text-foreground relative z-10">{value}</p>
+      <p className="text-3xl font-bold text-foreground relative z-10">{display}</p>
       <Icon className={`absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
     </div>
   );
