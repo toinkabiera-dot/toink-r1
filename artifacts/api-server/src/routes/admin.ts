@@ -207,9 +207,42 @@ router.get("/admin/dashboard", async (_req, res) => {
     fuelType: transactionsTable.fuelType,
     count: sql<number>`count(*)::int`,
     totalPoints: sql<number>`sum(points_earned)::int`,
+    totalLiters: sql<number>`coalesce(sum(amount), 0)::numeric`,
   }).from(transactionsTable)
     .where(eq(transactionsTable.type, "earn"))
     .groupBy(transactionsTable.fuelType);
+
+  // 30-day daily fuel sales time-series for the dashboard chart
+  const thirtyDaysAgo = new Date();
+  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
+  thirtyDaysAgo.setHours(0, 0, 0, 0);
+
+  const fuelTimeSeriesRaw = await db.execute(sql`
+    SELECT
+      DATE(created_at) AS date,
+      fuel_type,
+      COALESCE(SUM(amount), 0) AS liters
+    FROM transactions
+    WHERE type = 'earn'
+      AND created_at >= ${thirtyDaysAgo}
+      AND amount IS NOT NULL
+      AND fuel_type IS NOT NULL
+    GROUP BY DATE(created_at), fuel_type
+    ORDER BY date ASC
+  `);
+
+  // Pivot into { date, unleaded, diesel, premium } rows
+  const fuelByDate = new Map<string, { date: string; unleaded: number; diesel: number; premium: number }>();
+  for (const row of fuelTimeSeriesRaw.rows as any[]) {
+    const d = String(row.date);
+    if (!fuelByDate.has(d)) fuelByDate.set(d, { date: d, unleaded: 0, diesel: 0, premium: 0 });
+    const entry = fuelByDate.get(d)!;
+    const liters = parseFloat(row.liters) || 0;
+    if (row.fuel_type === "unleaded") entry.unleaded = liters;
+    else if (row.fuel_type === "diesel") entry.diesel = liters;
+    else if (row.fuel_type === "premium") entry.premium = liters;
+  }
+  const fuelTimeSeries = [...fuelByDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 
   const recentTransactions = await db
     .select({
@@ -245,7 +278,9 @@ router.get("/admin/dashboard", async (_req, res) => {
       fuelType: r.fuelType ?? "unknown",
       count: r.count,
       totalPoints: r.totalPoints ?? 0,
+      totalLiters: parseFloat(String(r.totalLiters)) || 0,
     })),
+    fuelTimeSeries,
     recentTransactions,
   });
 });

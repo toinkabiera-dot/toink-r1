@@ -14,8 +14,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import {
   Users, Store, Activity, Droplets, AlertTriangle,
   TrendingUp, TrendingDown, User, Fuel, MapPin, Clock,
-  Calendar, ChevronDown, Filter,
+  Calendar, ChevronDown, Filter, Flame, Zap, Gauge,
 } from "lucide-react";
+import {
+  ComposedChart, Line, XAxis, YAxis, Tooltip,
+  ResponsiveContainer, CartesianGrid, Legend,
+} from "recharts";
 
 // ─── date helpers ────────────────────────────────────────────────────────────
 function toYMD(d: Date) {
@@ -41,7 +45,7 @@ function presetRange(p: DatePreset): { dateFrom?: string; dateTo?: string } {
     const from = new Date(now); from.setDate(from.getDate() - 29);
     return { dateFrom: toYMD(from), dateTo: today };
   }
-  return {}; // "all" — no date filter
+  return {};
 }
 
 const DATE_PRESETS: { key: DatePreset; label: string }[] = [
@@ -52,7 +56,7 @@ const DATE_PRESETS: { key: DatePreset; label: string }[] = [
   { key: "all",       label: "All Time" },
 ];
 
-// ─── API base (same pattern as custom-fetch) ─────────────────────────────────
+// ─── API fetch helper ─────────────────────────────────────────────────────────
 const BASE = import.meta.env.BASE_URL.replace(/\/$/, "");
 
 async function fetchFeed(params: Record<string, string>) {
@@ -66,7 +70,86 @@ async function fetchFeed(params: Record<string, string>) {
   return res.json();
 }
 
-// ─── Live Feed sub-component ─────────────────────────────────────────────────
+function fmtL(v: number) {
+  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M L`;
+  if (v >= 1_000)     return `${(v / 1_000).toFixed(2)}K L`;
+  return `${v.toFixed(2)} L`;
+}
+
+// ─── Fuel chart custom tooltip ────────────────────────────────────────────────
+function FuelTooltip({ active, payload, label }: any) {
+  if (!active || !payload?.length) return null;
+  const dt = label ? new Date(label) : null;
+  const dateStr = dt
+    ? dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
+    : label;
+  return (
+    <div className="bg-card border border-border/50 rounded-2xl shadow-2xl p-3 text-xs min-w-[160px]">
+      <p className="font-bold text-foreground mb-2 pb-1 border-b border-border/40">{dateStr}</p>
+      {payload.map((entry: any) => (
+        <div key={entry.dataKey} className="flex items-center justify-between gap-4 py-0.5">
+          <span className="flex items-center gap-1.5">
+            <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: entry.color }} />
+            <span className="text-muted-foreground capitalize">{entry.name}</span>
+          </span>
+          <span className="font-bold text-foreground">{Number(entry.value).toFixed(2)} L</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ─── Fuel KPI card (Premium has ×1/×2 toggle) ─────────────────────────────────
+function FuelCard({
+  title, liters, icon: Icon, color, accentBg,
+  premiumMultiplier, onToggleMultiplier,
+}: {
+  title: string; liters: number; icon: any; color: string; accentBg: string;
+  premiumMultiplier?: 1 | 2; onToggleMultiplier?: () => void;
+}) {
+  const displayLiters = premiumMultiplier !== undefined ? liters / premiumMultiplier : liters;
+  const displayValue  = premiumMultiplier !== undefined
+    ? `${fmtL(displayLiters)} (${premiumMultiplier === 1 ? liters.toFixed(0) : displayLiters.toFixed(0)} pts)`
+    : fmtL(displayLiters);
+
+  return (
+    <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
+      <div className="flex justify-between items-start relative z-10">
+        <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider leading-tight pr-2">
+          {title}
+        </p>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {premiumMultiplier !== undefined && onToggleMultiplier && (
+            <button
+              onClick={onToggleMultiplier}
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-all ${
+                premiumMultiplier === 2
+                  ? "bg-primary text-white border-primary"
+                  : "bg-transparent text-muted-foreground border-border hover:border-primary hover:text-primary"
+              }`}
+              title="Toggle Premium calculation: ×1 = raw liters, ×2 = points-per-liter"
+            >
+              ×{premiumMultiplier}
+            </button>
+          )}
+          <Icon className={`w-5 h-5 ${color}`} />
+        </div>
+      </div>
+      <p className="text-2xl font-black text-foreground relative z-10 leading-tight truncate">
+        {fmtL(displayLiters)}
+      </p>
+      {premiumMultiplier !== undefined && (
+        <p className="text-[10px] text-muted-foreground relative z-10">
+          Rate ×{premiumMultiplier} · {liters.toFixed(0)} pts total
+        </p>
+      )}
+      <div className={`absolute -right-4 -bottom-4 w-24 h-24 rounded-full opacity-[0.06] ${accentBg}`} />
+      <Icon className={`absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
+    </div>
+  );
+}
+
+// ─── Live Feed ────────────────────────────────────────────────────────────────
 function LiveFeed() {
   const [stationDropOpen, setStationDropOpen] = useState(false);
   const [feedStationId, setFeedStationId]     = useState<number | undefined>(undefined);
@@ -87,12 +170,11 @@ function LiveFeed() {
   const { data: feed = [], isLoading } = useQuery<any[]>({
     queryKey: ["admin-feed", queryParams],
     queryFn:  () => fetchFeed(queryParams),
-    refetchInterval: 30_000, // live-ish: auto-refresh every 30 s
+    refetchInterval: 30_000,
   });
 
   return (
     <div className="flex flex-col gap-4">
-      {/* ── Header row ──────────────────────────────────────────── */}
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-2xl font-bold text-foreground">Live Feed</h2>
         <span className="flex items-center gap-1 text-[11px] text-muted-foreground bg-green-100 border border-green-200 rounded-full px-2 py-0.5">
@@ -101,9 +183,7 @@ function LiveFeed() {
         </span>
       </div>
 
-      {/* ── Filters ─────────────────────────────────────────────── */}
       <div className="neumorphic p-3 flex flex-wrap gap-3 items-end" style={{ transform: "none" }}>
-        {/* Station picker */}
         <div className="flex flex-col gap-1">
           <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
             <Filter size={9} /> Station
@@ -135,7 +215,6 @@ function LiveFeed() {
           </div>
         </div>
 
-        {/* Date presets */}
         <div className="flex flex-col gap-1">
           <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
             <Calendar size={9} /> Period
@@ -155,7 +234,6 @@ function LiveFeed() {
           </div>
         </div>
 
-        {/* Result count badge */}
         {!isLoading && (
           <div className="ml-auto self-end pb-0.5">
             <span className="text-[10px] text-muted-foreground font-medium">
@@ -165,7 +243,6 @@ function LiveFeed() {
         )}
       </div>
 
-      {/* ── Transaction list ─────────────────────────────────────── */}
       <div className="neumorphic p-4 flex flex-col gap-3 max-h-[640px] overflow-y-auto">
         {isLoading ? (
           Array(5).fill(0).map((_, i) => <Skeleton key={i} className="h-24 w-full rounded-2xl" />)
@@ -181,17 +258,16 @@ function LiveFeed() {
                 key={tx.id}
                 className={`rounded-2xl p-3 border transition-colors ${
                   isEarn
-                    ? "bg-green-50/60 border-green-200/60 dark:bg-green-950/20 dark:border-green-800/40"
-                    : "bg-orange-50/60 border-orange-200/60 dark:bg-orange-950/20 dark:border-orange-800/40"
+                    ? "bg-green-50/60 border-green-200/60"
+                    : "bg-orange-50/60 border-orange-200/60"
                 }`}
               >
-                {/* Row 1: badge + pts + time/date */}
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <div className="flex items-center gap-2 min-w-0">
                     <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${isEarn ? "bg-green-500 text-white" : "bg-orange-500 text-white"}`}>
                       {isEarn ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
                     </div>
-                    <span className={`text-xs font-bold shrink-0 ${isEarn ? "text-green-700 dark:text-green-400" : "text-orange-700 dark:text-orange-400"}`}>
+                    <span className={`text-xs font-bold shrink-0 ${isEarn ? "text-green-700" : "text-orange-700"}`}>
                       {isEarn ? "+" : "−"}{pts} pts
                     </span>
                     {isEarn && tx.fuelType && (
@@ -214,7 +290,6 @@ function LiveFeed() {
                     </span>
                   </div>
                 </div>
-                {/* Row 2: customer name + phone */}
                 <div className="flex items-center gap-1.5 mb-1.5">
                   <User size={11} className="text-muted-foreground shrink-0" />
                   <span className="text-xs font-semibold text-foreground truncate">{tx.customerName || "—"}</span>
@@ -222,7 +297,6 @@ function LiveFeed() {
                     <span className="text-[11px] text-muted-foreground shrink-0">· {tx.customerPhone}</span>
                   )}
                 </div>
-                {/* Row 3: staff + station + balance */}
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                   {tx.staffName && (
                     <span className="text-[11px] text-muted-foreground">
@@ -256,6 +330,8 @@ function LiveFeed() {
 export default function Dashboard() {
   const [, setLocation] = useLocation();
   const { isAuthenticated } = useAuth();
+  // Premium multiplier toggle: ×1 = raw liters, ×2 = points-per-liter view
+  const [premiumMult, setPremiumMult] = useState<1 | 2>(1);
 
   useEffect(() => {
     if (!isAuthenticated) setLocation("/login");
@@ -271,6 +347,32 @@ export default function Dashboard() {
 
   if (!isAuthenticated) return null;
 
+  // ── Fuel totals from dashboard data ──────────────────────────────────────
+  const fuelMap = useMemo(() => {
+    const m: Record<string, number> = { unleaded: 0, diesel: 0, premium: 0 };
+    for (const r of (dashboard as any)?.transactionsByFuel ?? []) {
+      if (r.fuelType in m) m[r.fuelType] = parseFloat(r.totalLiters) || 0;
+    }
+    return m;
+  }, [dashboard]);
+
+  // ── Chart data from 30-day time series ───────────────────────────────────
+  const chartData = useMemo(() => {
+    const raw: any[] = (dashboard as any)?.fuelTimeSeries ?? [];
+    return raw.map(r => ({
+      date: r.date,
+      unleaded: parseFloat(r.unleaded) || 0,
+      diesel:   parseFloat(r.diesel)   || 0,
+      premium:  parseFloat(r.premium)  || 0,
+    }));
+  }, [dashboard]);
+
+  const fmtXTick = (d: string) => {
+    if (!d) return "";
+    const dt = new Date(d + "T00:00:00Z");
+    return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+  };
+
   return (
     <Layout>
       <div className="flex flex-col gap-8">
@@ -279,7 +381,7 @@ export default function Dashboard() {
           <p className="text-muted-foreground mt-1">Network performance overview</p>
         </div>
 
-        {/* Top KPIs */}
+        {/* ── Existing 4 KPI cards (unchanged) ─────────────────────── */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
           {loadingDashboard ? (
             Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-32 neumorphic rounded-3xl" />)
@@ -293,8 +395,106 @@ export default function Dashboard() {
           ) : null}
         </div>
 
+        {/* ── New: Fuel Sales KPI cards ─────────────────────────────── */}
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          {loadingDashboard ? (
+            Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-32 neumorphic rounded-3xl" />)
+          ) : (
+            <>
+              {/* Premium — with ×1/×2 multiplier toggle */}
+              <FuelCard
+                title="Total Premium Sales"
+                liters={fuelMap.premium}
+                icon={Flame}
+                color="text-red-500"
+                accentBg="bg-red-500"
+                premiumMultiplier={premiumMult}
+                onToggleMultiplier={() => setPremiumMult(m => m === 1 ? 2 : 1)}
+              />
+              {/* Unleaded */}
+              <FuelCard
+                title="Total Unleaded Sales"
+                liters={fuelMap.unleaded}
+                icon={Zap}
+                color="text-green-500"
+                accentBg="bg-green-500"
+              />
+              {/* Diesel */}
+              <FuelCard
+                title="Total Diesel Sales"
+                liters={fuelMap.diesel}
+                icon={Gauge}
+                color="text-amber-500"
+                accentBg="bg-amber-500"
+              />
+            </>
+          )}
+        </div>
+
+        {/* ── New: Sales Trend chart (full-width, trading style) ────── */}
+        <div className="neumorphic p-6 flex flex-col gap-4">
+          <div className="flex items-center justify-between flex-wrap gap-2">
+            <div>
+              <h2 className="text-lg font-bold text-foreground">Sales Trend Over Time</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">Last 30 days · liters sold per day · hover for details</p>
+            </div>
+            {/* Legend */}
+            <div className="flex items-center gap-4 text-xs font-semibold">
+              <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-green-500 inline-block" />Unleaded</span>
+              <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-red-500 inline-block" />Premium</span>
+              <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-amber-400 inline-block" />Diesel</span>
+            </div>
+          </div>
+
+          {loadingDashboard ? (
+            <Skeleton className="h-56 w-full rounded-2xl" />
+          ) : chartData.length === 0 ? (
+            <div className="h-56 flex items-center justify-center text-muted-foreground flex-col gap-2">
+              <Fuel className="w-8 h-8 opacity-30" />
+              <p className="text-sm">No sales data for the last 30 days</p>
+            </div>
+          ) : (
+            <ResponsiveContainer width="100%" height={240}>
+              <ComposedChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.06)" vertical={false} />
+                <XAxis
+                  dataKey="date"
+                  tickFormatter={fmtXTick}
+                  tick={{ fontSize: 10, fill: "hsl(215 14% 34%)" }}
+                  axisLine={false}
+                  tickLine={false}
+                  interval="preserveStartEnd"
+                />
+                <YAxis
+                  tick={{ fontSize: 10, fill: "hsl(215 14% 34%)" }}
+                  axisLine={false}
+                  tickLine={false}
+                  tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(0)}K` : String(v)}
+                  width={40}
+                />
+                <Tooltip content={<FuelTooltip />} />
+                <Line
+                  type="monotone" dataKey="unleaded" name="Unleaded"
+                  stroke="#22c55e" strokeWidth={2} dot={false}
+                  activeDot={{ r: 5, strokeWidth: 0 }}
+                />
+                <Line
+                  type="monotone" dataKey="premium" name="Premium"
+                  stroke="#ef4444" strokeWidth={2} dot={false}
+                  activeDot={{ r: 5, strokeWidth: 0 }}
+                />
+                <Line
+                  type="monotone" dataKey="diesel" name="Diesel"
+                  stroke="#fbbf24" strokeWidth={2} dot={false}
+                  activeDot={{ r: 5, strokeWidth: 0 }}
+                />
+              </ComposedChart>
+            </ResponsiveContainer>
+          )}
+        </div>
+
+        {/* ── Station Performance + Live Feed (unchanged) ───────────── */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Station Performance */}
           <div className="lg:col-span-2 flex flex-col gap-6">
             <h2 className="text-2xl font-bold text-foreground">Station Performance</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -327,7 +527,6 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Live Feed */}
           <div>
             <LiveFeed />
           </div>
@@ -337,6 +536,7 @@ export default function Dashboard() {
   );
 }
 
+// ─── Original KPI card (unchanged) ────────────────────────────────────────────
 function KpiCard({ title, value, icon: Icon, color }: { title: string; value: number | string; icon: any; color: string }) {
   return (
     <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
