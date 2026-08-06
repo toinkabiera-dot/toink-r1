@@ -482,14 +482,6 @@ export default function StationDetail() {
                           <p className="text-sm md:text-lg font-black text-foreground">{ft.totalSales.toLocaleString()}</p>
                         </div>
                       </div>
-                      {/* Mini bar */}
-                      <div className="w-12 md:w-24 h-1.5 md:h-2 rounded-full bg-muted/40 overflow-hidden shrink-0">
-                        <div className="h-full rounded-full" style={{
-                          backgroundColor: ft.color,
-                          width: grandTotalSales > 0 ? `${Math.min(100, (ft.totalSales / grandTotalSales) * 100)}%` : "0%",
-                          opacity: 0.7
-                        }} />
-                      </div>
                     </div>
                   ))}
                 </div>
