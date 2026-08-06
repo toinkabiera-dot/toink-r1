@@ -298,214 +298,223 @@ export default function FuelLevel() {
         </div>
       </div>
 
-      {/* Staff greeting — shows after PIN entry */}
-      {activeStaff && (
-        <div className="mb-4 flex items-center gap-3 px-4 py-3 rounded-2xl bg-primary/10 border border-primary/20">
-          <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white text-base font-black shrink-0">
-            {activeStaff.staffName.charAt(0).toUpperCase()}
-          </div>
-          <div className="flex-1 min-w-0">
-            <p className="text-base font-black text-primary truncate">
-              Hi, {activeStaff.staffName.split(' ')[0]}!
-            </p>
-            <p className="text-[10px] text-primary/60 font-medium">Ready to log your shift</p>
-          </div>
-          <button
-            onClick={() => { clearStaffSession(); setActiveStaff(null); setShowPin(true); }}
-            className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider hover:text-primary px-2 py-1 rounded-lg"
-          >
-            Switch
-          </button>
-        </div>
-      )}
-
-      {/* Date */}
-      <div className="mb-4">
-        <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 block">Shift Date</label>
-        <input type="date" value={shiftDate} onChange={e => setShiftDate(e.target.value)}
-          className="w-full h-12 px-4 rounded-2xl neumorphic-inset border-none bg-background text-foreground font-semibold text-sm" />
-      </div>
-
-      {/* Shift picker */}
-      <div className="mb-6">
-        <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 block">Select Shift</label>
-        <div className="grid grid-cols-3 gap-2">
-          {SHIFTS.map(s => (
-            <button key={s.id} onClick={() => setShift(s.id)}
-              className={`h-14 rounded-2xl text-xs font-bold transition-all leading-tight px-1 ${shift === s.id ? 'bg-primary text-primary-foreground primary-glow' : 'neumorphic text-muted-foreground'}`}>
-              {s.label}
+      {activeStaff ? (
+        <>
+          {/* Staff greeting */}
+          <div className="mb-4 flex items-center gap-3 px-4 py-3 rounded-2xl bg-primary/10 border border-primary/20">
+            <div className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white text-base font-black shrink-0">
+              {activeStaff.staffName.charAt(0).toUpperCase()}
+            </div>
+            <div className="flex-1 min-w-0">
+              <p className="text-base font-black text-primary truncate">
+                Hi, {activeStaff.staffName.split(' ')[0]}!
+              </p>
+              <p className="text-[10px] text-primary/60 font-medium">Ready to log your shift</p>
+            </div>
+            <button
+              onClick={() => { clearStaffSession(); setActiveStaff(null); setShowPin(true); }}
+              className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider hover:text-primary px-2 py-1 rounded-lg"
+            >
+              Switch
             </button>
-          ))}
-        </div>
-      </div>
+          </div>
 
-      {autoFillLoading && (
-        <div className="flex items-center gap-2 text-sm text-muted-foreground mb-4">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          Auto-filling from previous shift…
-        </div>
-      )}
+          {/* Date */}
+          <div className="mb-4">
+            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 block">Shift Date</label>
+            <input type="date" value={shiftDate} onChange={e => setShiftDate(e.target.value)}
+              className="w-full h-12 px-4 rounded-2xl neumorphic-inset border-none bg-background text-foreground font-semibold text-sm" />
+          </div>
 
-      {/* Fuel entries */}
-      <div className="space-y-4 mb-6">
-        {FUEL_TYPES.map(ft => {
-          const e = entries[ft.id];
-          const ce = calcEnd(e.beginningLevel, e.dischargeLevel, e.sales);
-          const v = calcVariance(ce, e.actualEnding);
-          return (
-            <div key={ft.id} className="neumorphic p-4 rounded-3xl">
-              <div className="flex items-center gap-2 mb-4">
-                <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: ft.color }} />
-                <h3 className="font-bold text-base text-foreground">{ft.label}</h3>
-              </div>
+          {/* Shift picker */}
+          <div className="mb-6">
+            <label className="text-xs font-bold uppercase tracking-wider text-muted-foreground mb-2 block">Select Shift</label>
+            <div className="grid grid-cols-3 gap-2">
+              {SHIFTS.map(s => (
+                <button key={s.id} onClick={() => setShift(s.id)}
+                  className={`h-14 rounded-2xl text-xs font-bold transition-all leading-tight px-1 ${shift === s.id ? 'bg-primary text-primary-foreground primary-glow' : 'neumorphic text-muted-foreground'}`}>
+                  {s.label}
+                </button>
+              ))}
+            </div>
+          </div>
 
-              <div className="grid grid-cols-2 gap-3">
-                {/* Beginning */}
-                <div>
-                  <div className="flex items-center justify-between mb-1">
-                    <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">Beginning (L)</label>
-                    <button type="button" onClick={() => setBeginningEditable(prev => ({ ...prev, [ft.id]: true }))}
-                      className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-primary"
-                      aria-label={`Edit ${ft.label} beginning level`} title={`Edit ${ft.label} beginning level`}>
-                      <Pencil className="w-3 h-3" /> Edit
-                    </button>
+          {autoFillLoading && (
+            <div className="flex items-center gap-2 text-sm text-muted-foreground mb-4">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              Auto-filling from previous shift…
+            </div>
+          )}
+
+          {/* Fuel entries */}
+          <div className="space-y-4 mb-6">
+            {FUEL_TYPES.map(ft => {
+              const e = entries[ft.id];
+              const ce = calcEnd(e.beginningLevel, e.dischargeLevel, e.sales);
+              const v = calcVariance(ce, e.actualEnding);
+              return (
+                <div key={ft.id} className="neumorphic p-4 rounded-3xl">
+                  <div className="flex items-center gap-2 mb-4">
+                    <div className="w-3 h-3 rounded-full shrink-0" style={{ backgroundColor: ft.color }} />
+                    <h3 className="font-bold text-base text-foreground">{ft.label}</h3>
                   </div>
-                  <input type="number" inputMode="decimal" value={e.beginningLevel}
-                    onChange={ev => updateEntry(ft.id, 'beginningLevel', ev.target.value)}
-                    readOnly={!beginningEditable[ft.id]}
-                    className={`w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40 ${!beginningEditable[ft.id] ? 'opacity-70' : ''}`}
-                    placeholder="0.00" min="0" step="0.01" />
 
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-3 mb-1 block">Discharge (L)</label>
-                  <input type="number" inputMode="decimal" value={e.dischargeLevel}
-                    onChange={ev => updateEntry(ft.id, 'dischargeLevel', ev.target.value)}
-                    className="w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
-                    placeholder="0.00" min="0" step="0.01" />
-                </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    {/* Beginning */}
+                    <div>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">Beginning (L)</label>
+                        <button type="button" onClick={() => setBeginningEditable(prev => ({ ...prev, [ft.id]: true }))}
+                          className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-primary"
+                          aria-label={`Edit ${ft.label} beginning level`} title={`Edit ${ft.label} beginning level`}>
+                          <Pencil className="w-3 h-3" /> Edit
+                        </button>
+                      </div>
+                      <input type="number" inputMode="decimal" value={e.beginningLevel}
+                        onChange={ev => updateEntry(ft.id, 'beginningLevel', ev.target.value)}
+                        readOnly={!beginningEditable[ft.id]}
+                        className={`w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40 ${!beginningEditable[ft.id] ? 'opacity-70' : ''}`}
+                        placeholder="0.00" min="0" step="0.01" />
 
-                {/* Sales */}
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Sales (L)</label>
-                  <input type="number" inputMode="decimal" value={e.sales}
-                    onChange={ev => updateEntry(ft.id, 'sales', ev.target.value)}
-                    className="w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
-                    placeholder="0.00" min="0" step="0.01" />
-                </div>
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mt-3 mb-1 block">Discharge (L)</label>
+                      <input type="number" inputMode="decimal" value={e.dischargeLevel}
+                        onChange={ev => updateEntry(ft.id, 'dischargeLevel', ev.target.value)}
+                        className="w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        placeholder="0.00" min="0" step="0.01" />
+                    </div>
 
-                {/* Calculated ending (read-only) */}
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Calc. Ending (L)</label>
-                  <div className="h-12 px-3 rounded-xl neumorphic flex items-center text-lg font-bold text-muted-foreground select-none">
-                    {ce !== null ? ce.toFixed(2) : '—'}
+                    {/* Sales */}
+                    <div>
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Sales (L)</label>
+                      <input type="number" inputMode="decimal" value={e.sales}
+                        onChange={ev => updateEntry(ft.id, 'sales', ev.target.value)}
+                        className="w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        placeholder="0.00" min="0" step="0.01" />
+                    </div>
+
+                    {/* Calculated ending (read-only) */}
+                    <div>
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Calc. Ending (L)</label>
+                      <div className="h-12 px-3 rounded-xl neumorphic flex items-center text-lg font-bold text-muted-foreground select-none">
+                        {ce !== null ? ce.toFixed(2) : '—'}
+                      </div>
+                    </div>
+
+                    {/* Actual ending (editable) */}
+                    <div>
+                      <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Actual Ending (L)</label>
+                      <input type="number" inputMode="decimal" value={e.actualEnding}
+                        onChange={ev => updateEntry(ft.id, 'actualEnding', ev.target.value)}
+                        className="w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
+                        placeholder="0.00" min="0" step="0.01" />
+                    </div>
                   </div>
-                </div>
 
-                {/* Actual ending (editable) */}
-                <div>
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground mb-1 block">Actual Ending (L)</label>
-                  <input type="number" inputMode="decimal" value={e.actualEnding}
-                    onChange={ev => updateEntry(ft.id, 'actualEnding', ev.target.value)}
-                    className="w-full h-12 px-3 rounded-xl neumorphic-inset border-none bg-background text-foreground font-bold text-lg focus:outline-none focus:ring-2 focus:ring-primary/40"
-                    placeholder="0.00" min="0" step="0.01" />
-                </div>
-              </div>
-
-              {/* Variance badge */}
-              {v !== null && (
-                <div className={`mt-3 px-4 py-2 rounded-xl flex items-center justify-between ${
-                  Math.abs(v) <= 0.01 ? 'bg-green-50 text-green-700'
-                  : v > 0 ? 'bg-blue-50 text-blue-700'
-                  : 'bg-red-50 text-red-700'}`}>
-                  <span className="text-xs font-bold uppercase tracking-wider">
-                    {Math.abs(v) <= 0.01 ? '✓ Balanced' : v > 0 ? 'Overage' : 'Shortage'}
-                  </span>
-                  {Math.abs(v) > 0.01 && (
-                    <span className="font-black text-base">{v > 0 ? '+' : ''}{v.toFixed(2)}L</span>
+                  {/* Variance badge */}
+                  {v !== null && (
+                    <div className={`mt-3 px-4 py-2 rounded-xl flex items-center justify-between ${
+                      Math.abs(v) <= 0.01 ? 'bg-green-50 text-green-700'
+                      : v > 0 ? 'bg-blue-50 text-blue-700'
+                      : 'bg-red-50 text-red-700'}`}>
+                      <span className="text-xs font-bold uppercase tracking-wider">
+                        {Math.abs(v) <= 0.01 ? '✓ Balanced' : v > 0 ? 'Overage' : 'Shortage'}
+                      </span>
+                      {Math.abs(v) > 0.01 && (
+                        <span className="font-black text-base">{v > 0 ? '+' : ''}{v.toFixed(2)}L</span>
+                      )}
+                    </div>
                   )}
                 </div>
+              );
+            })}
+          </div>
+
+          {/* Save button */}
+          <Button onClick={handleSave} disabled={saving}
+            className="w-full h-16 rounded-full bg-primary text-primary-foreground text-xl font-bold primary-glow border-none hover:bg-primary/90 disabled:opacity-50 mb-6 flex items-center justify-center gap-2">
+            {saving ? <Loader2 className="w-7 h-7 animate-spin" /> : <><Save className="w-6 h-6" /> Save Shift</>}
+          </Button>
+
+          {/* Offline queue badge */}
+          {pendingSync && (
+            <div className="mb-4 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 text-sm font-semibold flex items-center gap-2">
+              <WifiOff className="w-4 h-4 shrink-0" />
+              {getQueue().length} shift{getQueue().length > 1 ? 's' : ''} queued — will auto-sync when online
+            </div>
+          )}
+
+          {/* History toggle */}
+          <button
+            onClick={() => { if (showHistory) setShowHistory(false); else loadHistory(); }}
+            className="flex items-center justify-between w-full neumorphic px-5 py-4 mb-4 active:neumorphic-inset transition-all rounded-3xl">
+            <div className="flex items-center gap-3">
+              <History className="w-5 h-5 text-primary" />
+              <span className="font-bold text-foreground">Shift History</span>
+            </div>
+            {showHistory ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
+          </button>
+
+          {showHistory && (
+            <div className="space-y-3 pb-8">
+              {historyLoading ? (
+                <div className="flex justify-center p-6"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
+              ) : history.length === 0 ? (
+                <div className="text-center p-6 text-muted-foreground text-sm">No history yet.</div>
+              ) : (
+                (() => {
+                  const grouped = new Map<string, any[]>();
+                  for (const row of history) {
+                    const k = `${row.shiftDate}||${row.shift}`;
+                    if (!grouped.has(k)) grouped.set(k, []);
+                    grouped.get(k)!.push(row);
+                  }
+                  return Array.from(grouped.entries()).slice(0, 25).map(([key, items]) => {
+                    const [date, shiftId] = key.split('||');
+                    const shiftLabel = SHIFTS.find(s => s.id === shiftId)?.label ?? shiftId;
+                    return (
+                      <div key={key} className="neumorphic p-4 rounded-2xl">
+                        <div className="flex justify-between items-center mb-3">
+                          <span className="font-bold text-sm text-foreground">{date}</span>
+                          <span className="text-xs font-semibold text-muted-foreground bg-input px-2 py-1 rounded-full">{shiftLabel}</span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-2">
+                          {items.map((item: any) => {
+                            const ftColor = FUEL_TYPES.find(f => f.id === item.fuelType)?.color ?? '#888';
+                            const v = item.variance ?? 0;
+                            return (
+                              <div key={item.id} className="neumorphic-inset rounded-xl p-2 text-center">
+                                <div className="flex items-center justify-center gap-1 mb-1">
+                                  <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ftColor }} />
+                                  <span className="text-[10px] font-bold capitalize text-foreground">{item.fuelType}</span>
+                                </div>
+                                <div className="text-sm font-black text-foreground">{Number(item.actualEnding).toFixed(1)}L</div>
+                                {Math.abs(v) > 0.05 && (
+                                  <div className={`text-[10px] font-semibold ${v > 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                                    {v > 0 ? '+' : ''}{Number(v).toFixed(1)}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {items[0]?.staffName && (
+                          <div className="mt-2 text-[10px] text-muted-foreground text-right">{items[0].staffName}</div>
+                        )}
+                      </div>
+                    );
+                  });
+                })()
               )}
             </div>
-          );
-        })}
-      </div>
-
-      {/* Save button */}
-      <Button onClick={handleSave} disabled={saving}
-        className="w-full h-16 rounded-full bg-primary text-primary-foreground text-xl font-bold primary-glow border-none hover:bg-primary/90 disabled:opacity-50 mb-6 flex items-center justify-center gap-2">
-        {saving ? <Loader2 className="w-7 h-7 animate-spin" /> : <><Save className="w-6 h-6" /> Save Shift</>}
-      </Button>
-
-      {/* Offline queue badge */}
-      {pendingSync && (
-        <div className="mb-4 px-4 py-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 text-sm font-semibold flex items-center gap-2">
-          <WifiOff className="w-4 h-4 shrink-0" />
-          {getQueue().length} shift{getQueue().length > 1 ? 's' : ''} queued — will auto-sync when online
-        </div>
-      )}
-
-      {/* History toggle */}
-      <button
-        onClick={() => { if (showHistory) setShowHistory(false); else loadHistory(); }}
-        className="flex items-center justify-between w-full neumorphic px-5 py-4 mb-4 active:neumorphic-inset transition-all rounded-3xl">
-        <div className="flex items-center gap-3">
-          <History className="w-5 h-5 text-primary" />
-          <span className="font-bold text-foreground">Shift History</span>
-        </div>
-        {showHistory ? <ChevronUp className="w-5 h-5 text-muted-foreground" /> : <ChevronDown className="w-5 h-5 text-muted-foreground" />}
-      </button>
-
-      {showHistory && (
-        <div className="space-y-3 pb-8">
-          {historyLoading ? (
-            <div className="flex justify-center p-6"><Loader2 className="w-8 h-8 animate-spin text-primary" /></div>
-          ) : history.length === 0 ? (
-            <div className="text-center p-6 text-muted-foreground text-sm">No history yet.</div>
-          ) : (
-            (() => {
-              // Group by shiftDate + shift
-              const grouped = new Map<string, any[]>();
-              for (const row of history) {
-                const k = `${row.shiftDate}||${row.shift}`;
-                if (!grouped.has(k)) grouped.set(k, []);
-                grouped.get(k)!.push(row);
-              }
-              return Array.from(grouped.entries()).slice(0, 25).map(([key, items]) => {
-                const [date, shiftId] = key.split('||');
-                const shiftLabel = SHIFTS.find(s => s.id === shiftId)?.label ?? shiftId;
-                return (
-                  <div key={key} className="neumorphic p-4 rounded-2xl">
-                    <div className="flex justify-between items-center mb-3">
-                      <span className="font-bold text-sm text-foreground">{date}</span>
-                      <span className="text-xs font-semibold text-muted-foreground bg-input px-2 py-1 rounded-full">{shiftLabel}</span>
-                    </div>
-                    <div className="grid grid-cols-3 gap-2">
-                      {items.map((item: any) => {
-                        const ftColor = FUEL_TYPES.find(f => f.id === item.fuelType)?.color ?? '#888';
-                        const v = item.variance ?? 0;
-                        return (
-                          <div key={item.id} className="neumorphic-inset rounded-xl p-2 text-center">
-                            <div className="flex items-center justify-center gap-1 mb-1">
-                              <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ftColor }} />
-                              <span className="text-[10px] font-bold capitalize text-foreground">{item.fuelType}</span>
-                            </div>
-                            <div className="text-sm font-black text-foreground">{Number(item.actualEnding).toFixed(1)}L</div>
-                            {Math.abs(v) > 0.05 && (
-                              <div className={`text-[10px] font-semibold ${v > 0 ? 'text-blue-600' : 'text-red-600'}`}>
-                                {v > 0 ? '+' : ''}{Number(v).toFixed(1)}
-                              </div>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                    {items[0]?.staffName && (
-                      <div className="mt-2 text-[10px] text-muted-foreground text-right">{items[0].staffName}</div>
-                    )}
-                  </div>
-                );
-              });
-            })()
           )}
+        </>
+      ) : (
+        /* PIN not yet entered — show nothing interactive */
+        <div className="flex-1 flex flex-col items-center justify-center gap-3 py-20 text-center">
+          <div className="w-16 h-16 rounded-full neumorphic flex items-center justify-center mb-2">
+            <Loader2 className="w-6 h-6 text-primary animate-spin" />
+          </div>
+          <p className="text-sm font-semibold text-muted-foreground">Enter your PIN to continue</p>
         </div>
       )}
 
