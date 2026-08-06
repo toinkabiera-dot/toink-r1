@@ -229,7 +229,7 @@ export default function Analytics() {
         </div>
 
         {/* ── Filters ──────────────────────────────────────────────────── */}
-        <div className="neumorphic p-5 flex flex-wrap gap-4 items-end">
+        <div className="neumorphic p-5 flex flex-wrap gap-4 items-end" style={{ transform: 'none' }}>
           {/* Station dropdown */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Station</label>
@@ -242,7 +242,7 @@ export default function Analytics() {
                 <ChevronDown className={`w-4 h-4 text-muted-foreground transition-transform ${stationDropOpen ? "rotate-180" : ""}`} />
               </button>
               {stationDropOpen && (
-                <div className="absolute top-12 left-0 z-50 neumorphic rounded-2xl overflow-hidden min-w-[200px] py-2 bg-background shadow-xl">
+                <div className="absolute top-12 left-0 z-50 rounded-2xl overflow-hidden min-w-[200px] py-2 bg-card border border-border/50 shadow-2xl">
                   <button
                     onClick={() => { setSelectedStationId(undefined); setStationDropOpen(false); }}
                     className={`w-full text-left px-4 py-2.5 text-sm font-semibold hover:bg-primary/10 transition-colors ${selectedStationId === undefined ? "text-primary" : "text-foreground"}`}
