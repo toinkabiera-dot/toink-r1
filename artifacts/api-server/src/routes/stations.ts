@@ -13,6 +13,7 @@ router.get("/stations", async (_req, res) => {
     name: stationsTable.name,
     username: stationsTable.username,
     createdAt: stationsTable.createdAt,
+    tokens: stationsTable.tokens,
   }).from(stationsTable);
   return res.json(stations);
 });
@@ -26,11 +27,13 @@ router.post("/stations", async (req, res) => {
   if (existing[0]) {
     return res.status(400).json({ error: "Username already taken" });
   }
-  const [station] = await db.insert(stationsTable).values(parsed.data).returning({
+  // New stations always start with 365 tokens
+  const [station] = await db.insert(stationsTable).values({ ...parsed.data, tokens: 365 }).returning({
     id: stationsTable.id,
     name: stationsTable.name,
     username: stationsTable.username,
     createdAt: stationsTable.createdAt,
+    tokens: stationsTable.tokens,
   });
   sendPushNotification(
     "⛽ New Station Added",
@@ -65,6 +68,7 @@ router.get("/stations/:id", async (req, res) => {
     name: stationsTable.name,
     username: stationsTable.username,
     createdAt: stationsTable.createdAt,
+    tokens: stationsTable.tokens,
   }).from(stationsTable).where(eq(stationsTable.id, id)).limit(1);
   if (!stations[0]) return res.status(404).json({ error: "Station not found" });
   return res.json(stations[0]);
@@ -80,6 +84,7 @@ router.patch("/stations/:id", async (req, res) => {
     name: stationsTable.name,
     username: stationsTable.username,
     createdAt: stationsTable.createdAt,
+    tokens: stationsTable.tokens,
   });
   if (!updated) return res.status(404).json({ error: "Station not found" });
   return res.json(updated);

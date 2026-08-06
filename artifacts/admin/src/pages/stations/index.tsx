@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Search, Edit2, Trash2, ChevronRight, Store } from "lucide-react";
+import { Plus, Search, Edit2, Trash2, ChevronRight, Store, Ticket } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -42,16 +42,57 @@ export default function Stations() {
   const { toast } = useToast();
   const queryClient = useQueryClient();
   const [searchTerm, setSearchTerm] = useState("");
-  const { isMaster, permissions, allowedStations: allowedStationIds } = useAuth();
+  const { isMaster, permissions, allowedStations: allowedStationIds, token: authToken } = useAuth();
   
   // Modals state
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
+  const [isTokenEditOpen, setIsTokenEditOpen] = useState(false);
   const [selectedStation, setSelectedStation] = useState<Station | null>(null);
 
   // Form states
   const [formData, setFormData] = useState<StationInput>({ name: "", username: "", password: "" });
+
+  // Token edit state (master only)
+  const [tokenInput, setTokenInput] = useState("");
+  const [tokenSaving, setTokenSaving] = useState(false);
+
+  const openTokenEdit = (station: Station, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedStation(station);
+    setTokenInput(String(station.tokens ?? 365));
+    setIsTokenEditOpen(true);
+  };
+
+  const handleTokenSave = async () => {
+    if (!selectedStation) return;
+    const newTokens = parseInt(tokenInput, 10);
+    if (isNaN(newTokens) || newTokens < 0) {
+      toast({ title: "Please enter a valid number (0 or more)", variant: "destructive" });
+      return;
+    }
+    setTokenSaving(true);
+    try {
+      const res = await fetch(`/api/admin/stations/${selectedStation.id}/tokens`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json", ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}) },
+        body: JSON.stringify({ tokens: newTokens }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error((err as any).error ?? "Failed to update tokens");
+      }
+      queryClient.invalidateQueries({ queryKey: getListStationsQueryKey() });
+      setIsTokenEditOpen(false);
+      setSelectedStation(null);
+      toast({ title: "Tokens updated successfully" });
+    } catch (err: any) {
+      toast({ title: err?.message ?? "Failed to update tokens", variant: "destructive" });
+    } finally {
+      setTokenSaving(false);
+    }
+  };
 
   const { data: allStations, isLoading: loadingStations } = useListStations({
     query: { queryKey: getListStationsQueryKey() }
@@ -209,8 +250,22 @@ export default function Stations() {
                       <p className="text-lg font-bold">{summary?.totalCustomers || 0}</p>
                     </div>
                     <div>
-                      <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Tx Today</p>
-                      <p className="text-lg font-bold">{summary?.transactionsToday || 0}</p>
+                      <p className="text-[10px] text-muted-foreground font-semibold uppercase tracking-wider">Tokens</p>
+                      <div className="flex items-center gap-1.5">
+                        <Ticket className={`w-3.5 h-3.5 shrink-0 ${(station.tokens ?? 0) === 0 ? "text-destructive" : (station.tokens ?? 0) <= 30 ? "text-amber-500" : "text-emerald-500"}`} />
+                        <p className={`text-lg font-bold ${(station.tokens ?? 0) === 0 ? "text-destructive" : (station.tokens ?? 0) <= 30 ? "text-amber-500" : ""}`}>
+                          {station.tokens ?? 0}
+                        </p>
+                        {isMaster && (
+                          <button
+                            onClick={(e) => openTokenEdit(station, e)}
+                            className="ml-0.5 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-primary/10"
+                            title="Edit tokens"
+                          >
+                            <Edit2 className="w-3 h-3 text-primary" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <div className="flex items-end justify-end">
                       <div className="flex items-center text-primary text-sm font-bold">
@@ -310,6 +365,46 @@ export default function Stations() {
             <Button variant="ghost" onClick={() => setIsEditOpen(false)} className="rounded-xl">Cancel</Button>
             <Button onClick={handleEdit} disabled={updateMutation.isPending || !formData.name || !formData.username} className="rounded-xl bg-primary text-white hover:bg-primary/90">
               {updateMutation.isPending ? "Updating..." : "Save Changes"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Token Edit Dialog — master admin only */}
+      <Dialog open={isTokenEditOpen} onOpenChange={setIsTokenEditOpen}>
+        <DialogContent className="neumorphic border-none sm:max-w-[360px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Ticket className="w-4 h-4 text-primary" />
+              Edit Tokens — {selectedStation?.name}
+            </DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 py-4">
+            <p className="text-sm text-muted-foreground">
+              Set the token count for this station. Tokens automatically decrease by 1 each day.
+            </p>
+            <div className="space-y-2">
+              <label className="text-sm font-medium ml-1">Token Count</label>
+              <Input
+                type="number"
+                min={0}
+                value={tokenInput}
+                onChange={e => setTokenInput(e.target.value)}
+                placeholder="e.g. 365"
+                className="neumorphic-inset border-none bg-background rounded-xl h-12 text-lg font-bold"
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button type="button" variant="outline" className="flex-1 rounded-xl" onClick={() => setTokenInput(v => String(Math.max(0, parseInt(v || "0", 10) - 30)))}>−30</Button>
+              <Button type="button" variant="outline" className="flex-1 rounded-xl" onClick={() => setTokenInput(v => String(Math.max(0, parseInt(v || "0", 10) - 1)))}>−1</Button>
+              <Button type="button" variant="outline" className="flex-1 rounded-xl" onClick={() => setTokenInput(v => String(parseInt(v || "0", 10) + 1))}>+1</Button>
+              <Button type="button" variant="outline" className="flex-1 rounded-xl" onClick={() => setTokenInput(v => String(parseInt(v || "0", 10) + 30))}>+30</Button>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setIsTokenEditOpen(false)} className="rounded-xl">Cancel</Button>
+            <Button onClick={handleTokenSave} disabled={tokenSaving} className="rounded-xl bg-primary text-white hover:bg-primary/90">
+              {tokenSaving ? "Saving..." : "Save Tokens"}
             </Button>
           </DialogFooter>
         </DialogContent>

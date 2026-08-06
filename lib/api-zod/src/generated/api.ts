@@ -80,7 +80,8 @@ export const ListStationsResponseItem = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "username": zod.string(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "tokens": zod.number()
 })
 export const ListStationsResponse = zod.array(ListStationsResponseItem)
 
@@ -98,7 +99,8 @@ export const CreateStationResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "username": zod.string(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "tokens": zod.number()
 })
 
 
@@ -113,7 +115,8 @@ export const GetStationResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "username": zod.string(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "tokens": zod.number()
 })
 
 
@@ -134,7 +137,8 @@ export const UpdateStationResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "username": zod.string(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "tokens": zod.number()
 })
 
 

@@ -9,6 +9,9 @@ export const stationsTable = pgTable("stations", {
   password: text("password").notNull().default(""), // legacy plaintext — kept for old stations not yet re-hashed
   passwordHash: text("password_hash"), // bcrypt hash — preferred when non-null
   createdAt: timestamp("created_at").defaultNow().notNull(),
+  // Token countdown — starts at 365, decremented by 1 each day automatically.
+  // Only the master admin can modify this value.
+  tokens: integer("tokens").default(365).notNull(),
 });
 
 export const insertStationSchema = createInsertSchema(stationsTable).omit({ id: true, createdAt: true });

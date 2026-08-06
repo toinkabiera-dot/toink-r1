@@ -14,7 +14,7 @@ import {
 } from "@workspace/api-zod";
 import { logger } from "../lib/logger";
 import { verifyMasterPassword } from "../lib/seed-admin";
-import { requireAdminAuth } from "../middleware/adminAuth";
+import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 
 const router = Router();
 
@@ -671,6 +671,28 @@ router.get("/admin/customer-name-edits", requireAdminAuth, async (req, res) => {
     .limit(parsed.data.limit ?? 100);
 
   res.json(ListAdminCustomerNameEditsResponse.parse(edits));
+});
+
+// ── Station token management (master-admin only) ─────────────────────────────
+// PATCH /admin/stations/:id/tokens  { tokens: number }
+// Sets the token count for a station. Only the master admin may call this.
+router.patch("/admin/stations/:id/tokens", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid station id" });
+
+  const { tokens } = req.body as { tokens?: unknown };
+  if (typeof tokens !== "number" || !Number.isInteger(tokens) || tokens < 0) {
+    return res.status(400).json({ error: "tokens must be a non-negative integer" });
+  }
+
+  const [updated] = await db
+    .update(stationsTable)
+    .set({ tokens })
+    .where(eq(stationsTable.id, id))
+    .returning({ id: stationsTable.id, tokens: stationsTable.tokens });
+
+  if (!updated) return res.status(404).json({ error: "Station not found" });
+  return res.json(updated);
 });
 
 export default router;

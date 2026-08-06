@@ -23,6 +23,7 @@ export interface Station {
   name: string;
   username: string;
   createdAt: string;
+  tokens: number;
 }
 
 export interface StationLoginResult {
