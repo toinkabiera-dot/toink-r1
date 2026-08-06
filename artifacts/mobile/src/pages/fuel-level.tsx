@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useLocation } from 'wouter';
-import { getStationSession, getStaffSession } from '@/lib/session';
+import { getStationSession, getStaffSession, clearStaffSession, StaffSession } from '@/lib/session';
 import { PinPad } from '@/components/PinPad';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
@@ -91,7 +91,15 @@ export default function FuelLevel() {
   const { toast } = useToast();
   const station = getStationSession();
 
-  const [showPin, setShowPin] = useState(!getStaffSession());
+  // Always require PIN on every visit — clear any cached staff session on mount
+  const [showPin, setShowPin] = useState(true);
+  const [activeStaff, setActiveStaff] = useState<StaffSession | null>(null);
+
+  // Clear staff session immediately so returning to this page always requires PIN
+  useEffect(() => {
+    clearStaffSession();
+  }, []);
+
   const [shift, setShift] = useState<ShiftId>('06:00-13:00');
   const [shiftDate, setShiftDate] = useState(todayStr());
   const [entries, setEntries] = useState<Entries>(defaultEntries());
@@ -189,7 +197,7 @@ export default function FuelLevel() {
   };
 
   const handleSave = async () => {
-    const staff = getStaffSession();
+    const staff = activeStaff;
     if (!station || !staff) { setShowPin(true); return; }
 
     // Validate all fields filled
@@ -271,7 +279,7 @@ export default function FuelLevel() {
     <div className="min-h-[100dvh] flex flex-col p-4">
       {/* Header */}
       <div className="flex items-center mb-6 mt-4">
-        <Button variant="ghost" onClick={() => setLocation('/dashboard')}
+        <Button variant="ghost" onClick={() => { clearStaffSession(); setLocation('/dashboard'); }}
           className="mr-4 w-12 h-12 rounded-full neumorphic text-foreground active:neumorphic-inset">
           <ArrowLeft className="w-6 h-6" />
         </Button>
@@ -284,6 +292,25 @@ export default function FuelLevel() {
           {isOnline ? (pendingSync ? 'Syncing…' : 'Online') : 'Offline'}
         </div>
       </div>
+
+      {/* Staff badge — shows who is logged in after PIN entry */}
+      {activeStaff && (
+        <div className="mb-4 flex items-center gap-3 px-4 py-3 rounded-2xl bg-primary/10 border border-primary/20">
+          <div className="w-8 h-8 rounded-full bg-primary flex items-center justify-center text-white text-sm font-black shrink-0">
+            {activeStaff.staffName.charAt(0).toUpperCase()}
+          </div>
+          <div className="flex-1 min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-primary/70">Logged in as</p>
+            <p className="text-sm font-black text-primary truncate">{activeStaff.staffName}</p>
+          </div>
+          <button
+            onClick={() => { clearStaffSession(); setActiveStaff(null); setShowPin(true); }}
+            className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider hover:text-primary px-2 py-1 rounded-lg"
+          >
+            Switch
+          </button>
+        </div>
+      )}
 
       {/* Date */}
       <div className="mb-4">
@@ -476,9 +503,10 @@ export default function FuelLevel() {
       )}
 
       <PinPad open={showPin} onOpenChange={(open) => {
-        if (!open && !getStaffSession()) setLocation('/dashboard');
+        // If dismissed without a successful PIN, go back to dashboard
+        if (!open && !activeStaff) { clearStaffSession(); setLocation('/dashboard'); }
         setShowPin(open);
-      }} onSuccess={() => setShowPin(false)} />
+      }} onSuccess={(staff) => { setActiveStaff(staff); setShowPin(false); }} />
     </div>
   );
 }
