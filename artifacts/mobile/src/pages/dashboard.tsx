@@ -1,5 +1,54 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
+// ── Animated point counter ────────────────────────────────────────────────────
+function useCountUp(target: number, duration = 900) {
+  const [value, setValue] = useState(0);
+  const rafRef = useRef<number | null>(null);
+  const startRef = useRef<number | null>(null);
+  useEffect(() => {
+    startRef.current = null;
+    setValue(0);
+    if (target === 0) return;
+    const animate = (now: number) => {
+      if (!startRef.current) startRef.current = now;
+      const t = Math.min((now - startRef.current) / duration, 1);
+      const eased = 1 - Math.pow(1 - t, 3); // cubic ease-out
+      setValue(target * eased);
+      if (t < 1) rafRef.current = requestAnimationFrame(animate);
+    };
+    rafRef.current = requestAnimationFrame(animate);
+    return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
+  }, [target, duration]);
+  return value;
+}
+
+function AnimatedPoints({ pts }: { pts: number }) {
+  const v = useCountUp(pts);
+  return <>{v.toFixed(3)}</>;
+}
+
+// ── Customer card skeleton (shown while loading) ───────────────────────────────
+function CustomerSkeleton() {
+  return (
+    <div className="neumorphic rounded-2xl px-4 py-3.5 flex items-center justify-between">
+      <div className="flex items-center gap-3">
+        <div className="w-11 h-11 rounded-full bg-primary/20 animate-pulse shrink-0" />
+        <div className="space-y-2">
+          <div className="h-3.5 w-28 rounded-full bg-muted animate-pulse" />
+          <div className="h-3 w-20 rounded-full bg-muted animate-pulse" />
+        </div>
+      </div>
+      <div className="flex items-center gap-2">
+        <div className="text-right space-y-1.5">
+          <div className="h-4 w-14 rounded-full bg-primary/20 animate-pulse ml-auto" />
+          <div className="h-2.5 w-6 rounded-full bg-muted animate-pulse ml-auto" />
+        </div>
+        <div className="w-4 h-4 rounded-full bg-muted animate-pulse" />
+      </div>
+    </div>
+  );
+}
+
 // ── Network status hook ──────────────────────────────────────────────────────
 type NetStatus = 'online' | 'poor' | 'offline';
 
@@ -171,9 +220,9 @@ export default function Dashboard() {
 
         <div className="space-y-3 pb-8">
           {isLoading ? (
-            <div className="flex justify-center p-8">
-              <Loader2 className="w-8 h-8 animate-spin text-primary" />
-            </div>
+            <>
+              {Array.from({ length: 6 }).map((_, i) => <CustomerSkeleton key={i} />)}
+            </>
           ) : customers?.length === 0 ? (
             <div className="text-center p-8 text-muted-foreground">No customers found.</div>
           ) : (
@@ -194,7 +243,7 @@ export default function Dashboard() {
                   </div>
                   <div className="flex items-center gap-2">
                     <div className="text-right">
-                      <div className="font-black text-primary text-base leading-tight">{Number(c.points).toFixed(3)}</div>
+                      <div className="font-black text-primary text-base leading-tight"><AnimatedPoints pts={Number(c.points)} /></div>
                       <div className="text-[9px] font-bold text-muted-foreground uppercase tracking-widest">pts</div>
                     </div>
                     <ChevronRight className="w-4 h-4 text-muted-foreground" />
