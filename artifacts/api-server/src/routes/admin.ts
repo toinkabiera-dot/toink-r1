@@ -250,6 +250,60 @@ router.get("/admin/dashboard", async (_req, res) => {
   });
 });
 
+// ── Filterable transaction feed (dashboard Live Feed) ────────────────────────
+// GET /admin/transactions?stationId=&dateFrom=YYYY-MM-DD&dateTo=YYYY-MM-DD&limit=50
+router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
+  const { stationId: stationIdStr, dateFrom, dateTo, limit: limitStr } = req.query as {
+    stationId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    limit?: string;
+  };
+
+  const stationId = stationIdStr ? parseInt(stationIdStr) : null;
+  const limit = Math.min(parseInt(limitStr ?? "50") || 50, 200);
+
+  const conditions: ReturnType<typeof eq>[] = [];
+  if (stationId && !isNaN(stationId)) conditions.push(eq(transactionsTable.stationId, stationId));
+  if (dateFrom) {
+    const from = new Date(dateFrom);
+    from.setHours(0, 0, 0, 0);
+    if (!isNaN(from.getTime())) conditions.push(gte(transactionsTable.createdAt, from) as any);
+  }
+  if (dateTo) {
+    const to = new Date(dateTo);
+    to.setHours(23, 59, 59, 999);
+    if (!isNaN(to.getTime())) conditions.push(lte(transactionsTable.createdAt, to) as any);
+  }
+
+  const rows = await db
+    .select({
+      id: transactionsTable.id,
+      stationId: transactionsTable.stationId,
+      stationName: stationsTable.name,
+      customerId: transactionsTable.customerId,
+      staffId: transactionsTable.staffId,
+      type: transactionsTable.type,
+      fuelType: transactionsTable.fuelType,
+      amount: transactionsTable.amount,
+      pointsEarned: transactionsTable.pointsEarned,
+      balanceAfter: transactionsTable.balanceAfter,
+      createdAt: transactionsTable.createdAt,
+      staffName: staffTable.fullName,
+      customerName: customersTable.fullName,
+      customerPhone: customersTable.phone,
+    })
+    .from(transactionsTable)
+    .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))
+    .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+    .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
+    .where(conditions.length > 0 ? and(...conditions) : undefined)
+    .orderBy(desc(transactionsTable.createdAt))
+    .limit(limit);
+
+  return res.json(rows);
+});
+
 router.get("/admin/stations/summary", async (_req, res) => {
   const todayStart = new Date();
   todayStart.setHours(0, 0, 0, 0);
