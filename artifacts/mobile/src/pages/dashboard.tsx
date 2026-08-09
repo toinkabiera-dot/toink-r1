@@ -168,12 +168,10 @@ export default function Dashboard() {
               }}
             >
               <QrCode
-                className="w-12 h-12"
+                className="w-12 h-12 text-primary"
                 style={{
-                  color: 'var(--muted-foreground)',
-                  opacity: 0.45,
                   filter:
-                    'drop-shadow(-1.5px -1.5px 2px rgba(255,255,255,0.95)) drop-shadow(1.5px 2px 3px rgba(0,0,0,0.18))',
+                    'drop-shadow(-1.5px -1.5px 2px rgba(255,255,255,0.95)) drop-shadow(1.5px 2px 3px rgba(0,0,0,0.25))',
                 }}
               />
               <span
