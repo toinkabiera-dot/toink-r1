@@ -316,17 +316,16 @@ router.get("/admin/fuel-stats", async (req, res) => {
     .groupBy(transactionsTable.fuelType);
 
   const result: Record<string, number> = {
-    unleaded: 0, diesel: 0, premium: 0, premiumPoints: 0,
+    unleaded: 0, diesel: 0, premium: 0,
+    unleadedPoints: 0, dieselPoints: 0, premiumPoints: 0,
   };
   for (const r of rows) {
-    const ft = r.fuelType ?? "";
+    const ft     = r.fuelType ?? "";
     const liters = parseFloat(String(r.totalLiters)) || 0;
-    if (ft === "unleaded") result.unleaded = liters;
-    else if (ft === "diesel")  result.diesel  = liters;
-    else if (ft === "premium") {
-      result.premium      = liters;
-      result.premiumPoints = Number(r.totalPoints) || 0;
-    }
+    const pts    = Number(r.totalPoints) || 0;
+    if (ft === "unleaded") { result.unleaded = liters; result.unleadedPoints = pts; }
+    else if (ft === "diesel")  { result.diesel  = liters; result.dieselPoints  = pts; }
+    else if (ft === "premium") { result.premium = liters; result.premiumPoints = pts; }
   }
   return res.json(result);
 });

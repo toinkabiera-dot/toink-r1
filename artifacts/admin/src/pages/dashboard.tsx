@@ -105,7 +105,10 @@ async function fetchFuelStats(params: Record<string, string>) {
     headers: { Authorization: token ? `Bearer ${token}` : "" },
   });
   if (!res.ok) throw new Error("Failed to load fuel stats");
-  return res.json() as Promise<{ unleaded: number; diesel: number; premium: number; premiumPoints: number }>;
+  return res.json() as Promise<{
+    unleaded: number; diesel: number; premium: number;
+    unleadedPoints: number; dieselPoints: number; premiumPoints: number;
+  }>;
 }
 
 function fmtL(v: number) {
@@ -137,17 +140,19 @@ function FuelTooltip({ active, payload, label }: any) {
   );
 }
 
-// ─── Fuel KPI card (Premium has ×1/×2 toggle) — animated ─────────────────────
+// ─── Fuel KPI card — animated, shows real earned points ──────────────────────
 function FuelCard({
-  title, liters, icon: Icon, color, accentBg,
+  title, liters, points, icon: Icon, color, accentBg,
   premiumMultiplier, onToggleMultiplier,
 }: {
-  title: string; liters: number; icon: any; color: string; accentBg: string;
+  title: string; liters: number; points: number;
+  icon: any; color: string; accentBg: string;
   premiumMultiplier?: 1 | 2; onToggleMultiplier?: () => void;
 }) {
-  const displayLiters = premiumMultiplier !== undefined ? liters / premiumMultiplier : liters;
+  // ×1 shows raw liters; ×2 halves the displayed volume (premium rate toggle)
+  const displayLiters  = premiumMultiplier !== undefined ? liters / premiumMultiplier : liters;
   const animatedLiters = useCountUp(displayLiters);
-  const animatedRaw    = useCountUp(liters);
+  const animatedPoints = useCountUp(points); // real system-computed points
 
   return (
     <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
@@ -164,7 +169,7 @@ function FuelCard({
                   ? "bg-primary text-white border-primary"
                   : "bg-transparent text-muted-foreground border-border hover:border-primary hover:text-primary"
               }`}
-              title="Toggle Premium calculation: ×1 = raw liters, ×2 = points-per-liter"
+              title="Toggle Premium view: ×1 = raw liters, ×2 = per-rate volume"
             >
               ×{premiumMultiplier}
             </button>
@@ -175,11 +180,12 @@ function FuelCard({
       <p className="text-2xl font-black text-foreground relative z-10 leading-tight truncate">
         {fmtL(animatedLiters)}
       </p>
-      {premiumMultiplier !== undefined && (
-        <p className="text-[10px] text-muted-foreground relative z-10">
-          Rate ×{premiumMultiplier} · {Math.round(animatedRaw)} pts total
-        </p>
-      )}
+      {/* pts total is always the real earned points from the API — never a liter proxy */}
+      <p className="text-[10px] text-muted-foreground relative z-10">
+        {premiumMultiplier !== undefined
+          ? `Rate ×${premiumMultiplier} · ${Math.round(animatedPoints)} pts total`
+          : `${Math.round(animatedPoints)} pts total`}
+      </p>
       <div className={`absolute -right-4 -bottom-4 w-24 h-24 rounded-full opacity-[0.06] ${accentBg}`} />
       <Icon className={`absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
     </div>
@@ -482,6 +488,7 @@ export default function Dashboard() {
                 <FuelCard
                   title="Premium Sales"
                   liters={fuelStats?.premium ?? 0}
+                  points={fuelStats?.premiumPoints ?? 0}
                   icon={Flame}
                   color="text-red-500"
                   accentBg="bg-red-500"
@@ -491,6 +498,7 @@ export default function Dashboard() {
                 <FuelCard
                   title="Unleaded Sales"
                   liters={fuelStats?.unleaded ?? 0}
+                  points={fuelStats?.unleadedPoints ?? 0}
                   icon={Zap}
                   color="text-green-500"
                   accentBg="bg-green-500"
@@ -498,6 +506,7 @@ export default function Dashboard() {
                 <FuelCard
                   title="Diesel Sales"
                   liters={fuelStats?.diesel ?? 0}
+                  points={fuelStats?.dieselPoints ?? 0}
                   icon={Gauge}
                   color="text-amber-500"
                   accentBg="bg-amber-500"
