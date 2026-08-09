@@ -158,9 +158,30 @@ export default function Dashboard() {
         <div className="neumorphic rounded-3xl p-5 flex flex-col items-center gap-3">
           <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Main Action</p>
           <Link href="/scan">
-            <div className="w-32 h-32 rounded-full bg-primary primary-glow flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer">
-              <QrCode className="w-12 h-12 text-primary-foreground" />
-              <span className="text-sm font-black text-primary-foreground tracking-wide">Find / Scan</span>
+            {/* Raised neumorphic circle — same surface as background, lifted by dual shadows */}
+            <div
+              className="w-32 h-32 rounded-full flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
+              style={{
+                background: 'var(--background)',
+                boxShadow:
+                  '-6px -6px 14px rgba(255,255,255,0.9), 6px 6px 14px rgba(0,0,0,0.13)',
+              }}
+            >
+              <QrCode
+                className="w-12 h-12"
+                style={{
+                  color: 'var(--muted-foreground)',
+                  opacity: 0.45,
+                  filter:
+                    'drop-shadow(-1.5px -1.5px 2px rgba(255,255,255,0.95)) drop-shadow(1.5px 2px 3px rgba(0,0,0,0.18))',
+                }}
+              />
+              <span
+                className="text-sm font-black tracking-wide"
+                style={{ color: 'var(--muted-foreground)', opacity: 0.45 }}
+              >
+                Find / Scan
+              </span>
             </div>
           </Link>
         </div>
