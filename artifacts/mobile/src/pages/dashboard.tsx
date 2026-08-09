@@ -1,24 +1,40 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 
 // ── Animated point counter ────────────────────────────────────────────────────
-function useCountUp(target: number, duration = 900) {
-  const [value, setValue] = useState(0);
-  const rafRef = useRef<number | null>(null);
-  const startRef = useRef<number | null>(null);
+function useCountUp(target: number, duration = 1100) {
+  // Start at target so there's no 0-flash before data loads
+  const [value, setValue] = useState(target);
+  const rafRef  = useRef<number | null>(null);
+  const startTs = useRef<number | null>(null);
+  const fromVal = useRef<number>(target);
+
   useEffect(() => {
-    startRef.current = null;
-    setValue(0);
-    if (target === 0) return;
+    const from = fromVal.current;
+    if (from === target) return;
+
+    // Cancel any in-flight animation
+    if (rafRef.current) cancelAnimationFrame(rafRef.current);
+    startTs.current = null;
+
     const animate = (now: number) => {
-      if (!startRef.current) startRef.current = now;
-      const t = Math.min((now - startRef.current) / duration, 1);
-      const eased = 1 - Math.pow(1 - t, 3); // cubic ease-out
-      setValue(target * eased);
-      if (t < 1) rafRef.current = requestAnimationFrame(animate);
+      if (!startTs.current) startTs.current = now;
+      const t = Math.min((now - startTs.current) / duration, 1);
+      // Quintic ease-out — much smoother deceleration than cubic
+      const eased = 1 - Math.pow(1 - t, 5);
+      setValue(from + (target - from) * eased);
+      if (t < 1) {
+        rafRef.current = requestAnimationFrame(animate);
+      } else {
+        // Land on the exact value to avoid floating-point drift
+        fromVal.current = target;
+        setValue(target);
+      }
     };
+
     rafRef.current = requestAnimationFrame(animate);
     return () => { if (rafRef.current) cancelAnimationFrame(rafRef.current); };
   }, [target, duration]);
+
   return value;
 }
 
