@@ -152,7 +152,11 @@ function FuelCard({
   // ×1 shows raw liters; ×2 halves the displayed volume (premium rate toggle)
   const displayLiters  = premiumMultiplier !== undefined ? liters / premiumMultiplier : liters;
   const animatedLiters = useCountUp(displayLiters);
-  const animatedPoints = useCountUp(points); // real system-computed points
+  // For premium: pts shown = raw liters × current toggle rate, so the label is
+  // always self-consistent (e.g. ×1 → 1212 pts, ×2 → 2424 pts).
+  // For unleaded/diesel: just use the real DB points as-is.
+  const displayPoints  = premiumMultiplier !== undefined ? liters * premiumMultiplier : points;
+  const animatedPoints = useCountUp(displayPoints);
 
   return (
     <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
