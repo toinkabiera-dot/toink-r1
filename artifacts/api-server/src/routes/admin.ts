@@ -96,7 +96,7 @@ router.get("/admin/analytics", async (req, res) => {
   const periodExpr = sql`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt} + ${shiftInterval})`;
 
   const txnSeries = await db.select({
-    period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt})`,
+    period: periodExpr,   // must match GROUP BY expression exactly
     totalSales: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.amount} ELSE 0 END),0)`,
     totalPointsIssued: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.pointsEarned} ELSE 0 END),0)`,
     totalPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
