@@ -4,7 +4,8 @@ import { getStationSession, getStaffSession, clearStaffSession, StaffSession } f
 import { PinPad } from '@/components/PinPad';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowLeft, WifiOff, History, ChevronDown, ChevronUp, Loader2, Save, Pencil } from 'lucide-react';
+import { ArrowLeft, WifiOff, History, ChevronDown, ChevronUp, Loader2, Save, Pencil, X, Check } from 'lucide-react';
+import { Input } from '@/components/ui/input';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -118,6 +119,11 @@ export default function FuelLevel() {
   const [history, setHistory] = useState<any[]>([]);
   const [showHistory, setShowHistory] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(false);
+
+  // ── History inline-edit state ─────────────────────────────────────────────
+  const [editingKey, setEditingKey] = useState<string | null>(null);
+  const [editDraft, setEditDraft] = useState<Record<FuelTypeId, FuelEntry> | null>(null);
+  const [editSaving, setEditSaving] = useState(false);
 
   // Online/offline tracking
   useEffect(() => {
@@ -290,6 +296,93 @@ export default function FuelLevel() {
     } catch { /* ignore */ }
     setHistoryLoading(false);
     setShowHistory(true);
+  };
+
+  // Open inline edit for a history shift group
+  const startEdit = (items: any[]) => {
+    const draft: Record<FuelTypeId, FuelEntry> = {
+      unleaded: { beginningLevel: '', dischargeLevel: '', sales: '', actualEnding: '' },
+      diesel:   { beginningLevel: '', dischargeLevel: '', sales: '', actualEnding: '' },
+      premium:  { beginningLevel: '', dischargeLevel: '', sales: '', actualEnding: '' },
+    };
+    for (const item of items) {
+      const ft = item.fuelType as FuelTypeId;
+      if (ft in draft) {
+        draft[ft] = {
+          beginningLevel: String(item.beginningLevel ?? ''),
+          dischargeLevel: String(item.dischargeLevel ?? '0'),
+          sales:          String(item.sales ?? ''),
+          actualEnding:   String(item.actualEnding ?? ''),
+        };
+      }
+    }
+    setEditDraft(draft);
+  };
+
+  const updateEditDraft = (ft: FuelTypeId, field: keyof FuelEntry, value: string) => {
+    setEditDraft(prev => {
+      if (!prev) return prev;
+      const entry = { ...prev[ft], [field]: value };
+      // Auto-compute actualEnding from formula when begin/discharge/sales change
+      if (field !== 'actualEnding') {
+        const c = calcEnd(
+          field === 'beginningLevel' ? value : entry.beginningLevel,
+          field === 'dischargeLevel' ? value : entry.dischargeLevel,
+          field === 'sales' ? value : entry.sales,
+        );
+        if (c !== null && entry.actualEnding === '') entry.actualEnding = c.toFixed(2);
+      }
+      return { ...prev, [ft]: entry };
+    });
+  };
+
+  const saveHistoryEdit = async (items: any[]) => {
+    if (!editDraft || !station?.stationId) return;
+    const first = items[0];
+    // Validate all 3 fuel types
+    for (const ft of FUEL_TYPES) {
+      const e = editDraft[ft.id];
+      if (!e.beginningLevel || !e.sales || !e.actualEnding) {
+        toast({ title: 'Incomplete', description: `Fill all fields for ${ft.label}.`, variant: 'destructive' });
+        return;
+      }
+    }
+    setEditSaving(true);
+    try {
+      const payload = {
+        stationId: station.stationId,
+        staffId: first.staffId,
+        shift: first.shift,
+        shiftDate: first.shiftDate,
+        entries: FUEL_TYPES.map(ft => {
+          const e = editDraft[ft.id];
+          const b = parseFloat(e.beginningLevel);
+          const d = parseFloat(e.dischargeLevel || '0');
+          const s = parseFloat(e.sales);
+          const calcEnding = Math.max(0, b + d - s);
+          const actual = parseFloat(e.actualEnding);
+          return { fuelType: ft.id, beginningLevel: b, dischargeLevel: d, sales: s,
+                   calculatedEnding: calcEnding, actualEnding: actual, variance: actual - calcEnding };
+        }),
+      };
+      const r = await fetch('/api/fuel-levels/batch', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      if (r.ok) {
+        toast({ title: 'Shift updated ✓' });
+        setEditingKey(null);
+        setEditDraft(null);
+        // Refresh history
+        const h = await fetch(`/api/fuel-levels/station/${station.stationId}/history`);
+        if (h.ok) setHistory(await h.json());
+      } else {
+        toast({ title: 'Save failed', description: 'Server error. Try again.', variant: 'destructive' });
+      }
+    } catch {
+      toast({ title: 'Save failed', description: 'Network error. Try again.', variant: 'destructive' });
+    }
+    setEditSaving(false);
   };
 
   return (
@@ -479,33 +572,116 @@ export default function FuelLevel() {
                   return Array.from(grouped.entries()).slice(0, 25).map(([key, items]) => {
                     const [date, shiftId] = key.split('||');
                     const shiftLabel = SHIFTS.find(s => s.id === shiftId)?.label ?? shiftId;
+                    const isEditing = editingKey === key;
+
                     return (
                       <div key={key} className="neumorphic p-4 rounded-2xl">
+                        {/* Header row */}
                         <div className="flex justify-between items-center mb-3">
-                          <span className="font-bold text-sm text-foreground">{date}</span>
-                          <span className="text-xs font-semibold text-muted-foreground bg-input px-2 py-1 rounded-full">{shiftLabel}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-sm text-foreground">{date}</span>
+                            <span className="text-xs font-semibold text-muted-foreground bg-input px-2 py-1 rounded-full">{shiftLabel}</span>
+                          </div>
+                          {isEditing ? (
+                            <div className="flex items-center gap-2">
+                              <button
+                                onClick={() => { setEditingKey(null); setEditDraft(null); }}
+                                className="w-8 h-8 rounded-full neumorphic flex items-center justify-center active:neumorphic-inset transition-all"
+                              >
+                                <X className="w-4 h-4 text-muted-foreground" />
+                              </button>
+                              <button
+                                onClick={() => saveHistoryEdit(items)}
+                                disabled={editSaving}
+                                className="w-8 h-8 rounded-full bg-primary flex items-center justify-center active:opacity-70 transition-opacity disabled:opacity-40"
+                              >
+                                {editSaving
+                                  ? <Loader2 className="w-4 h-4 text-white animate-spin" />
+                                  : <Check className="w-4 h-4 text-white" />}
+                              </button>
+                            </div>
+                          ) : (
+                            <button
+                              onClick={() => { startEdit(items); setEditingKey(key); }}
+                              className="w-8 h-8 rounded-full neumorphic flex items-center justify-center active:neumorphic-inset transition-all"
+                            >
+                              <Pencil className="w-3.5 h-3.5 text-muted-foreground" />
+                            </button>
+                          )}
                         </div>
-                        <div className="grid grid-cols-3 gap-2">
-                          {items.map((item: any) => {
-                            const ftColor = FUEL_TYPES.find(f => f.id === item.fuelType)?.color ?? '#888';
-                            const v = item.variance ?? 0;
-                            return (
-                              <div key={item.id} className="neumorphic-inset rounded-xl p-2 text-center">
-                                <div className="flex items-center justify-center gap-1 mb-1">
-                                  <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ftColor }} />
-                                  <span className="text-[10px] font-bold capitalize text-foreground">{item.fuelType}</span>
-                                </div>
-                                <div className="text-sm font-black text-foreground">{Number(item.actualEnding).toFixed(1)}L</div>
-                                {Math.abs(v) > 0.05 && (
-                                  <div className={`text-[10px] font-semibold ${v > 0 ? 'text-blue-600' : 'text-red-600'}`}>
-                                    {v > 0 ? '+' : ''}{Number(v).toFixed(1)}
+
+                        {isEditing && editDraft ? (
+                          /* ── Inline edit form ── */
+                          <div className="space-y-3">
+                            {FUEL_TYPES.map(ft => {
+                              const e = editDraft[ft.id];
+                              const calcEnding = calcEnd(e.beginningLevel, e.dischargeLevel, e.sales);
+                              const variance = calcVariance(calcEnding, e.actualEnding);
+                              return (
+                                <div key={ft.id} className="neumorphic-inset rounded-xl p-3">
+                                  <div className="flex items-center gap-1.5 mb-2">
+                                    <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ft.color }} />
+                                    <span className="text-xs font-bold capitalize text-foreground">{ft.label}</span>
                                   </div>
-                                )}
-                              </div>
-                            );
-                          })}
-                        </div>
-                        {items[0]?.staffName && (
+                                  <div className="grid grid-cols-2 gap-2">
+                                    {[
+                                      { field: 'beginningLevel' as const, label: 'Begin (L)' },
+                                      { field: 'dischargeLevel' as const, label: 'Discharge (L)' },
+                                      { field: 'sales' as const, label: 'Sales (L)' },
+                                      { field: 'actualEnding' as const, label: 'Actual End (L)' },
+                                    ].map(({ field, label }) => (
+                                      <div key={field}>
+                                        <p className="text-[9px] font-semibold text-muted-foreground mb-0.5 uppercase tracking-wide">{label}</p>
+                                        <Input
+                                          type="number"
+                                          inputMode="decimal"
+                                          value={e[field]}
+                                          onChange={ev => updateEditDraft(ft.id, field, ev.target.value)}
+                                          className="h-8 text-sm font-semibold border-none bg-background neumorphic-inset px-2 rounded-lg"
+                                        />
+                                      </div>
+                                    ))}
+                                  </div>
+                                  {/* Live calculated ending + variance preview */}
+                                  {calcEnding !== null && (
+                                    <div className="mt-2 flex items-center justify-between text-[10px]">
+                                      <span className="text-muted-foreground">Calc. ending: <strong>{calcEnding.toFixed(2)}L</strong></span>
+                                      {variance !== null && Math.abs(variance) > 0.01 && (
+                                        <span className={`font-bold ${variance > 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                                          {variance > 0 ? '+' : ''}{variance.toFixed(2)}L
+                                        </span>
+                                      )}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        ) : (
+                          /* ── Read-only summary cards ── */
+                          <div className="grid grid-cols-3 gap-2">
+                            {items.map((item: any) => {
+                              const ftColor = FUEL_TYPES.find(f => f.id === item.fuelType)?.color ?? '#888';
+                              const v = item.variance ?? 0;
+                              return (
+                                <div key={item.id} className="neumorphic-inset rounded-xl p-2 text-center">
+                                  <div className="flex items-center justify-center gap-1 mb-1">
+                                    <div className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: ftColor }} />
+                                    <span className="text-[10px] font-bold capitalize text-foreground">{item.fuelType}</span>
+                                  </div>
+                                  <div className="text-sm font-black text-foreground">{Number(item.actualEnding).toFixed(1)}L</div>
+                                  {Math.abs(v) > 0.05 && (
+                                    <div className={`text-[10px] font-semibold ${v > 0 ? 'text-blue-600' : 'text-red-600'}`}>
+                                      {v > 0 ? '+' : ''}{Number(v).toFixed(1)}
+                                    </div>
+                                  )}
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+
+                        {!isEditing && items[0]?.staffName && (
                           <div className="mt-2 text-[10px] text-muted-foreground text-right">{items[0].staffName}</div>
                         )}
                       </div>
