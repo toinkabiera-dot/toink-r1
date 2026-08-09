@@ -166,18 +166,74 @@ export default function Dashboard() {
         </div>
       </div>
 
-      {/* ── Shortcuts card (4 actions) ── */}
+      {/* ── Shortcuts card (4 actions) — pure neumorphic / soft UI icons ── */}
       <div className="px-4 pb-3">
         <div className="neumorphic rounded-3xl px-2 py-3 grid grid-cols-4">
           {([
-            { href: '/customers/new', icon: <UserPlus className="w-5 h-5 text-primary" />, label: 'Add\nCustomer' },
-            { href: '/transactions',  icon: <History   className="w-5 h-5 text-primary" />, label: 'History' },
-            { href: '/fuel-level',    icon: <Gauge     className="w-5 h-5 text-primary" />, label: 'Fuel\nLevel' },
-            { href: '/performance',   icon: <BarChart3 className="w-5 h-5 text-primary" />, label: 'Performance' },
-          ] as const).map((item) => (
+            {
+              href: '/customers/new',
+              icon: <UserPlus
+                className="w-5 h-5"
+                style={{
+                  color: 'var(--muted-foreground)',
+                  opacity: 0.45,
+                  filter:
+                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
+                }}
+              />,
+              label: 'Add\nCustomer',
+            },
+            {
+              href: '/transactions',
+              icon: <History
+                className="w-5 h-5"
+                style={{
+                  color: 'var(--muted-foreground)',
+                  opacity: 0.45,
+                  filter:
+                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
+                }}
+              />,
+              label: 'History',
+            },
+            {
+              href: '/fuel-level',
+              icon: <Gauge
+                className="w-5 h-5"
+                style={{
+                  color: 'var(--muted-foreground)',
+                  opacity: 0.45,
+                  filter:
+                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
+                }}
+              />,
+              label: 'Fuel\nLevel',
+            },
+            {
+              href: '/performance',
+              icon: <BarChart3
+                className="w-5 h-5"
+                style={{
+                  color: 'var(--muted-foreground)',
+                  opacity: 0.45,
+                  filter:
+                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
+                }}
+              />,
+              label: 'Performance',
+            },
+          ]).map((item) => (
             <Link key={item.href} href={item.href}>
-              <div className="flex flex-col items-center gap-1.5 py-1.5 px-1 active:opacity-70 transition-opacity cursor-pointer">
-                <div className="w-11 h-11 rounded-2xl bg-primary/10 flex items-center justify-center">
+              <div className="flex flex-col items-center gap-1.5 py-1.5 px-1 active:opacity-60 transition-opacity cursor-pointer">
+                {/* Raised neumorphic pad — same surface as background, lifted by dual shadows */}
+                <div
+                  className="w-11 h-11 rounded-2xl flex items-center justify-center"
+                  style={{
+                    background: 'var(--background)',
+                    boxShadow:
+                      '-3px -3px 7px rgba(255,255,255,0.85), 3px 3px 7px rgba(0,0,0,0.12)',
+                  }}
+                >
                   {item.icon}
                 </div>
                 <span className="text-[10px] font-bold text-foreground text-center leading-tight whitespace-pre-line">
