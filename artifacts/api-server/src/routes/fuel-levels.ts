@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { eq, and, desc, gte, lte, SQL } from "drizzle-orm";
+import { businessDateRange } from "../lib/cutoff";
 import {
   db,
   fuelLevelsTable,
@@ -209,8 +210,8 @@ router.get("/admin/fuel-levels/station/:stationId/chart", async (req, res) => {
 
   const { fuelType } = req.query as { fuelType?: string };
 
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 30);
+  // Use PH business-day cutoff for the look-back window (admin only)
+  const thirtyDaysAgo = businessDateRange(undefined, undefined, 30).fromDate;
 
   const conditions: SQL<unknown>[] = [
     eq(fuelLevelsTable.stationId, stationId),

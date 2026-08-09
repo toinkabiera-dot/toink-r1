@@ -1,0 +1,27 @@
+R1 Loyalty Admin Website Only – Daily Cutoff Time Update
+Do NOT modify, change, or remove anything else on the main public website or any other part of the system. Apply changes ONLY to the ADMIN WEBSITE and all its calculations.
+
+CURRENT SETUP:
+All sales, points, fuel levels, reports, date filters, and totals use midnight (12:00 AM) as the daily cutoff.
+
+NEW RULE TO APPLY ONLY IN ADMIN:
+Set 1:00 PM (13:00 / 1 PM UTC+8 Philippines time) as the official daily cutoff time.
+Rule: Any transaction or reading BEFORE 1:00 PM belongs to the current business day. Any transaction or reading AT or AFTER 1:00 PM belongs to the NEXT business day.
+Example:
+• August 9 business day = all records from August 8 1:00 PM up to August 9 1:00 PM
+• All records from August 9 1:00 PM onwards = counted as August 10
+• This repeats automatically every day.
+
+APPLY THIS EXACTLY TO ALL ADMIN CALCULATIONS AND DISPLAYS:
+1. All fuel sales totals, fuel type breakdowns, and daily sales summaries
+2. All fuel level readings, inventory tracking, and stock calculations
+3. All loyalty points awarding, counting, tracking, and summary totals
+4. All date filters: Today / 7 Days / This Month / 30 Days / Custom Range / All Time
+5. All sales logs, transaction lists, and every report generated in admin
+6. Every number, total, chart, and date display shown on the admin dashboard
+
+IMPORTANT STRICT RULES:
+- Never edit, change, or delete any timestamps or data already saved in Firebase – only change how we group, filter, and calculate dates and numbers inside the admin.
+- Keep all existing admin UI, buttons, menus, navigation, pages, colors, and design 100% exactly as they are – only update the date/cutoff calculation logic.
+- Always use Philippines local time (UTC+8 / Asia/Manila) for all calculations – never use server time, UTC, or device time.
+- Make the cutoff time easy to adjust later: store it in one single place so changing it only requires editing one number, no other code changes needed.

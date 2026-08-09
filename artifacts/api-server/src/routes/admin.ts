@@ -1,5 +1,11 @@
 import { Router } from "express";
 import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray, exists } from "drizzle-orm";
+import {
+  SHIFT_HOURS,
+  businessDateRange,
+  businessDayBounds,
+  currentBusinessDayStart,
+} from "../lib/cutoff";
 import fs from "fs";
 import path from "path";
 import { db, stationsTable, customersTable, transactionsTable, staffTable, customerNameEditsTable } from "@workspace/db";
@@ -57,13 +63,8 @@ router.get("/admin/analytics", async (req, res) => {
   type Gran = typeof validGrans[number];
   const gran: Gran = validGrans.includes(granularity as Gran) ? (granularity as Gran) : "day";
 
-  const now = new Date();
-  const toDate = toStr
-    ? new Date(toStr + "T23:59:59.999Z")
-    : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
-  const fromDate = fromStr
-    ? new Date(fromStr + "T00:00:00.000Z")
-    : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 29, 0, 0, 0, 0));
+  // Business-day cutoff: each calendar date maps to its PH-time business window.
+  const { fromDate, toDate } = businessDateRange(fromStr, toStr, 30);
 
   const granLiteral = sql.raw(`'${gran}'`);
 
@@ -88,7 +89,10 @@ router.get("/admin/analytics", async (req, res) => {
     newCustomers: sql<number>`COUNT(*)`,
   }).from(customersTable).where(custWhere);
 
-  const periodExpr = sql`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt})`;
+  // Shift timestamps into their business date before truncating so each period
+  // aligns with the PH 13:00 cutoff, not midnight UTC.
+  const shiftInterval = sql.raw(`interval '${SHIFT_HOURS} hours'`);
+  const periodExpr = sql`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt} + ${shiftInterval})`;
 
   const txnSeries = await db.select({
     period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt})`,
@@ -99,9 +103,9 @@ router.get("/admin/analytics", async (req, res) => {
     .groupBy(periodExpr)
     .orderBy(periodExpr);
 
-  const custPeriodExpr = sql`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt})`;
+  const custPeriodExpr = sql`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt} + ${shiftInterval})`;
   const custSeries = await db.select({
-    period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt})`,
+    period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt} + ${shiftInterval})`,
     newCustomers: sql<number>`COUNT(*)`,
   }).from(customersTable).where(custWhere)
     .groupBy(custPeriodExpr)
@@ -131,10 +135,10 @@ router.get("/admin/analytics", async (req, res) => {
 
   let stationSeries: { stationId: number; stationName: string; data: typeof series }[] = [];
   if (!stationId) {
-    const stTxnPeriod = sql`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt})`;
+    const stTxnPeriod = sql`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt} + ${shiftInterval})`;
     const stTxn = await db.select({
       stationId: transactionsTable.stationId,
-      period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt})`,
+      period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt} + ${shiftInterval})`,
       totalSales: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.amount} ELSE 0 END),0)`,
       totalPointsIssued: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.pointsEarned} ELSE 0 END),0)`,
       totalPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
@@ -143,10 +147,10 @@ router.get("/admin/analytics", async (req, res) => {
       .groupBy(transactionsTable.stationId, stTxnPeriod)
       .orderBy(transactionsTable.stationId, stTxnPeriod);
 
-    const stCustPeriod = sql`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt})`;
+    const stCustPeriod = sql`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt} + ${shiftInterval})`;
     const stCust = await db.select({
       stationId: customersTable.stationId,
-      period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt})`,
+      period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${customersTable.createdAt} + ${shiftInterval})`,
       newCustomers: sql<number>`COUNT(*)`,
     }).from(customersTable)
       .where(and(gte(customersTable.createdAt, fromDate), lte(customersTable.createdAt, toDate)))
@@ -188,8 +192,8 @@ router.get("/admin/analytics", async (req, res) => {
 });
 
 router.get("/admin/dashboard", async (_req, res) => {
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
+  // "Today" = current PH business day (starts at 13:00 PST yesterday)
+  const todayStart = currentBusinessDayStart();
 
   const [totalStationsRow] = await db.select({ count: sql<number>`count(*)::int` }).from(stationsTable);
   const [totalCustomersRow] = await db.select({ count: sql<number>`count(*)::int` }).from(customersTable);
@@ -212,14 +216,14 @@ router.get("/admin/dashboard", async (_req, res) => {
     .where(eq(transactionsTable.type, "earn"))
     .groupBy(transactionsTable.fuelType);
 
-  // 30-day daily fuel sales time-series for the dashboard chart
-  const thirtyDaysAgo = new Date();
-  thirtyDaysAgo.setDate(thirtyDaysAgo.getDate() - 29);
-  thirtyDaysAgo.setHours(0, 0, 0, 0);
-
+  // 30-day daily fuel sales time-series for the dashboard chart.
+  // Use business-day bounds (PH 13:00 cutoff) for the look-back window.
+  const thirtyDaysAgo = businessDateRange(undefined, undefined, 30).fromDate;
+  // DATE(created_at + INTERVAL '19 hours') groups each transaction into its
+  // correct PH business date rather than the raw UTC calendar date.
   const fuelTimeSeriesRaw = await db.execute(sql`
     SELECT
-      DATE(created_at) AS date,
+      DATE(created_at + INTERVAL '${sql.raw(String(SHIFT_HOURS))} hours') AS date,
       fuel_type,
       COALESCE(SUM(amount), 0) AS liters
     FROM transactions
@@ -227,7 +231,7 @@ router.get("/admin/dashboard", async (_req, res) => {
       AND created_at >= ${thirtyDaysAgo}
       AND amount IS NOT NULL
       AND fuel_type IS NOT NULL
-    GROUP BY DATE(created_at), fuel_type
+    GROUP BY DATE(created_at + INTERVAL '${sql.raw(String(SHIFT_HOURS))} hours'), fuel_type
     ORDER BY date ASC
   `);
 
@@ -300,15 +304,12 @@ router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
 
   const conditions: ReturnType<typeof eq>[] = [];
   if (stationId && !isNaN(stationId)) conditions.push(eq(transactionsTable.stationId, stationId));
+  // Date strings are treated as PH business-day calendar dates, not midnight UTC.
   if (dateFrom) {
-    const from = new Date(dateFrom);
-    from.setHours(0, 0, 0, 0);
-    if (!isNaN(from.getTime())) conditions.push(gte(transactionsTable.createdAt, from) as any);
+    conditions.push(gte(transactionsTable.createdAt, businessDayBounds(dateFrom).start) as any);
   }
   if (dateTo) {
-    const to = new Date(dateTo);
-    to.setHours(23, 59, 59, 999);
-    if (!isNaN(to.getTime())) conditions.push(lte(transactionsTable.createdAt, to) as any);
+    conditions.push(lte(transactionsTable.createdAt, businessDayBounds(dateTo).end) as any);
   }
 
   const rows = await db
@@ -340,8 +341,7 @@ router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
 });
 
 router.get("/admin/stations/summary", async (_req, res) => {
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
+  const todayStart = currentBusinessDayStart();
 
   const stations = await db.select().from(stationsTable);
 
@@ -419,8 +419,7 @@ router.get("/admin/customers", async (req, res) => {
 
   const stationId = stationIdStr ? parseInt(stationIdStr) : undefined;
 
-  const todayStart = new Date();
-  todayStart.setHours(0, 0, 0, 0);
+  const todayStart = currentBusinessDayStart();
 
   const allowedSort: Record<string, typeof customersTable.fullName> = {
     name: customersTable.fullName,
