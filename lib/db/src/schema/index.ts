@@ -1,4 +1,5 @@
 import { pgTable, serial, text, integer, boolean, timestamp, real, unique } from "drizzle-orm/pg-core";
+export { unique };
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
 
@@ -197,3 +198,41 @@ export const stationSessionsTable = pgTable("station_sessions", {
 });
 
 export type StationSessionRow = typeof stationSessionsTable.$inferSelect;
+
+// ── AUDIT LOG ─────────────────────────────────────────────────────────────────
+// Tracks every significant admin action so the master admin can review history.
+
+export const auditLogTable = pgTable("audit_log", {
+  id:                serial("id").primaryKey(),
+  accountId:         integer("account_id"),          // null = master admin
+  accountUsername:   text("account_username").notNull(),
+  action:            text("action").notNull(),        // "delete_customers", "restore_customer", etc.
+  entityType:        text("entity_type"),             // "customer", "account"
+  entityIds:         text("entity_ids"),              // JSON array of affected IDs
+  details:           text("details"),                 // JSON — extra human-readable context
+  createdAt:         timestamp("created_at").defaultNow().notNull(),
+});
+
+export type AuditLog = typeof auditLogTable.$inferSelect;
+
+// ── DELETED CUSTOMERS (soft-delete store) ─────────────────────────────────────
+// When a customer is "deleted" the row is archived here. Master admin can restore.
+
+export const deletedCustomersTable = pgTable("deleted_customers", {
+  id:                  serial("id").primaryKey(),
+  originalId:          integer("original_id").notNull(),
+  stationId:           integer("station_id").notNull(),
+  stationName:         text("station_name").notNull().default(""),
+  fullName:            text("full_name").notNull(),
+  phone:               text("phone").notNull(),
+  points:              real("points").notNull(),
+  qrCode:              text("qr_code").notNull(),
+  originalCreatedAt:   timestamp("original_created_at"),
+  deletedAt:           timestamp("deleted_at").defaultNow().notNull(),
+  deletedBy:           text("deleted_by").notNull(),
+  deletedByAccountId:  integer("deleted_by_account_id"), // null = master
+  restoredAt:          timestamp("restored_at"),          // null until restored
+  restoredBy:          text("restored_by"),
+});
+
+export type DeletedCustomer = typeof deletedCustomersTable.$inferSelect;

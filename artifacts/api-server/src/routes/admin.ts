@@ -8,7 +8,8 @@ import {
 } from "../lib/cutoff";
 import fs from "fs";
 import path from "path";
-import { db, stationsTable, customersTable, transactionsTable, staffTable, customerNameEditsTable } from "@workspace/db";
+import { db, stationsTable, customersTable, transactionsTable, staffTable, customerNameEditsTable, auditLogTable, deletedCustomersTable } from "@workspace/db";
+import { verifyAdminToken } from "../lib/jwt";
 import {
   AdminVerifyPasswordBody,
   AdminBatchDeleteCustomersBody,
@@ -572,7 +573,7 @@ router.post("/admin/verify-password", async (req, res) => {
   return res.json({ valid: await verifyMasterPassword(parsed.data.password) });
 });
 
-// ── Batch delete customers ──────────────────────────────────────────────
+// ── Batch delete customers (soft-delete → deleted_customers archive) ────────
 router.post("/admin/customers/batch-delete", async (req, res) => {
   const parsed = AdminBatchDeleteCustomersBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
@@ -580,10 +581,59 @@ router.post("/admin/customers/batch-delete", async (req, res) => {
   if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (ids.length === 0) return res.json({ deleted: 0 });
 
-  // Delete dependent transactions first (no CASCADE on the FK) to avoid a
-  // foreign-key violation when the customer row itself is removed.
-  await db.delete(transactionsTable).where(inArray(transactionsTable.customerId, ids));
+  // Identify who is performing the deletion (optional JWT — doesn't block the request).
+  let actorUsername = "master";
+  let actorId: number | null = null;
+  const auth = req.headers.authorization;
+  if (auth?.startsWith("Bearer ")) {
+    const payload = verifyAdminToken(auth.slice(7));
+    if (payload) { actorUsername = payload.username; actorId = payload.adminId; }
+  }
 
+  // 1. Fetch customer rows before removal so they can be archived.
+  const toDelete = await db.select().from(customersTable).where(inArray(customersTable.id, ids));
+
+  // 2. Build station-name map for context in the archive row.
+  const uniqueStationIds = [...new Set(toDelete.map(c => c.stationId))];
+  const stationRows = uniqueStationIds.length
+    ? await db.select({ id: stationsTable.id, name: stationsTable.name })
+        .from(stationsTable).where(inArray(stationsTable.id, uniqueStationIds))
+    : [];
+  const stationMap = new Map(stationRows.map(s => [s.id, s.name]));
+
+  // 3. Archive each customer into deleted_customers (soft-delete store).
+  if (toDelete.length > 0) {
+    await db.insert(deletedCustomersTable).values(
+      toDelete.map(c => ({
+        originalId:         c.id,
+        stationId:          c.stationId,
+        stationName:        stationMap.get(c.stationId) ?? "",
+        fullName:           c.fullName,
+        phone:              c.phone,
+        points:             c.points,
+        qrCode:             c.qrCode,
+        originalCreatedAt:  c.createdAt,
+        deletedBy:          actorUsername,
+        deletedByAccountId: actorId,
+      })),
+    );
+  }
+
+  // 4. Write an audit entry so admins can review the deletion later.
+  await db.insert(auditLogTable).values({
+    accountId:       actorId,
+    accountUsername: actorUsername,
+    action:          "delete_customers",
+    entityType:      "customer",
+    entityIds:       JSON.stringify(ids),
+    details:         JSON.stringify({
+      count: toDelete.length,
+      names: toDelete.map(c => c.fullName),
+    }),
+  });
+
+  // 5. Hard-delete — transactions first (no CASCADE on FK), then customers.
+  await db.delete(transactionsTable).where(inArray(transactionsTable.customerId, ids));
   const deletedRows = await db
     .delete(customersTable)
     .where(inArray(customersTable.id, ids))

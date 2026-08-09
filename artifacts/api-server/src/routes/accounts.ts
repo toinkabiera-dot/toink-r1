@@ -11,8 +11,8 @@
  */
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { eq, asc } from "drizzle-orm";
-import { db, adminSubaccountsTable, stationsTable } from "@workspace/db";
+import { eq, asc, desc, isNull, or } from "drizzle-orm";
+import { db, adminSubaccountsTable, stationsTable, customersTable, auditLogTable, deletedCustomersTable } from "@workspace/db";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import { signAdminToken } from "../lib/jwt";
 import { logger } from "../lib/logger";
@@ -123,7 +123,14 @@ router.delete("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, asyn
   if (!target) return res.status(404).json({ error: "Account not found" });
   if (target.accountType === "master") return res.status(400).json({ error: "Cannot delete the master admin account" });
 
+  const [deleted] = await db.select({ username: adminSubaccountsTable.username, fullName: adminSubaccountsTable.fullName })
+    .from(adminSubaccountsTable).where(eq(adminSubaccountsTable.id, id)).limit(1);
   await db.delete(adminSubaccountsTable).where(eq(adminSubaccountsTable.id, id));
+  await db.insert(auditLogTable).values({
+    accountId: req.admin!.adminId, accountUsername: req.admin!.username,
+    action: "delete_account", entityType: "account", entityIds: JSON.stringify([id]),
+    details: JSON.stringify({ username: deleted?.username, fullName: deleted?.fullName }),
+  });
   return res.json({ deleted: true });
 });
 
@@ -215,6 +222,117 @@ router.post(
 
     logger.info({ adminId: req.admin?.adminId, stationId: id }, "Station password reset");
     return res.json({ success: true });
+  },
+);
+
+// ── Audit log (master only) ───────────────────────────────────────────────────
+
+/** GET /api/accounts/audit-log — last 500 entries, optionally filtered by accountId */
+router.get("/accounts/audit-log", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const { accountId, limit: lStr } = req.query as { accountId?: string; limit?: string };
+  const limit = Math.min(500, parseInt(lStr ?? "200") || 200);
+
+  const rows = await db
+    .select()
+    .from(auditLogTable)
+    .where(
+      accountId && !isNaN(parseInt(accountId))
+        ? eq(auditLogTable.accountId, parseInt(accountId))
+        : undefined,
+    )
+    .orderBy(desc(auditLogTable.createdAt))
+    .limit(limit);
+
+  return res.json(rows);
+});
+
+// ── Deleted customers archive (master only) ───────────────────────────────────
+
+/** GET /api/accounts/deleted-customers — list all not-yet-restored soft-deleted customers */
+router.get("/accounts/deleted-customers", requireAdminAuth, requireMasterAdmin, async (_req, res) => {
+  const rows = await db
+    .select()
+    .from(deletedCustomersTable)
+    .where(isNull(deletedCustomersTable.restoredAt))
+    .orderBy(desc(deletedCustomersTable.deletedAt))
+    .limit(500);
+  return res.json(rows);
+});
+
+/** POST /api/accounts/deleted-customers/:id/restore — re-insert the customer row */
+router.post(
+  "/accounts/deleted-customers/:id/restore",
+  requireAdminAuth,
+  requireMasterAdmin,
+  async (req, res) => {
+    const id = parseInt(String(req.params.id));
+    if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
+
+    // Find the archived record (must not be already restored)
+    const [archived] = await db
+      .select()
+      .from(deletedCustomersTable)
+      .where(eq(deletedCustomersTable.id, id))
+      .limit(1);
+    if (!archived) return res.status(404).json({ error: "Deleted customer not found" });
+    if (archived.restoredAt) return res.status(409).json({ error: "Customer was already restored" });
+
+    // Reject if phone or QR code is already in use
+    const conflict = await db
+      .select({ id: customersTable.id })
+      .from(customersTable)
+      .where(or(eq(customersTable.phone, archived.phone), eq(customersTable.qrCode, archived.qrCode)))
+      .limit(1);
+    if (conflict.length > 0) {
+      return res.status(409).json({
+        error: "Cannot restore: phone number or QR code already belongs to another customer",
+      });
+    }
+
+    // Check station still exists
+    const [station] = await db
+      .select({ id: stationsTable.id })
+      .from(stationsTable)
+      .where(eq(stationsTable.id, archived.stationId))
+      .limit(1);
+    if (!station) return res.status(400).json({ error: "Original station no longer exists" });
+
+    // Re-insert the customer row
+    const [restored] = await db
+      .insert(customersTable)
+      .values({
+        stationId:      archived.stationId,
+        fullName:       archived.fullName,
+        phone:          archived.phone,
+        points:         archived.points,
+        qrCode:         archived.qrCode,
+        createdAt:      archived.originalCreatedAt ?? new Date(),
+        lastUpdatedDate: new Date(),
+      })
+      .returning();
+
+    // Mark the archive row as restored
+    await db
+      .update(deletedCustomersTable)
+      .set({ restoredAt: new Date(), restoredBy: req.admin!.username })
+      .where(eq(deletedCustomersTable.id, id));
+
+    // Audit entry
+    await db.insert(auditLogTable).values({
+      accountId:       req.admin!.adminId,
+      accountUsername: req.admin!.username,
+      action:          "restore_customer",
+      entityType:      "customer",
+      entityIds:       JSON.stringify([restored.id]),
+      details:         JSON.stringify({
+        originalId: archived.originalId,
+        name:       archived.fullName,
+        phone:      archived.phone,
+        points:     archived.points,
+      }),
+    });
+
+    return res.json({ restored, message: "Customer restored successfully" });
   },
 );
 

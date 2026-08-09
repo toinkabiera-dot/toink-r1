@@ -7,6 +7,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Loader2, UserCog, Plus, Pencil, Trash2, X,
   ShieldCheck, LogOut, KeyRound, Wifi, WifiOff,
+  Activity, RotateCcw, UserMinus, AlertTriangle,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
@@ -32,6 +33,45 @@ interface StationAccount {
   isSecured: boolean;
   createdAt: string;
 }
+
+interface AuditLogEntry {
+  id: number;
+  accountId: number | null;
+  accountUsername: string;
+  action: string;
+  entityType: string | null;
+  entityIds: string | null;
+  details: string | null;
+  createdAt: string;
+}
+
+interface DeletedCustomerEntry {
+  id: number;
+  originalId: number;
+  stationId: number;
+  stationName: string;
+  fullName: string;
+  phone: string;
+  points: number;
+  qrCode: string;
+  originalCreatedAt: string | null;
+  deletedAt: string;
+  deletedBy: string;
+  deletedByAccountId: number | null;
+  restoredAt: string | null;
+  restoredBy: string | null;
+}
+
+const ACTION_LABELS: Record<string, string> = {
+  delete_customers:       "Deleted customer(s)",
+  restore_customer:       "Restored customer",
+  create_account:         "Created sub-account",
+  edit_account:           "Edited sub-account",
+  delete_account:         "Deleted sub-account",
+  reset_password:         "Reset admin password",
+  reset_station_password: "Reset station password",
+  adjust_points:          "Adjusted points",
+};
 
 const PERMISSION_LABELS: Record<string, string> = {
   addStation: "Add Station",
@@ -72,7 +112,7 @@ export default function SubaccountsPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { data: stations } = useListStations({});
-  const [activeTab, setActiveTab] = useState<"admin" | "stations">("admin");
+  const [activeTab, setActiveTab] = useState<"admin" | "stations" | "audit" | "deleted">("admin");
 
   // ── Admin accounts state ─────────────────────────────────────────────
   const [accounts, setAccounts] = useState<AdminAccount[]>([]);
@@ -100,6 +140,16 @@ export default function SubaccountsPage() {
   const [stationPwTarget, setStationPwTarget] = useState<StationAccount | null>(null);
   const [newStationPw, setNewStationPw] = useState("");
 
+  // ── Audit log state ───────────────────────────────────────────────────
+  const [auditLog, setAuditLog] = useState<AuditLogEntry[]>([]);
+  const [auditLoading, setAuditLoading] = useState(false);
+
+  // ── Deleted customers state ───────────────────────────────────────────
+  const [deletedCustomers, setDeletedCustomers] = useState<DeletedCustomerEntry[]>([]);
+  const [deletedLoading, setDeletedLoading] = useState(false);
+  const [restoreTarget, setRestoreTarget] = useState<DeletedCustomerEntry | null>(null);
+  const [restoring, setRestoring] = useState(false);
+
   useEffect(() => {
     if (!isAuthenticated) { setLocation("/login"); return; }
     fetchAccounts();
@@ -107,6 +157,8 @@ export default function SubaccountsPage() {
 
   useEffect(() => {
     if (activeTab === "stations" && isMaster) fetchStationAccounts();
+    if (activeTab === "audit"    && isMaster) fetchAuditLog();
+    if (activeTab === "deleted"  && isMaster) fetchDeletedCustomers();
   }, [activeTab]);
 
   // ── Admin account helpers ─────────────────────────────────────────────
@@ -270,6 +322,50 @@ export default function SubaccountsPage() {
     }
   }
 
+  // ── Audit log helpers ─────────────────────────────────────────────────
+
+  async function fetchAuditLog() {
+    setAuditLoading(true);
+    try {
+      const r = await fetch("/api/accounts/audit-log?limit=200", {
+        headers: { Authorization: `Bearer ${authToken ?? ""}` },
+      });
+      if (r.ok) setAuditLog(await r.json());
+    } catch { /* ignore */ }
+    setAuditLoading(false);
+  }
+
+  // ── Deleted customers helpers ─────────────────────────────────────────
+
+  async function fetchDeletedCustomers() {
+    setDeletedLoading(true);
+    try {
+      const r = await fetch("/api/accounts/deleted-customers", {
+        headers: { Authorization: `Bearer ${authToken ?? ""}` },
+      });
+      if (r.ok) setDeletedCustomers(await r.json());
+    } catch { /* ignore */ }
+    setDeletedLoading(false);
+  }
+
+  async function handleRestore() {
+    if (!restoreTarget) return;
+    setRestoring(true);
+    try {
+      const r = await fetch(`/api/accounts/deleted-customers/${restoreTarget.id}/restore`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${authToken ?? ""}` },
+      });
+      if (!r.ok) { const d = await r.json(); throw new Error(d.error); }
+      toast({ title: "Customer restored ✓", description: `${restoreTarget.fullName} is back in the system.` });
+      setRestoreTarget(null);
+      fetchDeletedCustomers();
+    } catch (e: any) {
+      toast({ title: "Restore failed", description: e.message, variant: "destructive" });
+    }
+    setRestoring(false);
+  }
+
   // ── Utilities ─────────────────────────────────────────────────────────
 
   function parseAllowedStations(acc: AdminAccount): number[] {
@@ -314,7 +410,7 @@ export default function SubaccountsPage() {
         </div>
 
         {/* Tabs */}
-        <div className="flex gap-1 neumorphic-inset rounded-2xl p-1 w-fit">
+        <div className="flex flex-wrap gap-1 neumorphic-inset rounded-2xl p-1 w-fit">
           <button
             onClick={() => setActiveTab("admin")}
             className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
@@ -337,6 +433,32 @@ export default function SubaccountsPage() {
             <KeyRound className="w-4 h-4 inline mr-2" />
             Station Passwords
           </button>
+          {isMaster && (
+            <button
+              onClick={() => setActiveTab("audit")}
+              className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                activeTab === "audit"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <Activity className="w-4 h-4 inline mr-2" />
+              Activity Log
+            </button>
+          )}
+          {isMaster && (
+            <button
+              onClick={() => setActiveTab("deleted")}
+              className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                activeTab === "deleted"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <UserMinus className="w-4 h-4 inline mr-2" />
+              Deleted Customers
+            </button>
+          )}
         </div>
 
         {/* ── Admin Accounts Tab ─────────────────────────────────────── */}
@@ -469,6 +591,124 @@ export default function SubaccountsPage() {
             )}
           </>
         )}
+        {/* ── Activity Log Tab (master only) ────────────────────────── */}
+        {activeTab === "audit" && (
+          <>
+            {!isMaster ? (
+              <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
+                <ShieldCheck className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-semibold">Master admin access required</p>
+              </div>
+            ) : auditLoading ? (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="w-5 h-5 animate-spin" /> Loading activity log…
+              </div>
+            ) : auditLog.length === 0 ? (
+              <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
+                <Activity className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-semibold">No activity recorded yet</p>
+                <p className="text-sm mt-1">Actions by sub-accounts will appear here.</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                <p className="text-sm text-muted-foreground px-1">Showing last {auditLog.length} entries</p>
+                {auditLog.map((entry) => {
+                  let detail = "";
+                  try {
+                    const d = JSON.parse(entry.details ?? "{}");
+                    if (entry.action === "delete_customers") {
+                      detail = `${d.count ?? 0} customer(s): ${(d.names ?? []).slice(0, 3).join(", ")}${(d.names ?? []).length > 3 ? ` +${(d.names ?? []).length - 3} more` : ""}`;
+                    } else if (entry.action === "restore_customer") {
+                      detail = `${d.name ?? ""} (${d.phone ?? ""}) — ${d.points ?? 0} pts`;
+                    } else if (entry.action === "delete_account" || entry.action === "edit_account" || entry.action === "create_account") {
+                      detail = `@${d.username ?? ""} — ${d.fullName ?? ""}`;
+                    }
+                  } catch { /* ignore */ }
+
+                  return (
+                    <div key={entry.id} className="neumorphic p-4 rounded-2xl flex items-start gap-3">
+                      <div className="w-9 h-9 rounded-full bg-primary/10 flex items-center justify-center shrink-0 mt-0.5">
+                        <Activity className="w-4 h-4 text-primary" />
+                      </div>
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-bold text-sm text-foreground">
+                            {ACTION_LABELS[entry.action] ?? entry.action}
+                          </span>
+                          <span className="text-xs bg-primary/10 text-primary font-semibold px-2 py-0.5 rounded-full">
+                            @{entry.accountUsername}
+                          </span>
+                        </div>
+                        {detail && (
+                          <p className="text-xs text-muted-foreground mt-0.5 truncate">{detail}</p>
+                        )}
+                        <p className="text-[11px] text-muted-foreground/60 mt-1">
+                          {new Date(entry.createdAt).toLocaleString()}
+                        </p>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+
+        {/* ── Deleted Customers Tab (master only) ───────────────────── */}
+        {activeTab === "deleted" && (
+          <>
+            {!isMaster ? (
+              <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
+                <ShieldCheck className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-semibold">Master admin access required</p>
+              </div>
+            ) : deletedLoading ? (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="w-5 h-5 animate-spin" /> Loading deleted customers…
+              </div>
+            ) : deletedCustomers.length === 0 ? (
+              <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
+                <UserMinus className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-semibold">No deleted customers</p>
+                <p className="text-sm mt-1">Deleted customers appear here and can be restored.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <p className="text-sm text-muted-foreground px-1">
+                  {deletedCustomers.length} customer(s) in the archive — click Restore to bring one back.
+                </p>
+                {deletedCustomers.map((c) => (
+                  <div key={c.id} className="neumorphic p-4 rounded-2xl">
+                    <div className="flex items-start justify-between gap-3 flex-wrap">
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <p className="font-bold text-foreground">{c.fullName}</p>
+                          <span className="text-xs bg-muted text-muted-foreground font-semibold px-2 py-0.5 rounded-full">{c.stationName}</span>
+                        </div>
+                        <p className="text-sm text-muted-foreground">{c.phone}</p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          <span className="font-semibold text-foreground">{c.points.toFixed(3)}</span> pts at deletion
+                        </p>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => setRestoreTarget(c)}
+                        className="rounded-xl h-9 text-emerald-600 border-emerald-200 hover:bg-emerald-50"
+                      >
+                        <RotateCcw className="w-3.5 h-3.5 mr-1" /> Restore
+                      </Button>
+                    </div>
+                    <div className="mt-2 pt-2 border-t border-border/40 flex items-center justify-between text-[11px] text-muted-foreground">
+                      <span>Deleted by <strong>@{c.deletedBy}</strong></span>
+                      <span>{new Date(c.deletedAt).toLocaleString()}</span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </>
+        )}
       </div>
 
       {/* ── Add / Edit admin account modal ──────────────────────────── */}
@@ -544,6 +784,47 @@ export default function SubaccountsPage() {
             <Button variant="outline" onClick={() => setPwResetTarget(null)} className="flex-1 h-11 rounded-2xl">Cancel</Button>
             <Button onClick={handleAdminPasswordReset} disabled={saving || newPwForAdmin.length < 8} className="flex-1 h-11 rounded-2xl bg-primary text-primary-foreground font-bold">
               {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Reset Password"}
+            </Button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* ── Restore deleted customer modal ───────────────────────────── */}
+      <Modal open={!!restoreTarget} onClose={() => setRestoreTarget(null)} title="Restore Customer">
+        <div className="space-y-4">
+          <div className="flex items-start gap-3 p-3 rounded-2xl bg-amber-50 border border-amber-200">
+            <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+            <p className="text-sm text-amber-800">
+              This will re-add <strong>{restoreTarget?.fullName}</strong> ({restoreTarget?.phone}) with their
+              previous balance of <strong>{restoreTarget?.points?.toFixed(3)} pts</strong>.
+              Their transaction history is permanently gone and cannot be recovered.
+            </p>
+          </div>
+          <div className="space-y-1 text-sm">
+            <div className="flex justify-between py-1.5 border-b border-border/40">
+              <span className="text-muted-foreground">Station</span>
+              <span className="font-semibold">{restoreTarget?.stationName}</span>
+            </div>
+            <div className="flex justify-between py-1.5 border-b border-border/40">
+              <span className="text-muted-foreground">QR Code</span>
+              <span className="font-mono text-xs font-semibold">{restoreTarget?.qrCode}</span>
+            </div>
+            <div className="flex justify-between py-1.5">
+              <span className="text-muted-foreground">Deleted by</span>
+              <span className="font-semibold">@{restoreTarget?.deletedBy}</span>
+            </div>
+          </div>
+          <div className="flex gap-3">
+            <Button variant="outline" onClick={() => setRestoreTarget(null)} className="flex-1 h-11 rounded-2xl">
+              Cancel
+            </Button>
+            <Button
+              onClick={handleRestore}
+              disabled={restoring}
+              className="flex-1 h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+            >
+              {restoring ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <RotateCcw className="w-4 h-4 mr-2" />}
+              Restore Customer
             </Button>
           </div>
         </div>
