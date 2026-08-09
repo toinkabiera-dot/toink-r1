@@ -122,6 +122,11 @@ export default defineConfig({
     fs: {
       strict: true,
     },
+    // Prevent the Replit Preview iframe from caching stale JS/CSS assets.
+    // no-store means every request fetches fresh bytes; HMR still works normally.
+    headers: {
+      "Cache-Control": "no-store",
+    },
   },
   preview: {
     port,

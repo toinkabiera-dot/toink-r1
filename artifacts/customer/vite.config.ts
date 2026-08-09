@@ -72,6 +72,10 @@ export default defineConfig({
     fs: {
       strict: true,
     },
+    // Prevent the Replit Preview iframe from caching stale JS/CSS assets.
+    headers: {
+      'Cache-Control': 'no-store',
+    },
   },
   preview: {
     port,
