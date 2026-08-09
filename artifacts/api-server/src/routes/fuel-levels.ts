@@ -30,13 +30,25 @@ function getPreviousShift(shift: Shift, shiftDate: string): { shift: Shift; shif
 // ── Station endpoints ─────────────────────────────────────────────────────────
 
 // POST /fuel-levels/batch — save one full shift (all 3 fuel types)
+// Optional: pass `oldShift` to delete the previous slot when the shift label changes.
 router.post("/fuel-levels/batch", async (req, res) => {
-  const { stationId, staffId, shift, shiftDate, entries } = req.body;
+  const { stationId, staffId, shift, shiftDate, entries, oldShift } = req.body;
   if (!stationId || !staffId || !shift || !shiftDate || !Array.isArray(entries) || !entries.length) {
     return res.status(400).json({ error: "Missing required fields" });
   }
   if (!SHIFTS.includes(shift)) {
     return res.status(400).json({ error: "Invalid shift value" });
+  }
+
+  // If shift label changed, wipe the old slot entirely first
+  if (oldShift && SHIFTS.includes(oldShift) && oldShift !== shift) {
+    await db.delete(fuelLevelsTable).where(
+      and(
+        eq(fuelLevelsTable.stationId, stationId),
+        eq(fuelLevelsTable.shiftDate, shiftDate),
+        eq(fuelLevelsTable.shift, oldShift),
+      )
+    );
   }
 
   const saved = [];

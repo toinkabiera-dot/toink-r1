@@ -123,6 +123,7 @@ export default function FuelLevel() {
   // ── History inline-edit state ─────────────────────────────────────────────
   const [editingKey, setEditingKey] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<Record<FuelTypeId, FuelEntry> | null>(null);
+  const [editShift, setEditShift] = useState<ShiftId | null>(null);
   const [editSaving, setEditSaving] = useState(false);
 
   // Online/offline tracking
@@ -317,6 +318,7 @@ export default function FuelLevel() {
       }
     }
     setEditDraft(draft);
+    setEditShift(items[0]?.shift as ShiftId ?? '06:00-13:00');
   };
 
   const updateEditDraft = (ft: FuelTypeId, field: keyof FuelEntry, value: string) => {
@@ -337,7 +339,7 @@ export default function FuelLevel() {
   };
 
   const saveHistoryEdit = async (items: any[]) => {
-    if (!editDraft || !station?.stationId) return;
+    if (!editDraft || !station?.stationId || !editShift) return;
     const first = items[0];
     // Validate all 3 fuel types
     for (const ft of FUEL_TYPES) {
@@ -349,10 +351,10 @@ export default function FuelLevel() {
     }
     setEditSaving(true);
     try {
-      const payload = {
+      const payload: any = {
         stationId: station.stationId,
         staffId: first.staffId,
-        shift: first.shift,
+        shift: editShift,                // new shift (may differ from original)
         shiftDate: first.shiftDate,
         entries: FUEL_TYPES.map(ft => {
           const e = editDraft[ft.id];
@@ -365,6 +367,8 @@ export default function FuelLevel() {
                    calculatedEnding: calcEnding, actualEnding: actual, variance: actual - calcEnding };
         }),
       };
+      // Tell the API to delete the old slot when shift label changed
+      if (editShift !== first.shift) payload.oldShift = first.shift;
       const r = await fetch('/api/fuel-levels/batch', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -578,14 +582,33 @@ export default function FuelLevel() {
                       <div key={key} className="neumorphic p-4 rounded-2xl">
                         {/* Header row */}
                         <div className="flex justify-between items-center mb-3">
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-col gap-1.5">
                             <span className="font-bold text-sm text-foreground">{date}</span>
-                            <span className="text-xs font-semibold text-muted-foreground bg-input px-2 py-1 rounded-full">{shiftLabel}</span>
+                            {isEditing && editShift ? (
+                              /* Shift picker pills — only visible in edit mode */
+                              <div className="flex gap-1">
+                                {SHIFTS.map(s => (
+                                  <button
+                                    key={s.id}
+                                    onClick={() => setEditShift(s.id)}
+                                    className={`text-[9px] font-bold px-2 py-1 rounded-full transition-all ${
+                                      editShift === s.id
+                                        ? 'bg-primary text-white'
+                                        : 'bg-input text-muted-foreground active:bg-primary/20'
+                                    }`}
+                                  >
+                                    {s.label}
+                                  </button>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-xs font-semibold text-muted-foreground bg-input px-2 py-1 rounded-full w-fit">{shiftLabel}</span>
+                            )}
                           </div>
                           {isEditing ? (
                             <div className="flex items-center gap-2">
                               <button
-                                onClick={() => { setEditingKey(null); setEditDraft(null); }}
+                                onClick={() => { setEditingKey(null); setEditDraft(null); setEditShift(null); }}
                                 className="w-8 h-8 rounded-full neumorphic flex items-center justify-center active:neumorphic-inset transition-all"
                               >
                                 <X className="w-4 h-4 text-muted-foreground" />
