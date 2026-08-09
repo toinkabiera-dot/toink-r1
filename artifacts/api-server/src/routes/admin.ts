@@ -290,6 +290,47 @@ router.get("/admin/dashboard", async (_req, res) => {
   });
 });
 
+// ── Filterable fuel-stats (dashboard fuel KPI cards) ─────────────────────────
+// GET /admin/fuel-stats?from=YYYY-MM-DD&to=YYYY-MM-DD
+// Omit both params to get all-time totals.
+router.get("/admin/fuel-stats", async (req, res) => {
+  const { from: fromStr, to: toStr } = req.query as Record<string, string | undefined>;
+
+  const baseCondition = eq(transactionsTable.type, "earn");
+  let where;
+  if (fromStr || toStr) {
+    const { fromDate, toDate } = businessDateRange(fromStr, toStr, 30);
+    where = and(baseCondition, gte(transactionsTable.createdAt, fromDate), lte(transactionsTable.createdAt, toDate));
+  } else {
+    where = baseCondition;
+  }
+
+  const rows = await db
+    .select({
+      fuelType:    transactionsTable.fuelType,
+      totalLiters: sql<number>`coalesce(sum(${transactionsTable.amount}), 0)::numeric`,
+      totalPoints: sql<number>`coalesce(sum(${transactionsTable.pointsEarned}), 0)::int`,
+    })
+    .from(transactionsTable)
+    .where(where)
+    .groupBy(transactionsTable.fuelType);
+
+  const result: Record<string, number> = {
+    unleaded: 0, diesel: 0, premium: 0, premiumPoints: 0,
+  };
+  for (const r of rows) {
+    const ft = r.fuelType ?? "";
+    const liters = parseFloat(String(r.totalLiters)) || 0;
+    if (ft === "unleaded") result.unleaded = liters;
+    else if (ft === "diesel")  result.diesel  = liters;
+    else if (ft === "premium") {
+      result.premium      = liters;
+      result.premiumPoints = Number(r.totalPoints) || 0;
+    }
+  }
+  return res.json(result);
+});
+
 // ── Filterable transaction feed (dashboard Live Feed) ────────────────────────
 // GET /admin/transactions?stationId=&dateFrom=YYYY-MM-DD&dateTo=YYYY-MM-DD&limit=50
 router.get("/admin/transactions", requireAdminAuth, async (req, res) => {

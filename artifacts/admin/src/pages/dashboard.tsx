@@ -85,7 +85,7 @@ const DATE_PRESETS: { key: DatePreset; label: string }[] = [
   { key: "all",       label: "All Time" },
 ];
 
-// ─── API fetch helper ─────────────────────────────────────────────────────────
+// ─── API fetch helpers ────────────────────────────────────────────────────────
 async function fetchFeed(params: Record<string, string>) {
   const qs = new URLSearchParams(params).toString();
   const url = `/api/admin/transactions${qs ? `?${qs}` : ""}`;
@@ -95,6 +95,17 @@ async function fetchFeed(params: Record<string, string>) {
   });
   if (!res.ok) throw new Error("Failed to load feed");
   return res.json();
+}
+
+async function fetchFuelStats(params: Record<string, string>) {
+  const qs = new URLSearchParams(params).toString();
+  const url = `/api/admin/fuel-stats${qs ? `?${qs}` : ""}`;
+  const token = localStorage.getItem("admin_token") ?? "";
+  const res = await fetch(url, {
+    headers: { Authorization: token ? `Bearer ${token}` : "" },
+  });
+  if (!res.ok) throw new Error("Failed to load fuel stats");
+  return res.json() as Promise<{ unleaded: number; diesel: number; premium: number; premiumPoints: number }>;
 }
 
 function fmtL(v: number) {
@@ -359,6 +370,22 @@ export default function Dashboard() {
   // Premium multiplier toggle: ×1 = raw liters, ×2 = points-per-liter view
   const [premiumMult, setPremiumMult] = useState<1 | 2>(1);
 
+  // ── Fuel-cards date filter ────────────────────────────────────────────
+  const [fuelPreset, setFuelPreset] = useState<DatePreset>("all");
+  const fuelQueryParams = useMemo(() => {
+    const range = presetRange(fuelPreset);
+    const p: Record<string, string> = {};
+    if (range.dateFrom) p.from = range.dateFrom;
+    if (range.dateTo)   p.to   = range.dateTo;
+    return p;
+  }, [fuelPreset]);
+  const { data: fuelStats, isLoading: loadingFuelStats } = useQuery({
+    queryKey:  ["admin-fuel-stats", fuelQueryParams],
+    queryFn:   () => fetchFuelStats(fuelQueryParams),
+    enabled:   isAuthenticated,
+    staleTime: 30_000,
+  });
+
   useEffect(() => {
     if (!isAuthenticated) setLocation("/login");
   }, [isAuthenticated, setLocation]);
@@ -421,40 +448,63 @@ export default function Dashboard() {
           ) : null}
         </div>
 
-        {/* ── New: Fuel Sales KPI cards ─────────────────────────────── */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-          {loadingDashboard ? (
-            Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-32 neumorphic rounded-3xl" />)
-          ) : (
-            <>
-              {/* Premium — with ×1/×2 multiplier toggle */}
-              <FuelCard
-                title="Total Premium Sales"
-                liters={fuelMap.premium}
-                icon={Flame}
-                color="text-red-500"
-                accentBg="bg-red-500"
-                premiumMultiplier={premiumMult}
-                onToggleMultiplier={() => setPremiumMult(m => m === 1 ? 2 : 1)}
-              />
-              {/* Unleaded */}
-              <FuelCard
-                title="Total Unleaded Sales"
-                liters={fuelMap.unleaded}
-                icon={Zap}
-                color="text-green-500"
-                accentBg="bg-green-500"
-              />
-              {/* Diesel */}
-              <FuelCard
-                title="Total Diesel Sales"
-                liters={fuelMap.diesel}
-                icon={Gauge}
-                color="text-amber-500"
-                accentBg="bg-amber-500"
-              />
-            </>
-          )}
+        {/* ── Fuel Sales KPI cards with date filter ─────────────────── */}
+        <div className="flex flex-col gap-3">
+          {/* Section header + preset pills */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
+            <div>
+              <h2 className="text-xl font-bold text-foreground">Fuel Sales</h2>
+              <p className="text-xs text-muted-foreground mt-0.5">Liters sold by fuel type</p>
+            </div>
+            <div className="flex gap-0.5 neumorphic-inset rounded-xl p-0.5">
+              {DATE_PRESETS.map(p => (
+                <button
+                  key={p.key}
+                  onClick={() => setFuelPreset(p.key)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all ${
+                    fuelPreset === p.key
+                      ? "bg-primary text-white shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* 3 cards */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            {loadingFuelStats ? (
+              Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-32 neumorphic rounded-3xl" />)
+            ) : (
+              <>
+                <FuelCard
+                  title="Premium Sales"
+                  liters={fuelStats?.premium ?? 0}
+                  icon={Flame}
+                  color="text-red-500"
+                  accentBg="bg-red-500"
+                  premiumMultiplier={premiumMult}
+                  onToggleMultiplier={() => setPremiumMult(m => m === 1 ? 2 : 1)}
+                />
+                <FuelCard
+                  title="Unleaded Sales"
+                  liters={fuelStats?.unleaded ?? 0}
+                  icon={Zap}
+                  color="text-green-500"
+                  accentBg="bg-green-500"
+                />
+                <FuelCard
+                  title="Diesel Sales"
+                  liters={fuelStats?.diesel ?? 0}
+                  icon={Gauge}
+                  color="text-amber-500"
+                  accentBg="bg-amber-500"
+                />
+              </>
+            )}
+          </div>
         </div>
 
         {/* ── New: Sales Trend chart (full-width, trading style) ────── */}
