@@ -30,6 +30,9 @@ import {
   QrCode,
   Bell,
   Gauge,
+  MessageSquare,
+  ShieldCheck,
+  WifiOff,
 } from "lucide-react";
 
 const CHUNK_SIZE = 100;
@@ -181,12 +184,24 @@ function SectionCard({
 
 // ── Notification Settings section ────────────────────────────────────────────
 
+interface SmsStatus {
+  primaryProvider: string | null;
+  primaryConfigured: boolean;
+  primarySenderId: string;
+  fallbackProvider: string;
+  fallbackUrl: string;
+  activeProvider: string;
+  pinExpireMin: number;
+  otpText: string;
+}
+
 function NotificationSettingsSection() {
   const [threshold, setThreshold] = useState<string>("");
   const [pushStatus, setPushStatus] = useState<"idle" | "loading" | "enabled" | "denied" | "error">("idle");
   const [tokenCount, setTokenCount] = useState<number | null>(null);
   const [saving, setSaving] = useState(false);
   const [saveMsg, setSaveMsg] = useState("");
+  const [smsStatus, setSmsStatus] = useState<SmsStatus | null>(null);
 
   useEffect(() => {
     fetch("/api/notifications/settings")
@@ -196,6 +211,11 @@ function NotificationSettingsSection() {
         setTokenCount(data.tokenCount);
         if (data.tokenCount > 0) setPushStatus("enabled");
       })
+      .catch(() => {});
+
+    fetch("/api/admin/sms-status")
+      .then((r) => r.json())
+      .then((data: SmsStatus) => setSmsStatus(data))
       .catch(() => {});
   }, []);
 
@@ -313,20 +333,79 @@ function NotificationSettingsSection() {
 
       {/* Event triggers guide */}
       <div className="neumorphic-inset rounded-2xl px-4 py-3">
-        <p className="text-xs font-semibold text-foreground mb-2">Notification triggers</p>
+        <p className="text-xs font-semibold text-foreground mb-2">Why am I getting notifications?</p>
+        <p className="text-[11px] text-muted-foreground mb-2 leading-relaxed">
+          Push alerts fire automatically for these events when Browser Push Alerts is enabled:
+        </p>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
           {[
-            ["👤", "New customer registered"],
-            ["🎁", "Reward points redeemed"],
-            ["⚠️", "Fuel drops below threshold"],
-            ["📱", "New device logged in"],
-            ["⛽", "New station added"],
+            ["👤", "New customer registered at any station"],
+            ["🎁", "Reward points redeemed by a customer"],
+            ["⚠️", "Fuel ending level drops below your threshold"],
+            ["📱", "A new device logs in to a station for the first time"],
+            ["⛽", "A new station is added to the system"],
           ].map(([emoji, label]) => (
-            <div key={label} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span>{emoji}</span> {label}
+            <div key={label} className="flex items-start gap-1.5 text-xs text-muted-foreground">
+              <span className="shrink-0">{emoji}</span> {label}
             </div>
           ))}
         </div>
+      </div>
+
+      {/* SMS sender status */}
+      <div className="neumorphic-inset rounded-2xl px-4 py-3 space-y-2.5">
+        <div className="flex items-center gap-1.5 mb-1">
+          <MessageSquare className="w-3.5 h-3.5 text-foreground" />
+          <p className="text-xs font-semibold text-foreground">SMS OTP Sender Status</p>
+        </div>
+        {smsStatus == null ? (
+          <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Loader2 className="w-3 h-3 animate-spin" /> Loading…
+          </div>
+        ) : (
+          <>
+            {/* Primary provider */}
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-foreground">Primary — UniSMS</p>
+                <p className="text-[11px] text-muted-foreground">unismsapi.com · Sender: {smsStatus.primarySenderId}</p>
+              </div>
+              {smsStatus.primaryConfigured ? (
+                <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 shrink-0">
+                  <ShieldCheck className="w-3.5 h-3.5" /> Configured
+                </span>
+              ) : (
+                <span className="flex items-center gap-1 text-[11px] font-bold text-amber-600 shrink-0">
+                  <AlertTriangle className="w-3.5 h-3.5" /> Key missing
+                </span>
+              )}
+            </div>
+
+            {/* Fallback */}
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-xs font-semibold text-foreground">Fallback — Termux Bridge</p>
+                <p className="text-[11px] text-muted-foreground">Auto-activates if UniSMS fails or times out</p>
+              </div>
+              <span className="flex items-center gap-1 text-[11px] font-bold text-emerald-600 shrink-0">
+                <ShieldCheck className="w-3.5 h-3.5" /> Ready
+              </span>
+            </div>
+
+            {/* Active route */}
+            <div className="border-t border-border/40 pt-2 flex items-start gap-1.5">
+              {smsStatus.primaryConfigured
+                ? <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                : <WifiOff className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />}
+              <div>
+                <p className="text-[11px] font-semibold text-foreground">{smsStatus.activeProvider}</p>
+                <p className="text-[11px] text-muted-foreground mt-0.5">
+                  OTP expires in {smsStatus.pinExpireMin} min · Message: "{smsStatus.otpText}"
+                </p>
+              </div>
+            </div>
+          </>
+        )}
       </div>
     </SectionCard>
   );

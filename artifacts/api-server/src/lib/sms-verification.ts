@@ -129,8 +129,14 @@ async function sendTermuxSms(phone: string, pin: string): Promise<void> {
 // Rule: try UniSMS first. On ANY error/timeout/non-ok → immediately switch to
 // Termux Bridge (no retry, no delay). Only throw if BOTH providers fail.
 export async function sendSms(phone: string, pin: string): Promise<void> {
-  const apiKey = process.env["UNISMS_API_KEY"];
-  const senderId = (process.env["UNISMS_SENDER_ID"]?.trim() || "UnisoftSMS");  // must be pre-approved in your UniSMS dashboard; falls back to the approved sender id
+  // Env var names: UNISOFTSMS_API_KEY / UNISOFTSMS_SENDER_ID
+  // (legacy aliases UNISMS_API_KEY / UNISMS_SENDER_ID also accepted for backwards compat)
+  const apiKey = process.env["UNISOFTSMS_API_KEY"] ?? process.env["UNISMS_API_KEY"];
+  const senderId = (
+    process.env["UNISOFTSMS_SENDER_ID"]?.trim() ||
+    process.env["UNISMS_SENDER_ID"]?.trim() ||
+    "UnisoftSMS"
+  ); // must be pre-approved in your UniSMS dashboard; falls back to the approved sender id
   const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "10";
 
   let uniSmsError: string | null = null;

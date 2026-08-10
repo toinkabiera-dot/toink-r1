@@ -290,6 +290,27 @@ router.get("/admin/dashboard", async (_req, res) => {
   });
 });
 
+// ── SMS provider status ────────────────────────────────────────────────────────
+// GET /admin/sms-status — no auth required (read-only config check)
+router.get("/admin/sms-status", (_req, res) => {
+  const uniKey    = process.env["UNISOFTSMS_API_KEY"] ?? process.env["UNISMS_API_KEY"];
+  const senderId  = process.env["UNISOFTSMS_SENDER_ID"] ?? process.env["UNISMS_SENDER_ID"] ?? "UnisoftSMS";
+  const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "10";
+  const termuxUrl = "https://75aa7a9949021631-161-49-193-185.serveusercontent.com";
+
+  return res.json({
+    primaryProvider: uniKey ? "UniSMS (unismsapi.com)" : null,
+    primaryConfigured: !!uniKey,
+    primarySenderId: senderId,
+    fallbackProvider: "Termux Bridge",
+    fallbackConfigured: true,      // hardcoded — always available
+    fallbackUrl: termuxUrl,
+    activeProvider: uniKey ? "UniSMS → Termux (fallback on error)" : "Termux Bridge (UniSMS key missing)",
+    pinExpireMin: parseInt(expireMin, 10),
+    otpText: `Your R1 Loyalty redemption code is: <PIN>. Valid for ${expireMin} minutes.`,
+  });
+});
+
 // ── Filterable fuel-stats (dashboard fuel KPI cards) ─────────────────────────
 // GET /admin/fuel-stats?from=YYYY-MM-DD&to=YYYY-MM-DD
 // Omit both params to get all-time totals.
