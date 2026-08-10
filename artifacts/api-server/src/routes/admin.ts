@@ -312,18 +312,24 @@ router.get("/admin/sms-status", (_req, res) => {
 });
 
 // ── Filterable fuel-stats (dashboard fuel KPI cards) ─────────────────────────
-// GET /admin/fuel-stats?from=YYYY-MM-DD&to=YYYY-MM-DD
-// Omit both params to get all-time totals.
+// GET /admin/fuel-stats?from=YYYY-MM-DD&to=YYYY-MM-DD&stationIds=1,2,3
+// Omit from/to for all-time. Omit stationIds (or pass empty) for all stations.
 router.get("/admin/fuel-stats", async (req, res) => {
-  const { from: fromStr, to: toStr } = req.query as Record<string, string | undefined>;
+  const { from: fromStr, to: toStr, stationIds: stationIdsStr } = req.query as Record<string, string | undefined>;
 
-  const baseCondition = eq(transactionsTable.type, "earn");
-  let where;
+  // Parse optional station filter
+  const stationIds = stationIdsStr
+    ? stationIdsStr.split(",").map(Number).filter(n => Number.isFinite(n) && n > 0)
+    : [];
+
+  const conditions: any[] = [eq(transactionsTable.type, "earn")];
   if (fromStr || toStr) {
     const { fromDate, toDate } = businessDateRange(fromStr, toStr, 30);
-    where = and(baseCondition, gte(transactionsTable.createdAt, fromDate), lte(transactionsTable.createdAt, toDate));
-  } else {
-    where = baseCondition;
+    conditions.push(gte(transactionsTable.createdAt, fromDate));
+    conditions.push(lte(transactionsTable.createdAt, toDate));
+  }
+  if (stationIds.length > 0) {
+    conditions.push(inArray(transactionsTable.stationId, stationIds));
   }
 
   const rows = await db
@@ -333,7 +339,7 @@ router.get("/admin/fuel-stats", async (req, res) => {
       totalPoints: sql<number>`coalesce(sum(${transactionsTable.pointsEarned}), 0)::int`,
     })
     .from(transactionsTable)
-    .where(where)
+    .where(and(...conditions))
     .groupBy(transactionsTable.fuelType);
 
   const result: Record<string, number> = {

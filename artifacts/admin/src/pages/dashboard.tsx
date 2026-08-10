@@ -141,21 +141,23 @@ function FuelTooltip({ active, payload, label }: any) {
 }
 
 // ─── Fuel KPI card — animated, shows real earned points ──────────────────────
+// premiumX1View: when true the card is in "×1 View" — divide stored DB points
+// by 2 for display only. Liters always show raw. Unleaded/Diesel never use this.
 function FuelCard({
   title, liters, points, icon: Icon, color, accentBg,
-  premiumMultiplier, onToggleMultiplier,
+  premiumX1View, onToggleView,
 }: {
   title: string; liters: number; points: number;
   icon: any; color: string; accentBg: string;
-  premiumMultiplier?: 1 | 2; onToggleMultiplier?: () => void;
+  premiumX1View?: boolean; onToggleView?: () => void;
 }) {
-  // ×1 shows raw liters; ×2 halves the displayed volume (premium rate toggle)
-  const displayLiters  = premiumMultiplier !== undefined ? liters / premiumMultiplier : liters;
-  const animatedLiters = useCountUp(displayLiters);
-  // For premium: pts shown = raw liters × current toggle rate, so the label is
-  // always self-consistent (e.g. ×1 → 1212 pts, ×2 → 2424 pts).
-  // For unleaded/diesel: just use the real DB points as-is.
-  const displayPoints  = premiumMultiplier !== undefined ? liters * premiumMultiplier : points;
+  // Liters display: ALWAYS raw — never divide by multiplier
+  const animatedLiters = useCountUp(liters);
+  // Points display:
+  //   - Unleaded / Diesel (premiumX1View undefined): show real DB points as-is
+  //   - Premium Actual View (premiumX1View === false): show real DB points as-is
+  //   - Premium ×1 View    (premiumX1View === true):  divide DB points by 2 (display only)
+  const displayPoints  = premiumX1View === true ? points / 2 : points;
   const animatedPoints = useCountUp(displayPoints);
 
   return (
@@ -165,17 +167,17 @@ function FuelCard({
           {title}
         </p>
         <div className="flex items-center gap-1.5 shrink-0">
-          {premiumMultiplier !== undefined && onToggleMultiplier && (
+          {premiumX1View !== undefined && onToggleView && (
             <button
-              onClick={onToggleMultiplier}
+              onClick={onToggleView}
               className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-all ${
-                premiumMultiplier === 2
-                  ? "bg-primary text-white border-primary"
-                  : "bg-transparent text-muted-foreground border-border hover:border-primary hover:text-primary"
+                premiumX1View
+                  ? "bg-muted text-muted-foreground border-border hover:border-primary hover:text-primary"
+                  : "bg-primary text-white border-primary"
               }`}
-              title="Toggle Premium view: ×1 = raw liters, ×2 = per-rate volume"
+              title={premiumX1View ? "Showing ×1 View — click for Actual stored pts" : "Showing Actual stored pts — click for ×1 View"}
             >
-              ×{premiumMultiplier}
+              {premiumX1View ? "×1 View" : "Actual"}
             </button>
           )}
           <Icon className={`w-5 h-5 ${color}`} />
@@ -184,11 +186,10 @@ function FuelCard({
       <p className="text-2xl font-black text-foreground relative z-10 leading-tight truncate">
         {fmtL(animatedLiters)}
       </p>
-      {/* pts total is always the real earned points from the API — never a liter proxy */}
       <p className="text-[10px] text-muted-foreground relative z-10">
-        {premiumMultiplier !== undefined
-          ? `Rate ×${premiumMultiplier} · ${Math.round(animatedPoints)} pts total`
-          : `${Math.round(animatedPoints)} pts total`}
+        {premiumX1View !== undefined
+          ? `${premiumX1View ? "×1 View" : "Actual"} · ${Math.round(animatedPoints).toLocaleString()} pts`
+          : `${Math.round(animatedPoints).toLocaleString()} pts total`}
       </p>
       <div className={`absolute -right-4 -bottom-4 w-24 h-24 rounded-full opacity-[0.06] ${accentBg}`} />
       <Icon className={`absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
@@ -377,18 +378,36 @@ function LiveFeed() {
 export default function Dashboard() {
   const [, setLocation] = useLocation();
   const { isAuthenticated } = useAuth();
-  // Premium multiplier toggle: ×1 = raw liters, ×2 = points-per-liter view
-  const [premiumMult, setPremiumMult] = useState<1 | 2>(1);
 
-  // ── Fuel-cards date filter ────────────────────────────────────────────
+  // Premium view: false = Actual (real DB points), true = ×1 View (points ÷ 2 display only)
+  const [premiumX1View, setPremiumX1View] = useState(false);
+
+  // Station multi-select: empty set = All Stations
+  const [selectedStationIds, setSelectedStationIds] = useState<Set<number>>(new Set());
+  const { data: stations = [] } = useListStations();
+
+  function toggleStation(id: number) {
+    setSelectedStationIds(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function selectAll() { setSelectedStationIds(new Set()); }
+
+  const allSelected = selectedStationIds.size === 0;
+
+  // ── Fuel-cards date + station filter ─────────────────────────────────
   const [fuelPreset, setFuelPreset] = useState<DatePreset>("all");
   const fuelQueryParams = useMemo(() => {
     const range = presetRange(fuelPreset);
     const p: Record<string, string> = {};
     if (range.dateFrom) p.from = range.dateFrom;
     if (range.dateTo)   p.to   = range.dateTo;
+    if (selectedStationIds.size > 0) p.stationIds = Array.from(selectedStationIds).join(",");
     return p;
-  }, [fuelPreset]);
+  }, [fuelPreset, selectedStationIds]);
   const { data: fuelStats, isLoading: loadingFuelStats } = useQuery({
     queryKey:  ["admin-fuel-stats", fuelQueryParams],
     queryFn:   () => fetchFuelStats(fuelQueryParams),
@@ -458,9 +477,9 @@ export default function Dashboard() {
           ) : null}
         </div>
 
-        {/* ── Fuel Sales KPI cards with date filter ─────────────────── */}
+        {/* ── Fuel Sales KPI cards with date + station filter ──────── */}
         <div className="flex flex-col gap-3">
-          {/* Section header + preset pills */}
+          {/* Row 1: section header + date pills */}
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
               <h2 className="text-xl font-bold text-foreground">Fuel Sales</h2>
@@ -483,6 +502,57 @@ export default function Dashboard() {
             </div>
           </div>
 
+          {/* Row 2: station multi-select filter */}
+          {stations.length > 0 && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider shrink-0">
+                Stations:
+              </span>
+              {/* All Stations pill */}
+              <button
+                onClick={selectAll}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                  allSelected
+                    ? "bg-primary text-white border-primary"
+                    : "bg-transparent text-muted-foreground border-border hover:border-primary hover:text-primary"
+                }`}
+              >
+                <span className={`w-3 h-3 rounded-sm border flex items-center justify-center shrink-0 ${
+                  allSelected ? "bg-white border-white" : "border-current"
+                }`}>
+                  {allSelected && <span className="w-1.5 h-1.5 bg-primary rounded-sm block" />}
+                </span>
+                All Stations
+              </button>
+              {/* Individual station pills */}
+              {stations.map(st => {
+                const checked = selectedStationIds.has(st.id);
+                return (
+                  <button
+                    key={st.id}
+                    onClick={() => toggleStation(st.id)}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                      checked
+                        ? "bg-primary/10 text-primary border-primary"
+                        : "bg-transparent text-muted-foreground border-border hover:border-primary hover:text-primary"
+                    }`}
+                  >
+                    <span className={`w-3 h-3 rounded-sm border flex items-center justify-center shrink-0 ${
+                      checked ? "bg-primary border-primary" : "border-current"
+                    }`}>
+                      {checked && (
+                        <svg className="w-2 h-2 text-white" viewBox="0 0 8 8" fill="none">
+                          <path d="M1.5 4L3.5 6L6.5 2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      )}
+                    </span>
+                    {st.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
           {/* 3 cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {loadingFuelStats ? (
@@ -496,8 +566,8 @@ export default function Dashboard() {
                   icon={Flame}
                   color="text-red-500"
                   accentBg="bg-red-500"
-                  premiumMultiplier={premiumMult}
-                  onToggleMultiplier={() => setPremiumMult(m => m === 1 ? 2 : 1)}
+                  premiumX1View={premiumX1View}
+                  onToggleView={() => setPremiumX1View(v => !v)}
                 />
                 <FuelCard
                   title="Unleaded Sales"
