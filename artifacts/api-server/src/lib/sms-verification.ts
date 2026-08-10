@@ -156,38 +156,59 @@ export async function sendSms(phone: string, pin: string): Promise<void> {
       // Colon MUST be present: Buffer.from("sk_xxx:") — missing it causes 400/104110.
       const authHeader = "Basic " + Buffer.from(`${apiKey}:`).toString("base64");
 
-      const body = { recipient, content, sender_id: senderId };
-      console.info("[UniSMS] sending with sender_id:", senderId);
+      // ── UniSMS request helper (retried without sender_id on 422) ──────────────
+      const doUniRequest = async (includeSenderId: boolean): Promise<void> => {
+        const body: Record<string, string> = { recipient, content };
+        if (includeSenderId) body.sender_id = senderId;
+        console.info("[UniSMS] sending", { sender_id: includeSenderId ? senderId : "(omitted)" });
 
-      const uniController = new AbortController();
-      const uniTimeoutId = setTimeout(() => uniController.abort(), 15_000); // 15 s hard limit
-      let rawBody: string;
-      try {
-        const response = await fetch("https://unismsapi.com/api/sms", {
-          method: "POST",
-          headers: {
-            Authorization: authHeader,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify(body),
-          signal: uniController.signal,
-        });
+        const uniController = new AbortController();
+        const uniTimeoutId = setTimeout(() => uniController.abort(), 15_000);
+        try {
+          const response = await fetch("https://unismsapi.com/api/sms", {
+            method: "POST",
+            headers: {
+              Authorization: authHeader,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify(body),
+            signal: uniController.signal,
+          });
 
-        rawBody = await response.text();
+          const rawBody = await response.text();
+          console.info("[UniSMS] POST /api/sms", {
+            recipient,
+            sender_id: includeSenderId ? senderId : "(omitted)",
+            status: response.status,
+            response: rawBody,
+          });
 
-        // Log full request + response so errors are always visible in server logs
-        console.info("[UniSMS] POST /api/sms", {
-          recipient,
-          sender_id: senderId,
-          status: response.status,
-          response: rawBody,
-        });
-
-        if (!response.ok) {
-          throw new Error(`UniSMS ${response.status}: ${rawBody}`);
+          if (!response.ok) {
+            // If sender_id is inactive/invalid, surface a typed error so the
+            // caller can retry without it rather than immediately falling over.
+            const isSenderIdError =
+              response.status === 422 &&
+              rawBody.toLowerCase().includes("sender_id");
+            const err: any = new Error(`UniSMS ${response.status}: ${rawBody}`);
+            err.isSenderIdError = isSenderIdError;
+            throw err;
+          }
+        } finally {
+          clearTimeout(uniTimeoutId);
         }
-      } finally {
-        clearTimeout(uniTimeoutId);
+      };
+
+      // First attempt — with sender_id
+      try {
+        await doUniRequest(true);
+      } catch (firstErr: any) {
+        if (firstErr.isSenderIdError) {
+          // sender_id is inactive in this account — retry once without it
+          console.warn("[UniSMS] sender_id inactive — retrying without sender_id");
+          await doUniRequest(false); // throws if this also fails
+        } else {
+          throw firstErr;
+        }
       }
 
       // UniSMS succeeded — done
