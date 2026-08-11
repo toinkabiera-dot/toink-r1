@@ -315,15 +315,15 @@ function LiveFeed() {
                 className={`rounded-2xl p-3 border transition-colors ${
                   isEarn
                     ? "bg-green-50/60 border-green-200/60"
-                    : "bg-orange-50/60 border-orange-200/60"
+                    : "bg-red-50/60 border-red-200/60"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2 mb-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${isEarn ? "bg-green-500 text-white" : "bg-orange-500 text-white"}`}>
+                    <div className={`w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${isEarn ? "bg-green-500 text-white" : "bg-red-500 text-white"}`}>
                       {isEarn ? <TrendingUp size={11} /> : <TrendingDown size={11} />}
                     </div>
-                    <span className={`text-xs font-bold shrink-0 ${isEarn ? "text-green-700" : "text-orange-700"}`}>
+                    <span className={`text-xs font-bold shrink-0 ${isEarn ? "text-green-700" : "text-red-600"}`}>
                       {isEarn ? "+" : "−"}{pts} pts
                     </span>
                     {isEarn && tx.fuelType && (
