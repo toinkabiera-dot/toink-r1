@@ -172,6 +172,7 @@ router.post("/confirm-redeem", async (req, res) => {
       amount: null,
       pointsEarned: -Number(pointsToRedeem),
       balanceAfter,
+      source: "mobile_otp", // SMS-verified mobile-web redemption
     })
     .returning();
 

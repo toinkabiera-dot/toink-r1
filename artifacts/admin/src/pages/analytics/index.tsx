@@ -1,5 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
+import { useLocation } from "wouter";
 import { Layout } from "@/components/layout";
 import { useGetAdminAnalytics } from "@workspace/api-client-react";
 import {
@@ -45,13 +46,19 @@ function fmtPeriod(isoStr: string, gran: string): string {
 
 // ─── Summary Card ─────────────────────────────────────────────────────────────
 function SummaryCard({
-  label, value, sub, icon: Icon, color,
+  label, value, sub, icon: Icon, color, onClick,
 }: {
   label: string; value: string; sub?: string;
-  icon: React.ElementType; color: string;
+  icon: React.ElementType; color: string; onClick?: () => void;
 }) {
   return (
-    <div className="neumorphic p-5 flex items-center gap-4">
+    <div
+      className={`neumorphic p-5 flex items-center gap-4 ${onClick ? "cursor-pointer hover:shadow-lg transition-shadow" : ""}`}
+      onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } }) : undefined}
+    >
       <div className={`w-12 h-12 rounded-2xl neumorphic-inset flex items-center justify-center shrink-0`} style={{ color }}>
         <Icon className="w-6 h-6" />
       </div>
@@ -121,6 +128,7 @@ function presetDates(p: Preset): { from: string; to: string; granularity: "day" 
 
 // ─── Main component ───────────────────────────────────────────────────────────
 export default function Analytics() {
+  const [, setLocation] = useLocation();
   const [selectedStationId, setSelectedStationId] = useState<number | undefined>(undefined);
   const [stationDropOpen, setStationDropOpen] = useState(false);
   const stationTriggerRef = useRef<HTMLButtonElement>(null);
@@ -226,9 +234,10 @@ export default function Analytics() {
     {
       label: "Points Redeemed",
       value: fmtPts(summary?.totalPointsRedeemed ?? 0),
-      sub: "Total points used by customers",
+      sub: "Mobile-web redemptions · click for details",
       icon: ArrowDownCircle,
       color: "#F59E0B",
+      onClick: () => setLocation("/analytics/redemptions"),
     },
     {
       label: "New Customers",

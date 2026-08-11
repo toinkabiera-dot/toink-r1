@@ -160,6 +160,7 @@ router.post("/customers/:customerId/redeem", requireStation, async (req, res) =>
     pointsEarned: -pointsToRedeem,
     balanceAfter,
     idempotencyKey,
+    source: "station_api",
   }).returning();
 
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);

@@ -79,6 +79,10 @@ export const transactionsTable = pgTable("transactions", {
   // Offline-sync duplicate protection: clients supply a stable UUID per transaction attempt.
   // The server rejects (409) any second insert with the same key for the same station.
   idempotencyKey: text("idempotency_key").unique(),
+  // Origin of the transaction: 'mobile_otp' = mobile-web SMS-verified redemption,
+  // 'station_api' = station offline-sync API. NULL = legacy rows (pre-tagging;
+  // all legacy redeems came from the mobile OTP flow).
+  source: text("source"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

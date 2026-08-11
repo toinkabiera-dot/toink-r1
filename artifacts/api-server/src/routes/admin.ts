@@ -192,6 +192,105 @@ router.get("/admin/analytics", async (req, res) => {
   });
 });
 
+// ── Mobile-web redemption drill-down ──────────────────────────────────────────
+// Lists every redemption made through the mobile-web SMS-verified flow.
+// Filters: business-date range (1 PM PH cutoff via businessDateRange) and
+// station multi-select (?stationIds=1,2,3 — omit for all stations).
+// Only source='mobile_otp' rows (plus legacy NULL-source redeems, which all
+// came from the mobile OTP flow before tagging was introduced).
+router.get("/admin/redemptions", requireAdminAuth, async (req, res) => {
+  try {
+    const { from: fromStr, to: toStr, stationIds: stationIdsStr } = req.query as Record<string, string | undefined>;
+
+    const { fromDate, toDate } = businessDateRange(fromStr, toStr, 30);
+
+    let stationIds = (stationIdsStr ?? "")
+      .split(",")
+      .map(s => parseInt(s.trim(), 10))
+      .filter(n => Number.isFinite(n));
+
+    // Sub-admin station scoping (same convention as customer-name-edits):
+    // non-master admins with an allowedStations list may only see those stations.
+    const allowedStations = req.admin?.allowedStations ?? [];
+    const isScoped = req.admin?.accountType !== "master" && allowedStations.length > 0;
+    if (isScoped) {
+      stationIds = stationIds.length
+        ? stationIds.filter(id => allowedStations.includes(id))
+        : [...allowedStations];
+      if (stationIds.length === 0) {
+        // Requested stations entirely outside the allowed set
+        return res.json({
+          rows: [],
+          totals: { totalPointsRedeemed: 0, totalCount: 0, uniqueCustomers: 0 },
+          stationList: [],
+        });
+      }
+    }
+
+    const where = and(
+      eq(transactionsTable.type, "redeem"),
+      // mobile-web OTP redemptions only (legacy rows predate the source tag)
+      or(eq(transactionsTable.source, "mobile_otp"), sql`${transactionsTable.source} IS NULL`),
+      gte(transactionsTable.createdAt, fromDate),
+      lte(transactionsTable.createdAt, toDate),
+      ...(stationIds.length ? [inArray(transactionsTable.stationId, stationIds)] : []),
+    );
+
+    const rows = await db
+      .select({
+        id: transactionsTable.id,
+        createdAt: transactionsTable.createdAt,
+        customerId: transactionsTable.customerId,
+        customerName: customersTable.fullName,
+        customerPhone: customersTable.phone,
+        pointsRedeemed: sql<number>`ABS(${transactionsTable.pointsEarned})`,
+        balanceAfter: transactionsTable.balanceAfter,
+        stationId: transactionsTable.stationId,
+        stationName: stationsTable.name,
+        staffName: staffTable.fullName,
+      })
+      .from(transactionsTable)
+      .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
+      .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))
+      .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+      .where(where)
+      .orderBy(desc(transactionsTable.createdAt))
+      .limit(1000);
+
+    const [totals] = await db
+      .select({
+        totalPointsRedeemed: sql<number>`COALESCE(SUM(ABS(${transactionsTable.pointsEarned})), 0)`,
+        totalCount: sql<number>`COUNT(*)`,
+        uniqueCustomers: sql<number>`COUNT(DISTINCT ${transactionsTable.customerId})`,
+      })
+      .from(transactionsTable)
+      .where(where);
+
+    const stationList = await db
+      .select({ id: stationsTable.id, name: stationsTable.name })
+      .from(stationsTable)
+      .where(isScoped ? inArray(stationsTable.id, allowedStations) : undefined)
+      .orderBy(asc(stationsTable.name));
+
+    return res.json({
+      rows: rows.map(r => ({
+        ...r,
+        pointsRedeemed: Number(r.pointsRedeemed),
+        createdAt: r.createdAt.toISOString(),
+      })),
+      totals: {
+        totalPointsRedeemed: Number(totals?.totalPointsRedeemed ?? 0),
+        totalCount: Number(totals?.totalCount ?? 0),
+        uniqueCustomers: Number(totals?.uniqueCustomers ?? 0),
+      },
+      stationList,
+    });
+  } catch (err) {
+    logger.error({ err }, "Failed to fetch redemptions");
+    return res.status(500).json({ error: "Failed to fetch redemptions" });
+  }
+});
+
 router.get("/admin/dashboard", async (_req, res) => {
   // "Today" = current PH business day (starts at 13:00 PST yesterday)
   const todayStart = currentBusinessDayStart();
