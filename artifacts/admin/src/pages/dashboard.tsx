@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useLocation } from "wouter";
 import { useAuth } from "@/lib/auth";
+import { scopeStations, isStationScoped, allowedStationIds } from "@/lib/station-scope";
 import { 
   useGetAdminDashboard, 
   getGetAdminDashboardQueryKey,
@@ -203,7 +204,8 @@ function LiveFeed() {
   const [feedStationId, setFeedStationId]     = useState<number | undefined>(undefined);
   const [datePreset, setDatePreset]           = useState<DatePreset>("today");
 
-  const { data: stations = [] } = useListStations();
+  const { data: allStationsFeed = [] } = useListStations();
+  const stations = scopeStations(allStationsFeed);
   const selectedStation = stations.find(s => s.id === feedStationId);
 
   const queryParams = useMemo(() => {
@@ -215,11 +217,17 @@ function LiveFeed() {
     return p;
   }, [feedStationId, datePreset]);
 
-  const { data: feed = [], isLoading } = useQuery<any[]>({
+  const { data: rawFeed = [], isLoading } = useQuery<any[]>({
     queryKey: ["admin-feed", queryParams],
     queryFn:  () => fetchFeed(queryParams),
     refetchInterval: 30_000,
   });
+  // Scoped sub-admin: only show transactions from allowed stations
+  const feed = useMemo(() => {
+    if (!isStationScoped()) return rawFeed;
+    const allowed = new Set(allowedStationIds());
+    return rawFeed.filter(tx => allowed.has(tx.stationId));
+  }, [rawFeed]);
 
   return (
     <div className="flex flex-col gap-4">
@@ -384,7 +392,8 @@ export default function Dashboard() {
 
   // Station multi-select: empty set = All Stations
   const [selectedStationIds, setSelectedStationIds] = useState<Set<number>>(new Set());
-  const { data: stations = [] } = useListStations();
+  const { data: allStationsPrem = [] } = useListStations();
+  const stations = scopeStations(allStationsPrem);
 
   function toggleStation(id: number) {
     setSelectedStationIds(prev => {
@@ -405,7 +414,12 @@ export default function Dashboard() {
     const p: Record<string, string> = {};
     if (range.dateFrom) p.from = range.dateFrom;
     if (range.dateTo)   p.to   = range.dateTo;
-    if (selectedStationIds.size > 0) p.stationIds = Array.from(selectedStationIds).join(",");
+    if (selectedStationIds.size > 0) {
+      p.stationIds = Array.from(selectedStationIds).join(",");
+    } else if (isStationScoped()) {
+      // Scoped sub-admin: "All Stations" means all *allowed* stations only
+      p.stationIds = allowedStationIds().join(",");
+    }
     return p;
   }, [fuelPreset, selectedStationIds]);
   const { data: fuelStats, isLoading: loadingFuelStats } = useQuery({

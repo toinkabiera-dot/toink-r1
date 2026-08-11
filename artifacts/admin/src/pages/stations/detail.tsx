@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useParams, useLocation } from "wouter";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
+import { canViewStation } from "@/lib/station-scope";
 import {
   useGetStation,
   getGetStationQueryKey,
@@ -106,6 +107,11 @@ export default function StationDetail() {
   const { isMaster, permissions } = useAuth();
   const canManageStaff = isMaster || !!permissions.manageStaff;
 
+  // Sub-admins limited to specific stations may not open other stations' pages
+  useEffect(() => {
+    if (stationId && !canViewStation(stationId)) setLocation("/stations");
+  }, [stationId]);
+
   const [activeTab, setActiveTab] = useState<"staff" | "transactions" | "fuel">("staff");
 
   // ── Staff modal state ────────────────────────────────────────────────────────
@@ -124,14 +130,15 @@ export default function StationDetail() {
   const [fuelLoading, setFuelLoading] = useState(false);
 
   // ── Queries ───────────────────────────────────────────────────────────────────
+  const allowedHere = canViewStation(stationId);
   const { data: station, isLoading: loadingStation } = useGetStation(stationId, {
-    query: { enabled: !!stationId, queryKey: getGetStationQueryKey(stationId) }
+    query: { enabled: !!stationId && allowedHere, queryKey: getGetStationQueryKey(stationId) }
   });
   const { data: staffList, isLoading: loadingStaff } = useListStaff(stationId, {
-    query: { enabled: !!stationId, queryKey: getListStaffQueryKey(stationId) }
+    query: { enabled: !!stationId && allowedHere, queryKey: getListStaffQueryKey(stationId) }
   });
   const { data: transactions, isLoading: loadingTx } = useGetStationTransactions(stationId, { limit: 50 }, {
-    query: { enabled: !!stationId, queryKey: getGetStationTransactionsQueryKey(stationId, { limit: 50 }) }
+    query: { enabled: !!stationId && allowedHere, queryKey: getGetStationTransactionsQueryKey(stationId, { limit: 50 }) }
   });
   const stationTransactions = transactions || [];
 
@@ -139,7 +146,7 @@ export default function StationDetail() {
   const updateStaff = useUpdateStaff();
   const deleteStaff = useDeleteStaff();
 
-  if (!stationId) { setLocation("/stations"); return null; }
+  if (!stationId || !allowedHere) { setLocation("/stations"); return null; }
 
   // ── Fuel data fetch ───────────────────────────────────────────────────────────
   const fetchFuelHistory = useCallback(async () => {

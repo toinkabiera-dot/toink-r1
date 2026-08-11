@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { useAuth, removeAdminToken } from "@/lib/auth";
+import { scopeStations } from "@/lib/station-scope";
 import { BloggerWebsiteLinkSection } from "@/components/BloggerWebsiteLinkSection";
 import { useLocation } from "wouter";
 import {
@@ -534,9 +535,10 @@ function parseXlFile(file: File): Promise<XlRow[]> {
 }
 
 function ExcelImporterSection() {
-  const { data: stations } = useListStations({
+  const { data: allStationsXl } = useListStations({
     query: { queryKey: getListStationsQueryKey() },
   });
+  const stations = scopeStations(allStationsXl);
   const importMutation = useAdminImportCustomers();
 
   const xlFileRef = useRef<HTMLInputElement>(null);
@@ -920,9 +922,10 @@ export default function Settings() {
   const { logout } = useAuth();
   const [, setLocation] = useLocation();
 
-  const { data: stations } = useListStations({
+  const { data: allStationsSet } = useListStations({
     query: { queryKey: getListStationsQueryKey() },
   });
+  const stations = scopeStations(allStationsSet);
 
   // ── Import state ─────────────────────────────────────────────────────────
   const fileInputRef = useRef<HTMLInputElement>(null);

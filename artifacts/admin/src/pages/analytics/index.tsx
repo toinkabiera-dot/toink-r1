@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { Layout } from "@/components/layout";
 import { useGetAdminAnalytics } from "@workspace/api-client-react";
+import { scopeStations, isStationScoped } from "@/lib/station-scope";
 import {
   ComposedChart,
   Line,
@@ -210,8 +211,18 @@ export default function Analytics() {
       .map(([period, vals]) => ({ period, label: fmtPeriod(period, granularity), ...vals }));
   }, [data, selectedStationId, granularity]);
 
-  const stationList = data?.stationList ?? [];
+  const stationList = scopeStations(data?.stationList ?? []);
   const selectedStation = stationList.find(s => s.id === selectedStationId);
+
+  // Scoped sub-admins may not view the cross-station "All Stations" aggregate:
+  // force selection onto one of their allowed stations.
+  const scoped = isStationScoped();
+  useEffect(() => {
+    if (!scoped || stationList.length === 0) return;
+    if (selectedStationId === undefined || !stationList.some(s => s.id === selectedStationId)) {
+      setSelectedStationId(stationList[0].id);
+    }
+  }, [scoped, stationList, selectedStationId]);
 
   const toggleSeries = (key: string) => setHiddenSeries(h => ({ ...h, [key]: !h[key] }));
 
@@ -298,20 +309,22 @@ export default function Analytics() {
                   className="bg-background border border-border/40 rounded-2xl shadow-2xl"
                 >
                   <div className="max-h-72 overflow-y-auto py-1.5 rounded-2xl">
-                    <button
-                      onClick={() => { setSelectedStationId(undefined); setStationDropOpen(false); }}
-                      className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 mx-1.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
-                        selectedStationId === undefined
-                          ? "bg-primary text-white"
-                          : "text-foreground hover:bg-muted"
-                      }`}
-                      style={{ width: "calc(100% - 12px)" }}
-                    >
-                      <span>All Stations</span>
-                      {selectedStationId === undefined && <Check className="w-4 h-4 shrink-0" />}
-                    </button>
+                    {!scoped && (
+                      <button
+                        onClick={() => { setSelectedStationId(undefined); setStationDropOpen(false); }}
+                        className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 mx-1.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
+                          selectedStationId === undefined
+                            ? "bg-primary text-white"
+                            : "text-foreground hover:bg-muted"
+                        }`}
+                        style={{ width: "calc(100% - 12px)" }}
+                      >
+                        <span>All Stations</span>
+                        {selectedStationId === undefined && <Check className="w-4 h-4 shrink-0" />}
+                      </button>
+                    )}
 
-                    {stationList.length > 0 && (
+                    {!scoped && stationList.length > 0 && (
                       <div className="my-1.5 mx-4 border-t border-border/40" />
                     )}
 

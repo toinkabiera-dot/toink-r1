@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import { useLocation } from "wouter";
 import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
+import { scopeStations } from "@/lib/station-scope";
 import { getAdminToken } from "@/lib/auth";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -179,7 +180,7 @@ export default function FuelLevelDashboard() {
     setLoading(true);
     try {
       const r = await fetch("/api/admin/fuel-levels/overview", { headers: authHeaders });
-      if (r.ok) setOverview(await r.json());
+      if (r.ok) setOverview(scopeStations(await r.json()));
     } catch { /* ignore */ }
     setLoading(false);
   }, [token]);

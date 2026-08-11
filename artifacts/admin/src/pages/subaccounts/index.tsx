@@ -217,7 +217,7 @@ export default function SubaccountsPage() {
         username: form.username,
         fullName: form.fullName,
         permissionsJson: form.permissions,
-        allowedStations: [],
+        allowedStations: form.allowedStations,
       };
       if (form.accountPassword) body.accountPassword = form.accountPassword;
 
