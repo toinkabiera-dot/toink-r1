@@ -39,7 +39,7 @@ router.post("/request-redeem-sms", async (req, res) => {
         success: true,
         reused: true,
         message: `An active code is still valid for this customer.`,
-        expiresInMinutes: Math.ceil((existing.expiresAt - now) / 60_000),
+        expiresInSeconds: Math.ceil((existing.expiresAt - now) / 1000),
         expiresAt: existing.expiresAt,
       });
     }
@@ -58,12 +58,12 @@ router.post("/request-redeem-sms", async (req, res) => {
       return res.status(502).json({ error: `SMS delivery failed: ${msg}` });
     }
 
-    const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "120";
+    const expireSec = process.env["SMS_PIN_EXPIRE_SEC"] ?? "120";
     return res.json({
       success: true,
       reused: false,
       message: `Verification code sent to ${phone.slice(0, 4)}****${phone.slice(-3)}`,
-      expiresInMinutes: Number(expireMin),
+      expiresInSeconds: Number(expireSec),
       expiresAt,
     });
   } catch (err) {

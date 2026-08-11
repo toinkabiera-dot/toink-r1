@@ -20,7 +20,7 @@ async function safeJson(res: Response): Promise<Record<string, any>> {
   try { return JSON.parse(text); } catch { return { error: text }; }
 }
 
-async function requestSmsCode(customerId: number): Promise<{ expiresInMinutes: number; expiresAt: number; reused?: boolean }> {
+async function requestSmsCode(customerId: number): Promise<{ expiresInSeconds: number; expiresAt: number; reused?: boolean }> {
   const res = await fetch(`${API_ROOT}/request-redeem-sms`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -28,7 +28,7 @@ async function requestSmsCode(customerId: number): Promise<{ expiresInMinutes: n
   });
   const data = await safeJson(res);
   if (!res.ok) throw new Error(data.error ?? `Server error ${res.status}`);
-  return data as { expiresInMinutes: number; expiresAt: number; reused?: boolean };
+  return data as { expiresInSeconds: number; expiresAt: number; reused?: boolean };
 }
 
 async function confirmRedeem(params: {
@@ -135,7 +135,7 @@ export default function RedeemPoints() {
     setSmsStep('sending');
     try {
       const result = await requestSmsCode(customerId);
-      const ts = result.expiresAt ?? (Date.now() + (result.expiresInMinutes ?? 120) * 60_000);
+      const ts = result.expiresAt ?? (Date.now() + (result.expiresInSeconds ?? 120) * 1000);
       setExpiresAt(ts);
       sessionStorage.setItem(SS_KEY(customerId), String(ts));
       setSmsStep('awaiting_code');
@@ -143,12 +143,12 @@ export default function RedeemPoints() {
       if (result.reused) {
         toast({
           title: 'Code Already Active',
-          description: `A code is still valid for this customer (${result.expiresInMinutes} min remaining). Ask them to check their phone.`,
+          description: `A code is still valid for this customer (${result.expiresInSeconds} sec remaining). Ask them to check their phone.`,
         });
       } else {
         toast({
           title: 'Code Sent',
-          description: `A 4-digit verification code was sent to the customer's phone. Valid for ${result.expiresInMinutes ?? 120} minutes.`,
+          description: `A 4-digit verification code was sent to the customer's phone. Valid for ${result.expiresInSeconds ?? 120} seconds.`,
         });
       }
     } catch (e) {

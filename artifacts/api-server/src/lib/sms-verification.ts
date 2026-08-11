@@ -4,8 +4,8 @@ const replitDb = new Database();
 const PIN_PREFIX = "sms_pin:";
 
 function getExpireMs(): number {
-  const mins = parseInt(process.env["SMS_PIN_EXPIRE_MIN"] ?? "120", 10);
-  return mins * 60 * 1000; // respect env var; default 120 minutes
+  const secs = parseInt(process.env["SMS_PIN_EXPIRE_SEC"] ?? "120", 10);
+  return secs * 1000; // respect env var; default 120 seconds
 }
 
 export interface PinRecord {
@@ -137,7 +137,7 @@ export async function sendSms(phone: string, pin: string): Promise<void> {
     process.env["UNISMS_SENDER_ID"]?.trim() ||
     "UnisoftSMS"
   ); // must be pre-approved in your UniSMS dashboard; falls back to the approved sender id
-  const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "10";
+  const expireSec = process.env["SMS_PIN_EXPIRE_SEC"] ?? "120";
 
   let uniSmsError: string | null = null;
 
@@ -149,7 +149,7 @@ export async function sendSms(phone: string, pin: string): Promise<void> {
     try {
       // Format: 639xxxxxxxxx (no + prefix — unismsapi.com requires this exact format)
       const recipient = formatPhilippineNumber(phone);
-      const content = `Your R1 Loyalty redemption code is: ${pin}. Valid for ${expireMin} minutes. Do not share this code.`;
+      const content = `Your R1 Loyalty redemption code is: ${pin}. Valid for ${expireSec} seconds. Do not share this code.`;
 
       // Philippine UniSMS (unismsapi.com) — HTTP Basic Auth only.
       // Username = full secret key, Password = empty string.

@@ -295,7 +295,7 @@ router.get("/admin/dashboard", async (_req, res) => {
 router.get("/admin/sms-status", (_req, res) => {
   const uniKey    = process.env["UNISOFTSMS_API_KEY"] ?? process.env["UNISMS_API_KEY"];
   const senderId  = process.env["UNISOFTSMS_SENDER_ID"] ?? process.env["UNISMS_SENDER_ID"] ?? "UnisoftSMS";
-  const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "10";
+  const expireSec = process.env["SMS_PIN_EXPIRE_SEC"] ?? "120";
   const termuxUrl = "https://75aa7a9949021631-161-49-193-185.serveusercontent.com";
 
   return res.json({
@@ -306,8 +306,8 @@ router.get("/admin/sms-status", (_req, res) => {
     fallbackConfigured: true,      // hardcoded — always available
     fallbackUrl: termuxUrl,
     activeProvider: uniKey ? "UniSMS → Termux (fallback on error)" : "Termux Bridge (UniSMS key missing)",
-    pinExpireMin: parseInt(expireMin, 10),
-    otpText: `Your R1 Loyalty redemption code is: <PIN>. Valid for ${expireMin} minutes.`,
+    pinExpireSec: parseInt(expireSec, 10),
+    otpText: `Your R1 Loyalty redemption code is: <PIN>. Valid for ${expireSec} seconds.`,
   });
 });
 
