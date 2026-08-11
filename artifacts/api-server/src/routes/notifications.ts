@@ -1,7 +1,22 @@
 import { Router } from "express";
-import { addFCMToken, getConfig, setFuelThreshold } from "../lib/fcm";
+import { addFCMToken, getConfig, setFuelThreshold, getNotificationHistory } from "../lib/fcm";
+import { requireAdminAuth } from "../middleware/adminAuth";
 
 const router = Router();
+
+/**
+ * GET /notifications/feed?sinceId=<n>
+ * Returns recent notification events (newest first) for the admin bell.
+ * With sinceId, returns only events newer than that id.
+ */
+router.get("/notifications/feed", requireAdminAuth, (req, res) => {
+  const sinceIdRaw = req.query.sinceId;
+  const sinceId = sinceIdRaw !== undefined ? Number(sinceIdRaw) : undefined;
+  const items = getNotificationHistory(
+    sinceId !== undefined && Number.isFinite(sinceId) && sinceId > 0 ? sinceId : undefined,
+  );
+  return res.json({ items });
+});
 
 /**
  * POST /notifications/fcm-token

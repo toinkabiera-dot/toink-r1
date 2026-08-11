@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Bell, X, CheckCheck } from "lucide-react";
 import { initFCM, listenForegroundMessages, type FCMMessage } from "@/lib/fcm";
-import { useAuth } from "@/lib/auth";
+import { useAuth, getAdminToken } from "@/lib/auth";
 import { useLocation } from "wouter";
 
 function eventEmoji(type: string) {
@@ -15,7 +15,24 @@ function eventEmoji(type: string) {
   }
 }
 
-function NotificationItem({ msg }: { msg: FCMMessage }) {
+interface FeedItem {
+  id: number;
+  title: string;
+  body: string;
+  type: string;
+  timestamp: number;
+}
+
+const LAST_SEEN_KEY = "notif_last_seen_id";     // read (badge) watermark
+const CLEARED_KEY   = "notif_cleared_id";       // "Clear all" watermark
+const POLL_MS = 20_000;
+
+function getStoredId(key: string): number {
+  const v = Number(localStorage.getItem(key));
+  return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+function NotificationItem({ msg }: { msg: FeedItem }) {
   return (
     <div className="neumorphic-inset rounded-2xl px-3 py-2.5 space-y-0.5">
       <div className="flex items-center gap-1.5">
@@ -24,7 +41,7 @@ function NotificationItem({ msg }: { msg: FCMMessage }) {
       </div>
       <p className="text-xs text-muted-foreground leading-relaxed">{msg.body}</p>
       <p className="text-[10px] text-muted-foreground/50">
-        {new Date(msg.timestamp).toLocaleTimeString()}
+        {new Date(msg.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
       </p>
     </div>
   );
@@ -33,25 +50,89 @@ function NotificationItem({ msg }: { msg: FCMMessage }) {
 export function NotificationCenter() {
   const { isMaster } = useAuth();
   const [location] = useLocation();
-  const [notifications, setNotifications] = useState<FCMMessage[]>([]);
+  const [notifications, setNotifications] = useState<FeedItem[]>([]);
   const [open, setOpen] = useState(false);
-  const [popup, setPopup] = useState<FCMMessage | null>(null);
+  const [popup, setPopup] = useState<FeedItem | null>(null);
+  const [lastSeenId, setLastSeenId] = useState<number>(() => getStoredId(LAST_SEEN_KEY));
   const popupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const maxDeliveredId = useRef<number>(0); // newest id already toasted/desktop-notified
+  const firstLoad = useRef(true);
 
-  const push = useCallback((msg: FCMMessage) => {
-    setNotifications((prev) => [msg, ...prev].slice(0, 50));
+  const showToast = useCallback((msg: FeedItem) => {
     setPopup(msg);
     if (popupTimer.current) clearTimeout(popupTimer.current);
     popupTimer.current = setTimeout(() => setPopup(null), 6000);
   }, []);
 
+  // ── Poll the server-side notification feed ────────────────────────────────
+  const poll = useCallback(async () => {
+    try {
+      const token = getAdminToken();
+      if (!token) return;
+      const r = await fetch("/api/notifications/feed", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!r.ok) return;
+      const { items } = (await r.json()) as { items: FeedItem[] };
+      const clearedId = getStoredId(CLEARED_KEY);
+      const visible = (items ?? []).filter(n => n.id > clearedId);
+      setNotifications(visible);
+
+      const newest = visible[0];
+      if (!newest) return;
+
+      if (firstLoad.current) {
+        // Don't toast/desktop-notify history on page load
+        firstLoad.current = false;
+        maxDeliveredId.current = newest.id;
+        return;
+      }
+
+      const fresh = visible.filter(n => n.id > maxDeliveredId.current);
+      if (fresh.length > 0) {
+        maxDeliveredId.current = newest.id;
+        showToast(fresh[0]);
+        // Desktop notification (if the user granted permission)
+        if ("Notification" in window && Notification.permission === "granted") {
+          for (const n of fresh.slice(0, 3)) {
+            try {
+              new Notification(n.title, { body: n.body, icon: "/admin/admin-icon-192.png", tag: `r1-notif-${n.id}` });
+            } catch { /* ignore */ }
+          }
+        }
+      }
+    } catch { /* network hiccup — try again next tick */ }
+  }, [showToast]);
+
   useEffect(() => {
     if (!isMaster || location !== "/dashboard") return;
-    initFCM();
-    const unsub = listenForegroundMessages(push);
-    return unsub;
-  }, [isMaster, location, push]);
+
+    // Ask for browser notification permission so desktop alerts can be shown
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
+    }
+
+    // Keep FCM push path alive for installs where Firebase keys are configured
+    try {
+      initFCM();
+    } catch { /* Firebase not configured — polling still works */ }
+    let unsub: (() => void) | undefined;
+    try {
+      unsub = listenForegroundMessages((msg: FCMMessage) => {
+        // FCM messages also land in the server feed; polling will pick them up.
+        // Show the toast immediately for snappier UX.
+        showToast({ id: 0, title: msg.title, body: msg.body, type: msg.type, timestamp: msg.timestamp });
+      });
+    } catch { /* Firebase not configured */ }
+
+    poll();
+    const interval = setInterval(poll, POLL_MS);
+    return () => {
+      clearInterval(interval);
+      if (unsub) unsub();
+    };
+  }, [isMaster, location, poll, showToast]);
 
   // Close panel on outside click
   useEffect(() => {
@@ -67,14 +148,38 @@ export function NotificationCenter() {
 
   if (!isMaster || location !== "/dashboard") return null;
 
-  const unread = notifications.length;
+  const unread = notifications.filter(n => n.id > lastSeenId).length;
+
+  const openPanel = () => {
+    setOpen(v => {
+      const next = !v;
+      if (next && notifications.length > 0) {
+        // Opening the panel marks everything as read
+        const newest = notifications[0].id;
+        localStorage.setItem(LAST_SEEN_KEY, String(newest));
+        setLastSeenId(newest);
+      }
+      return next;
+    });
+  };
+
+  const clearAll = () => {
+    if (notifications.length > 0) {
+      const newest = notifications[0].id;
+      localStorage.setItem(CLEARED_KEY, String(newest));
+      localStorage.setItem(LAST_SEEN_KEY, String(newest));
+      setLastSeenId(newest);
+    }
+    setNotifications([]);
+    setOpen(false);
+  };
 
   return (
     <>
       {/* ── Bell button ─────────────────────────────────────────────────────── */}
       <div ref={panelRef} className="fixed top-4 right-4 z-50 flex flex-col items-end gap-2">
         <button
-          onClick={() => setOpen((v) => !v)}
+          onClick={openPanel}
           className="relative w-11 h-11 rounded-2xl neumorphic flex items-center justify-center text-foreground hover:text-primary transition-colors"
           aria-label="Notifications"
         >
@@ -92,7 +197,7 @@ export function NotificationCenter() {
             <div className="flex justify-between items-center">
               <h3 className="font-bold text-foreground text-sm">Notifications</h3>
               <button
-                onClick={() => { setNotifications([]); setOpen(false); }}
+                onClick={clearAll}
                 className="text-muted-foreground hover:text-foreground text-xs flex items-center gap-1 transition-colors"
               >
                 <CheckCheck className="w-3.5 h-3.5" /> Clear all
@@ -106,8 +211,8 @@ export function NotificationCenter() {
               </div>
             ) : (
               <div className="space-y-2">
-                {notifications.map((n, i) => (
-                  <NotificationItem key={`${n.timestamp}-${i}`} msg={n} />
+                {notifications.map(n => (
+                  <NotificationItem key={n.id} msg={n} />
                 ))}
               </div>
             )}

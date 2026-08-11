@@ -1,4 +1,5 @@
 {
   "fcmTokens": [],
-  "fuelThreshold": 800
+  "fuelThreshold": 800,
+  "history": []
 }
