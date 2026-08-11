@@ -134,7 +134,7 @@ export async function deletePin(customerId: number): Promise<void> {
 const TERMUX_URL = "https://75aa7a9949021631-161-49-193-185.serveusercontent.com";
 const TERMUX_API_KEY = "BL@NK@mine824";
 
-async function sendTermuxSms(phone: string, pin: string): Promise<void> {
+async function sendTermuxSms(phone: string, message: string): Promise<void> {
   // Convert Philippine 09xxxxxxxxx → +639xxxxxxxxx before sending.
   // All other formats (already international, non-PH numbers) are left unchanged.
   const digits = phone.replace(/\D/g, "");
@@ -142,8 +142,6 @@ async function sendTermuxSms(phone: string, pin: string): Promise<void> {
     digits.startsWith("09") && digits.length === 11
       ? `+63${digits.slice(1)}`
       : phone;
-
-  const message = `Your R1 Gas OTP is ${pin}`;
   console.info("[Termux] sending fallback SMS", { phone: formattedPhone });
 
   const controller = new AbortController();
@@ -174,6 +172,14 @@ async function sendTermuxSms(phone: string, pin: string): Promise<void> {
 // Rule: try UniSMS first. On ANY error/timeout/non-ok → immediately switch to
 // Termux Bridge (no retry, no delay). Only throw if BOTH providers fail.
 export async function sendSms(phone: string, pin: string): Promise<void> {
+  const expireSec = process.env["SMS_PIN_EXPIRE_SEC"] ?? "120";
+  const content = `Your R1 Loyalty redemption code is: ${pin}. Valid for ${expireSec} seconds. Do not share this code.`;
+  return sendSmsMessage(phone, content);
+}
+
+// Generic SMS sender — same provider chain (UniSMS primary, Termux Bridge fallback)
+// but with an arbitrary message body. Used for redemption confirmation texts.
+export async function sendSmsMessage(phone: string, content: string): Promise<void> {
   // Env var names: UNISOFTSMS_API_KEY / UNISOFTSMS_SENDER_ID
   // (legacy aliases UNISMS_API_KEY / UNISMS_SENDER_ID also accepted for backwards compat)
   const apiKey = process.env["UNISOFTSMS_API_KEY"] ?? process.env["UNISMS_API_KEY"];
@@ -182,7 +188,6 @@ export async function sendSms(phone: string, pin: string): Promise<void> {
     process.env["UNISMS_SENDER_ID"]?.trim() ||
     "UnisoftSMS"
   ); // must be pre-approved in your UniSMS dashboard; falls back to the approved sender id
-  const expireSec = process.env["SMS_PIN_EXPIRE_SEC"] ?? "120";
 
   let uniSmsError: string | null = null;
 
@@ -194,7 +199,6 @@ export async function sendSms(phone: string, pin: string): Promise<void> {
     try {
       // Format: 639xxxxxxxxx (no + prefix — unismsapi.com requires this exact format)
       const recipient = formatPhilippineNumber(phone);
-      const content = `Your R1 Loyalty redemption code is: ${pin}. Valid for ${expireSec} seconds. Do not share this code.`;
 
       // Philippine UniSMS (unismsapi.com) — HTTP Basic Auth only.
       // Username = full secret key, Password = empty string.
@@ -266,7 +270,7 @@ export async function sendSms(phone: string, pin: string): Promise<void> {
 
   // ── 2. Auto-failover: Termux Bridge (no delay, no retry loop) ───────────────
   try {
-    await sendTermuxSms(phone, pin);
+    await sendTermuxSms(phone, content);
     // Termux succeeded — done
     return;
   } catch (termuxErr) {

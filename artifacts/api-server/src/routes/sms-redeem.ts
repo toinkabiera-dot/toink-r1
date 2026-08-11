@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { eq } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable } from "@workspace/db";
-import { generatePin, storePin, validatePin, deletePin, sendSms, getPin } from "../lib/sms-verification";
+import { generatePin, storePin, validatePin, deletePin, sendSms, sendSmsMessage, getPin } from "../lib/sms-verification";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -186,6 +186,22 @@ router.post("/confirm-redeem", async (req, res) => {
     { customerId: Number(customerId), pointsToRedeem: Number(pointsToRedeem), balanceAfter },
     "[OTP] redemption completed successfully",
   );
+
+  // Automated rule (mobile web only): send a confirmation SMS to the customer's
+  // registered phone number. Fire-and-forget — SMS failure must never undo or
+  // block an already-completed redemption.
+  const confirmationMessage =
+    `You have successfully redeemed, Ma'am/Sir ${customer.fullName}. ` +
+    `Points used: ${Number(pointsToRedeem)}. ` +
+    `Enjoy your reward! Thank you for redeeming and buying gas at R1 Gas station. ` +
+    `Your remaining points balance is: ${balanceAfter}`;
+  sendSmsMessage(customer.phone, confirmationMessage)
+    .then(() => {
+      logger.info({ customerId: Number(customerId) }, "[OTP] confirmation SMS sent");
+    })
+    .catch(err => {
+      logger.error({ err, customerId: Number(customerId) }, "[OTP] confirmation SMS failed");
+    });
 
   return res.json({
     transaction: {
