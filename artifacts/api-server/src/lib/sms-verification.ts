@@ -44,10 +44,28 @@ export async function storePin(customerId: number, pin: string): Promise<void> {
 export async function getPin(customerId: number): Promise<PinRecord | null> {
   const key = `${PIN_PREFIX}${customerId}`;
   const raw = await replitDb.get(key);
-  if (!raw) return null;
+  if (raw === null || raw === undefined) return null;
   try {
-    const str = typeof raw === "string" ? raw : JSON.stringify(raw);
-    return JSON.parse(str) as PinRecord;
+    // @replit/database v3 wraps results: { ok: true, value: <stored string> }.
+    // Older versions return the stored value directly. Handle both.
+    let value: unknown = raw;
+    if (typeof raw === "object" && raw !== null && "ok" in raw) {
+      const wrapped = raw as { ok: boolean; value?: unknown };
+      if (!wrapped.ok) return null;
+      value = wrapped.value;
+    }
+    if (value === null || value === undefined) return null;
+    const record = (typeof value === "string" ? JSON.parse(value) : value) as PinRecord;
+    // Sanity check — must actually look like a complete, well-formed pin record
+    if (
+      typeof record?.pin !== "string" ||
+      !Number.isFinite(record.expiresAt) ||
+      !Number.isFinite(record.createdAt) ||
+      record.customerId !== customerId
+    ) {
+      return null;
+    }
+    return record;
   } catch {
     return null;
   }

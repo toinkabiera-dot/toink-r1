@@ -71,7 +71,12 @@ router.post("/request-redeem-sms", async (req, res) => {
     try {
       await sendSms(phone, pin);
     } catch (err) {
-      await deletePin(Number(customerId)); // clean up — user cannot receive the code
+      // Clean up only if the stored pin is still OURS — a newer request may have
+      // already overwritten it, and we must not delete that newer valid code.
+      const current = await getPin(Number(customerId));
+      if (current && current.pin === pin) {
+        await deletePin(Number(customerId));
+      }
       const msg = err instanceof Error ? err.message : "SMS send failed";
       logger.error({ err, customerId: Number(customerId) }, "[OTP] SMS delivery failed — record deleted");
       return res.status(502).json({ error: `SMS delivery failed: ${msg}` });

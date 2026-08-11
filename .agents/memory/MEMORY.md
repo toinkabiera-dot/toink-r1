@@ -1,3 +1,4 @@
+- [Replit DB v3 get() wrapper](replit-db-v3-wrapper.md) — get() returns {ok, value}; unwrap before JSON.parse or every comparison silently fails.
 - [Persistent sessions / refresh-token flow](persistent-sessions.md) — station PWA uses 60-min JWT + 1-yr rotating refresh token; force-logout revokes server-side; Settings page + logout button in mobile.
 - [bcrypt auth system](bcrypt-auth.md) — all passwords (admin + stations) are bcrypt cost-12; master admin is r1hqadmin, seeded from hash in seed-admin.ts; new JWT middleware + /api/accounts/* routes.
 - [JWT station auth](jwt-station-auth.md) — station login issues signed JWTs; stationId on writes comes from verified token only, never from request body.
