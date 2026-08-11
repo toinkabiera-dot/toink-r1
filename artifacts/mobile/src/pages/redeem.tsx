@@ -1,18 +1,16 @@
-import { useState } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRoute, useLocation } from 'wouter';
 import { getStationSession, getStaffSession } from '@/lib/session';
 import { useGetCustomer, getGetCustomerQueryKey } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowLeft, Loader2, MessageSquare, ShieldCheck } from 'lucide-react';
+import { ArrowLeft, Loader2, MessageSquare, ShieldCheck, Clock, RefreshCw } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
 
-type SmsStep = 'idle' | 'sending' | 'awaiting_code' | 'verifying' | 'done';
+type SmsStep = 'idle' | 'sending' | 'awaiting_code' | 'verifying' | 'done' | 'expired';
 
 // API server is always at /api on the same origin regardless of this app's base path.
-// Do NOT derive this from import.meta.env.BASE_URL — that is the mobile app prefix
-// (/mobile/) and would produce /mobile/api/... which routes to the wrong server.
 const API_ROOT = '/api';
 
 /** Parse a fetch Response safely — never throws on empty or non-JSON bodies. */
@@ -22,7 +20,7 @@ async function safeJson(res: Response): Promise<Record<string, any>> {
   try { return JSON.parse(text); } catch { return { error: text }; }
 }
 
-async function requestSmsCode(customerId: number): Promise<{ expiresInMinutes: number }> {
+async function requestSmsCode(customerId: number): Promise<{ expiresInMinutes: number; expiresAt: number; reused?: boolean }> {
   const res = await fetch(`${API_ROOT}/request-redeem-sms`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -30,7 +28,7 @@ async function requestSmsCode(customerId: number): Promise<{ expiresInMinutes: n
   });
   const data = await safeJson(res);
   if (!res.ok) throw new Error(data.error ?? `Server error ${res.status}`);
-  return data as { expiresInMinutes: number };
+  return data as { expiresInMinutes: number; expiresAt: number; reused?: boolean };
 }
 
 async function confirmRedeem(params: {
@@ -50,6 +48,16 @@ async function confirmRedeem(params: {
   return data as { newBalance: number };
 }
 
+/** Format seconds → "MM:SS" */
+function formatCountdown(secs: number): string {
+  const s = Math.max(0, Math.floor(secs));
+  const m = Math.floor(s / 60);
+  const r = s % 60;
+  return `${String(m).padStart(2, '0')}:${String(r).padStart(2, '0')}`;
+}
+
+const SS_KEY = (id: number) => `r1_redeem_expires_${id}`;
+
 export default function RedeemPoints() {
   const [, params] = useRoute('/redeem/:customerId');
   const [, setLocation] = useLocation();
@@ -62,12 +70,55 @@ export default function RedeemPoints() {
   const [points, setPoints] = useState('');
   const [smsStep, setSmsStep] = useState<SmsStep>('idle');
   const [smsCode, setSmsCode] = useState('');
-  const [expireMin, setExpireMin] = useState(60);
+
+  // Countdown timer state
+  const [expiresAt, setExpiresAt] = useState<number | null>(null);
+  const [secsLeft, setSecsLeft] = useState(0);
+  const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   const { data: customer } = useGetCustomer(customerId, {
     query: { enabled: !!customerId, queryKey: getGetCustomerQueryKey(customerId) },
   });
 
+  // ── Restore active session from sessionStorage on mount ─────────────────────
+  useEffect(() => {
+    const saved = sessionStorage.getItem(SS_KEY(customerId));
+    if (saved) {
+      const ts = Number(saved);
+      if (ts > Date.now()) {
+        setExpiresAt(ts);
+        setSmsStep('awaiting_code');
+      } else {
+        sessionStorage.removeItem(SS_KEY(customerId));
+      }
+    }
+  }, [customerId]);
+
+  // ── Tick the countdown whenever expiresAt changes ───────────────────────────
+  const startTimer = useCallback((ts: number) => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    const tick = () => {
+      const left = Math.max(0, Math.floor((ts - Date.now()) / 1000));
+      setSecsLeft(left);
+      if (left === 0) {
+        if (timerRef.current) clearInterval(timerRef.current);
+        timerRef.current = null;
+        setSmsStep('expired');
+        sessionStorage.removeItem(SS_KEY(customerId));
+      }
+    };
+    tick();
+    timerRef.current = setInterval(tick, 1000);
+  }, [customerId]);
+
+  useEffect(() => {
+    if (expiresAt && expiresAt > Date.now()) {
+      startTimer(expiresAt);
+    }
+    return () => { if (timerRef.current) clearInterval(timerRef.current); };
+  }, [expiresAt, startTimer]);
+
+  // ── Send (or reuse) SMS code ─────────────────────────────────────────────────
   const handleSendSms = async () => {
     const staff = getStaffSession();
     if (!station || !staff) { setShowPin(true); return; }
@@ -84,15 +135,29 @@ export default function RedeemPoints() {
     setSmsStep('sending');
     try {
       const result = await requestSmsCode(customerId);
-      setExpireMin(result.expiresInMinutes ?? 60);
+      const ts = result.expiresAt ?? (Date.now() + (result.expiresInMinutes ?? 120) * 60_000);
+      setExpiresAt(ts);
+      sessionStorage.setItem(SS_KEY(customerId), String(ts));
       setSmsStep('awaiting_code');
-      toast({ title: 'Code Sent', description: `A 4-digit verification code was sent to the customer's phone. Valid for ${result.expiresInMinutes ?? 60} minutes.` });
+
+      if (result.reused) {
+        toast({
+          title: 'Code Already Active',
+          description: `A code is still valid for this customer (${result.expiresInMinutes} min remaining). Ask them to check their phone.`,
+        });
+      } else {
+        toast({
+          title: 'Code Sent',
+          description: `A 4-digit verification code was sent to the customer's phone. Valid for ${result.expiresInMinutes ?? 120} minutes.`,
+        });
+      }
     } catch (e) {
       setSmsStep('idle');
       toast({ title: 'SMS Failed', description: e instanceof Error ? e.message : 'Could not send verification code.', variant: 'destructive' });
     }
   };
 
+  // ── Verify and redeem ────────────────────────────────────────────────────────
   const handleVerifyAndRedeem = async () => {
     const staff = getStaffSession();
     if (!station || !staff) { setShowPin(true); return; }
@@ -112,16 +177,39 @@ export default function RedeemPoints() {
         pointsToRedeem: Number(points),
       });
       setSmsStep('done');
-      toast({ title: 'Success!', description: `Points redeemed. New balance: ${result.newBalance} points.` });
+      sessionStorage.removeItem(SS_KEY(customerId));
+      if (timerRef.current) clearInterval(timerRef.current);
+      toast({ title: '✅ Verification Successful', description: `Points redeemed. New balance: ${result.newBalance} points.` });
       setLocation(`/customers/${customerId}`);
     } catch (e) {
       setSmsStep('awaiting_code');
-      const msg = e instanceof Error ? e.message : 'Verification failed.';
-      toast({ title: 'Verification Failed', description: msg, variant: 'destructive' });
+      const raw = e instanceof Error ? e.message : 'Verification failed.';
+      // Humanise server error messages
+      const friendlyMsg =
+        raw.includes('mismatch') || raw.includes('Invalid verification')
+          ? 'Invalid or Expired Code. Please check the SMS and try again.'
+          : raw.includes('expired') || raw.includes('Expired')
+          ? 'The code has expired. Please request a new one.'
+          : raw.includes('not found') || raw.includes('No verification')
+          ? 'No active code found. Please request a new one.'
+          : raw;
+      toast({ title: 'Verification Failed', description: friendlyMsg, variant: 'destructive' });
     }
   };
 
+  // ── Reset to request a fresh code ────────────────────────────────────────────
+  const handleReset = () => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    setSmsStep('idle');
+    setSmsCode('');
+    setExpiresAt(null);
+    setSecsLeft(0);
+    sessionStorage.removeItem(SS_KEY(customerId));
+  };
+
   const isPending = smsStep === 'sending' || smsStep === 'verifying';
+  const codeActive = smsStep === 'awaiting_code' || smsStep === 'verifying';
+  const codeExpired = smsStep === 'expired';
 
   return (
     <div className="min-h-[100dvh] flex flex-col p-4">
@@ -149,45 +237,75 @@ export default function RedeemPoints() {
             <Input
               type="number"
               value={points}
-              onChange={(e) => { setPoints(e.target.value); if (smsStep !== 'idle') setSmsStep('idle'); setSmsCode(''); }}
-              disabled={smsStep === 'awaiting_code' || isPending}
+              onChange={(e) => {
+                setPoints(e.target.value);
+                // Only reset to idle if no active/expired code session
+                if (smsStep === 'idle') { setSmsCode(''); }
+              }}
+              disabled={codeActive || isPending}
               className="h-20 rounded-3xl neumorphic-inset border-none bg-background px-8 text-3xl font-bold placeholder:text-muted-foreground/30 focus-visible:ring-primary text-center"
               placeholder="0"
             />
           </div>
         </div>
 
-        {/* Step 2 — SMS code input (shown after code is sent) */}
-        {(smsStep === 'awaiting_code' || smsStep === 'verifying') && (
+        {/* Step 2 — SMS code input */}
+        {(codeActive || codeExpired) && (
           <div className="space-y-4">
-            <div className="neumorphic p-4 rounded-2xl flex items-start gap-3">
-              <MessageSquare className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-              <p className="text-sm text-muted-foreground leading-snug">
-                A 4-digit code was sent to the customer's registered mobile number.
-                It is valid for <strong>{expireMin} minutes</strong>. Ask the customer
-                to read the code to you.
-              </p>
+            {/* Countdown / Expired info panel */}
+            <div className={`p-4 rounded-2xl flex items-start gap-3 ${codeExpired ? 'neumorphic border border-destructive/30' : 'neumorphic'}`}>
+              {codeExpired ? (
+                <>
+                  <Clock className="w-5 h-5 text-destructive shrink-0 mt-0.5" />
+                  <p className="text-sm text-destructive leading-snug font-medium">
+                    The verification code has expired. Please request a new code.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <Clock className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+                  <div className="flex-1">
+                    <p className="text-sm text-muted-foreground leading-snug">
+                      A 4-digit code was sent to the customer's registered mobile number.
+                      Ask the customer to read the code to you.
+                    </p>
+                    <div className="mt-2 flex items-center gap-2">
+                      <span className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Code expires in</span>
+                      <span className={`text-base font-bold tabular-nums ${secsLeft < 60 ? 'text-destructive' : 'text-primary'}`}>
+                        {formatCountdown(secsLeft)}
+                      </span>
+                    </div>
+                  </div>
+                </>
+              )}
             </div>
-            <label className="text-foreground font-semibold px-2">Enter Verification Code</label>
-            <Input
-              type="text"
-              inputMode="numeric"
-              maxLength={4}
-              value={smsCode}
-              onChange={(e) => setSmsCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
-              disabled={isPending}
-              className="h-20 rounded-3xl neumorphic-inset border-none bg-background px-8 text-3xl font-bold placeholder:text-muted-foreground/30 focus-visible:ring-primary text-center tracking-[0.5em]"
-              placeholder="••••"
-            />
+
+            {!codeExpired && (
+              <>
+                <label className="text-foreground font-semibold px-2">Enter Verification Code</label>
+                <Input
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={4}
+                  value={smsCode}
+                  onChange={(e) => setSmsCode(e.target.value.replace(/\D/g, '').slice(0, 4))}
+                  disabled={isPending}
+                  className="h-20 rounded-3xl neumorphic-inset border-none bg-background px-8 text-3xl font-bold placeholder:text-muted-foreground/30 focus-visible:ring-primary text-center tracking-[0.5em]"
+                  placeholder="••••"
+                />
+              </>
+            )}
           </div>
         )}
 
         {/* Action buttons */}
         <div className="pt-4 space-y-3">
+
+          {/* idle — send first code */}
           {smsStep === 'idle' && (
             <Button
               onClick={handleSendSms}
-              disabled={isPending || !points}
+              disabled={!points}
               className="w-full h-16 rounded-full bg-primary text-primary-foreground text-xl font-bold primary-glow border-none hover:bg-primary/90 disabled:opacity-50"
             >
               <MessageSquare className="w-5 h-5 mr-2" />
@@ -195,12 +313,14 @@ export default function RedeemPoints() {
             </Button>
           )}
 
+          {/* sending spinner */}
           {smsStep === 'sending' && (
             <Button disabled className="w-full h-16 rounded-full bg-primary text-primary-foreground text-xl font-bold border-none opacity-70">
               <Loader2 className="w-6 h-6 animate-spin mr-2" /> Sending Code…
             </Button>
           )}
 
+          {/* awaiting / verifying — verify button + resend (disabled with timer) */}
           {(smsStep === 'awaiting_code' || smsStep === 'verifying') && (
             <>
               <Button
@@ -213,16 +333,39 @@ export default function RedeemPoints() {
                   : <><ShieldCheck className="w-5 h-5 mr-2" /> Verify &amp; Redeem</>
                 }
               </Button>
+
+              {/* Resend is blocked while timer runs — shows remaining time */}
               <Button
                 variant="ghost"
-                onClick={() => { setSmsStep('idle'); setSmsCode(''); }}
-                disabled={isPending}
-                className="w-full h-12 rounded-full text-muted-foreground text-sm"
+                disabled
+                className="w-full h-12 rounded-full text-muted-foreground text-sm opacity-70 cursor-not-allowed"
               >
-                Resend / Change amount
+                <Clock className="w-4 h-4 mr-1.5" />
+                Resend available in {formatCountdown(secsLeft)}
               </Button>
             </>
           )}
+
+          {/* expired — request new code */}
+          {smsStep === 'expired' && (
+            <>
+              <Button
+                onClick={handleSendSms}
+                className="w-full h-16 rounded-full bg-primary text-primary-foreground text-xl font-bold primary-glow border-none hover:bg-primary/90"
+              >
+                <RefreshCw className="w-5 h-5 mr-2" />
+                Request New Code
+              </Button>
+              <Button
+                variant="ghost"
+                onClick={handleReset}
+                className="w-full h-12 rounded-full text-muted-foreground text-sm"
+              >
+                Cancel &amp; go back
+              </Button>
+            </>
+          )}
+
         </div>
       </div>
 

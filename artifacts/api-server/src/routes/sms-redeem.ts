@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { eq } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable } from "@workspace/db";
-import { generatePin, storePin, validatePin, markPinUsed, deletePin, sendSms } from "../lib/sms-verification";
+import { generatePin, storePin, validatePin, markPinUsed, deletePin, sendSms, getPin } from "../lib/sms-verification";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -29,8 +29,26 @@ router.post("/request-redeem-sms", async (req, res) => {
       return res.status(400).json({ error: "Customer has no registered phone number" });
     }
 
+    // Re-use an existing valid pin rather than overwriting it with a new one.
+    // This preserves the full 120-minute window even if the user navigates away
+    // and comes back, and prevents the old code from being silently invalidated.
+    const existing = await getPin(Number(customerId));
+    const now = Date.now();
+    if (existing && !existing.used && existing.expiresAt > now) {
+      return res.json({
+        success: true,
+        reused: true,
+        message: `An active code is still valid for this customer.`,
+        expiresInMinutes: Math.ceil((existing.expiresAt - now) / 60_000),
+        expiresAt: existing.expiresAt,
+      });
+    }
+
     const pin = generatePin();
     await storePin(Number(customerId), pin);
+    // Fetch the stored record to return its exact expiresAt timestamp
+    const stored = await getPin(Number(customerId));
+    const expiresAt = stored?.expiresAt ?? (now + 120 * 60_000);
 
     try {
       await sendSms(phone, pin);
@@ -40,11 +58,13 @@ router.post("/request-redeem-sms", async (req, res) => {
       return res.status(502).json({ error: `SMS delivery failed: ${msg}` });
     }
 
-    const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "60";
+    const expireMin = process.env["SMS_PIN_EXPIRE_MIN"] ?? "120";
     return res.json({
       success: true,
+      reused: false,
       message: `Verification code sent to ${phone.slice(0, 4)}****${phone.slice(-3)}`,
       expiresInMinutes: Number(expireMin),
+      expiresAt,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Internal server error";

@@ -4,8 +4,8 @@ const replitDb = new Database();
 const PIN_PREFIX = "sms_pin:";
 
 function getExpireMs(): number {
-  const mins = parseInt(process.env["SMS_PIN_EXPIRE_MIN"] ?? "10", 10);
-  return Math.min(mins, 10) * 60 * 1000; // hard cap: 10 minutes max
+  const mins = parseInt(process.env["SMS_PIN_EXPIRE_MIN"] ?? "120", 10);
+  return mins * 60 * 1000; // respect env var; default 120 minutes
 }
 
 export interface PinRecord {
