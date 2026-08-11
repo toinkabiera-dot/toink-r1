@@ -1,10 +1,16 @@
 import { Router } from "express";
 import { eq } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable } from "@workspace/db";
-import { generatePin, storePin, validatePin, markPinUsed, deletePin, sendSms, getPin } from "../lib/sms-verification";
+import { generatePin, storePin, validatePin, deletePin, sendSms, getPin } from "../lib/sms-verification";
 import { logger } from "../lib/logger";
 
 const router = Router();
+
+// ── Helper: mask a value for safe logging (shows first char + ***) ────────────
+function maskValue(v: string): string {
+  if (!v || v.length === 0) return "****";
+  return v[0] + "***";
+}
 
 router.post("/request-redeem-sms", async (req, res) => {
   try {
@@ -29,46 +35,59 @@ router.post("/request-redeem-sms", async (req, res) => {
       return res.status(400).json({ error: "Customer has no registered phone number" });
     }
 
-    // Re-use an existing valid pin rather than overwriting it with a new one.
-    // This preserves the full 120-minute window even if the user navigates away
-    // and comes back, and prevents the old code from being silently invalidated.
-    const existing = await getPin(Number(customerId));
-    const now = Date.now();
-    if (existing && !existing.used && existing.expiresAt > now) {
-      return res.json({
-        success: true,
-        reused: true,
-        message: `An active code is still valid for this customer.`,
-        expiresInSeconds: Math.ceil((existing.expiresAt - now) / 1000),
-        expiresAt: existing.expiresAt,
-      });
+    // Always generate a fresh OTP on every request.
+    // Never reuse an existing code — the user might have lost/missed the previous SMS,
+    // which is exactly why they are requesting again.
+    // Overwriting the old record means only the newest code is ever valid.
+    const pin = generatePin();
+    const expireSec = parseInt(process.env["SMS_PIN_EXPIRE_SEC"] ?? "120", 10);
+
+    await storePin(Number(customerId), pin);
+
+    // Verify the store succeeded by reading the record back immediately.
+    // If this returns null or a different pin, something went wrong with the DB.
+    const stored = await getPin(Number(customerId));
+    if (!stored) {
+      logger.error({ customerId: Number(customerId) }, "[OTP] store verification failed — record missing after write");
+      return res.status(500).json({ error: "Failed to store verification code. Please try again." });
+    }
+    if (stored.pin !== pin) {
+      // Another concurrent request overwrote our pin between store and verify.
+      // Return an error so the user can retry rather than sending a code that won't match.
+      logger.error(
+        { customerId: Number(customerId), stored: maskValue(stored.pin), expected: maskValue(pin) },
+        "[OTP] store verification failed — concurrent write detected",
+      );
+      return res.status(409).json({ error: "Concurrent OTP request detected. Please try again." });
     }
 
-    const pin = generatePin();
-    await storePin(Number(customerId), pin);
-    // Fetch the stored record to return its exact expiresAt timestamp
-    const stored = await getPin(Number(customerId));
-    const expiresAt = stored?.expiresAt ?? (now + 120 * 60_000);
+    logger.info(
+      { customerId: Number(customerId), expireSec, expiresAt: stored.expiresAt },
+      "[OTP] code generated and stored successfully",
+    );
 
+    // Send AFTER storage is confirmed. If SMS fails, delete the stored record so the
+    // user is not left with a code they cannot receive.
     try {
       await sendSms(phone, pin);
     } catch (err) {
+      await deletePin(Number(customerId)); // clean up — user cannot receive the code
       const msg = err instanceof Error ? err.message : "SMS send failed";
-      logger.error({ err }, "Failed to send SMS");
+      logger.error({ err, customerId: Number(customerId) }, "[OTP] SMS delivery failed — record deleted");
       return res.status(502).json({ error: `SMS delivery failed: ${msg}` });
     }
 
-    const expireSec = process.env["SMS_PIN_EXPIRE_SEC"] ?? "120";
+    logger.info({ customerId: Number(customerId) }, "[OTP] SMS delivered successfully");
+
     return res.json({
       success: true,
-      reused: false,
       message: `Verification code sent to ${phone.slice(0, 4)}****${phone.slice(-3)}`,
-      expiresInSeconds: Number(expireSec),
-      expiresAt,
+      expiresInSeconds: expireSec,
+      expiresAt: stored.expiresAt,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : "Internal server error";
-    logger.error({ err }, "Unhandled error in request-redeem-sms");
+    logger.error({ err }, "[OTP] Unhandled error in request-redeem-sms");
     if (!res.headersSent) {
       return res.status(500).json({ error: msg });
     }
@@ -89,7 +108,19 @@ router.post("/confirm-redeem", async (req, res) => {
     return res.status(400).json({ error: "Missing required fields" });
   }
 
-  const result = await validatePin(Number(customerId), String(pin).trim());
+  const submittedPin = String(pin).trim();
+  const result = await validatePin(Number(customerId), submittedPin);
+
+  // Log the outcome (reason only — no raw OTP values in logs)
+  logger.info(
+    {
+      customerId: Number(customerId),
+      valid: result.valid,
+      reason: result.valid ? "ok" : result.reason,
+      submittedMasked: maskValue(submittedPin),
+    },
+    "[OTP] confirm-redeem validation result",
+  );
 
   if (!result.valid) {
     const messages: Record<string, string> = {
@@ -104,7 +135,7 @@ router.post("/confirm-redeem", async (req, res) => {
     });
   }
 
-  await deletePin(Number(customerId)); // delete immediately — never kept after successful use
+  await deletePin(Number(customerId)); // delete immediately — single-use
 
   const customers = await db
     .select()
@@ -144,6 +175,11 @@ router.post("/confirm-redeem", async (req, res) => {
     .from(staffTable)
     .where(eq(staffTable.id, Number(staffId)))
     .limit(1);
+
+  logger.info(
+    { customerId: Number(customerId), pointsToRedeem: Number(pointsToRedeem), balanceAfter },
+    "[OTP] redemption completed successfully",
+  );
 
   return res.json({
     transaction: {

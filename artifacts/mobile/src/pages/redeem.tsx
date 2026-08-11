@@ -76,6 +76,11 @@ export default function RedeemPoints() {
   const [secsLeft, setSecsLeft] = useState(0);
   const timerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
+  // In-flight guards — prevents concurrent fetch calls from rapid double-clicks.
+  // Using refs (not state) so the guard is synchronous and never stale.
+  const isSendingRef = useRef(false);
+  const isVerifyingRef = useRef(false);
+
   const { data: customer } = useGetCustomer(customerId, {
     query: { enabled: !!customerId, queryKey: getGetCustomerQueryKey(customerId) },
   });
@@ -118,16 +123,23 @@ export default function RedeemPoints() {
     return () => { if (timerRef.current) clearInterval(timerRef.current); };
   }, [expiresAt, startTimer]);
 
-  // ── Send (or reuse) SMS code ─────────────────────────────────────────────────
+  // ── Send fresh SMS code ───────────────────────────────────────────────────────
   const handleSendSms = async () => {
+    // Synchronous in-flight guard — blocks concurrent calls from rapid double-clicks
+    // before React re-renders the disabled button state.
+    if (isSendingRef.current) return;
+    isSendingRef.current = true;
+
     const staff = getStaffSession();
-    if (!station || !staff) { setShowPin(true); return; }
+    if (!station || !staff) { isSendingRef.current = false; setShowPin(true); return; }
 
     if (!points || isNaN(Number(points)) || Number(points) <= 0) {
+      isSendingRef.current = false;
       toast({ title: 'Invalid amount', description: 'Please enter a valid points amount.', variant: 'destructive' });
       return;
     }
     if (customer && Number(points) > customer.points) {
+      isSendingRef.current = false;
       toast({ title: 'Insufficient points', description: `Customer only has ${customer.points} points.`, variant: 'destructive' });
       return;
     }
@@ -135,34 +147,34 @@ export default function RedeemPoints() {
     setSmsStep('sending');
     try {
       const result = await requestSmsCode(customerId);
+      // Use the exact expiresAt from the server — it knows the actual expiry time.
       const ts = result.expiresAt ?? (Date.now() + (result.expiresInSeconds ?? 120) * 1000);
       setExpiresAt(ts);
       sessionStorage.setItem(SS_KEY(customerId), String(ts));
       setSmsStep('awaiting_code');
-
-      if (result.reused) {
-        toast({
-          title: 'Code Already Active',
-          description: `A code is still valid for this customer (${result.expiresInSeconds} sec remaining). Ask them to check their phone.`,
-        });
-      } else {
-        toast({
-          title: 'Code Sent',
-          description: `A 4-digit verification code was sent to the customer's phone. Valid for ${result.expiresInSeconds ?? 120} seconds.`,
-        });
-      }
+      toast({
+        title: 'Code Sent',
+        description: `A 4-digit verification code was sent to the customer's phone. Valid for ${result.expiresInSeconds ?? 120} seconds.`,
+      });
     } catch (e) {
       setSmsStep('idle');
       toast({ title: 'SMS Failed', description: e instanceof Error ? e.message : 'Could not send verification code.', variant: 'destructive' });
+    } finally {
+      isSendingRef.current = false;
     }
   };
 
   // ── Verify and redeem ────────────────────────────────────────────────────────
   const handleVerifyAndRedeem = async () => {
+    // Synchronous in-flight guard — blocks double-submission before React re-render.
+    if (isVerifyingRef.current) return;
+    isVerifyingRef.current = true;
+
     const staff = getStaffSession();
-    if (!station || !staff) { setShowPin(true); return; }
+    if (!station || !staff) { isVerifyingRef.current = false; setShowPin(true); return; }
 
     if (!smsCode || smsCode.trim().length !== 4) {
+      isVerifyingRef.current = false;
       toast({ title: 'Invalid code', description: 'Please enter the 4-digit code received via SMS.', variant: 'destructive' });
       return;
     }
@@ -184,16 +196,20 @@ export default function RedeemPoints() {
     } catch (e) {
       setSmsStep('awaiting_code');
       const raw = e instanceof Error ? e.message : 'Verification failed.';
-      // Humanise server error messages
+      // Map server reason codes → user-friendly messages
       const friendlyMsg =
         raw.includes('mismatch') || raw.includes('Invalid verification')
-          ? 'Invalid or Expired Code. Please check the SMS and try again.'
+          ? 'Invalid code. Please re-read the SMS and try again.'
           : raw.includes('expired') || raw.includes('Expired')
           ? 'The code has expired. Please request a new one.'
           : raw.includes('not found') || raw.includes('No verification')
           ? 'No active code found. Please request a new one.'
+          : raw.includes('already been used')
+          ? 'This code was already used. Please request a new one.'
           : raw;
       toast({ title: 'Verification Failed', description: friendlyMsg, variant: 'destructive' });
+    } finally {
+      isVerifyingRef.current = false;
     }
   };
 

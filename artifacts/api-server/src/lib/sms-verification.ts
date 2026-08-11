@@ -62,10 +62,37 @@ export async function validatePin(
   pin: string,
 ): Promise<PinValidationResult> {
   const record = await getPin(customerId);
-  if (!record) return { valid: false, reason: "not_found" };
-  if (record.used) return { valid: false, reason: "used" };
-  if (Date.now() > record.expiresAt) return { valid: false, reason: "expired" };
-  if (record.pin !== pin) return { valid: false, reason: "mismatch" };
+  const now = Date.now();
+
+  if (!record) {
+    console.info(`[OTP] validate cid=${customerId} → not_found`);
+    return { valid: false, reason: "not_found" };
+  }
+
+  const ageMs = now - record.createdAt;
+  const remainMs = record.expiresAt - now;
+
+  // Mask stored & submitted pins for log safety (first digit + ***)
+  const maskPin = (p: string) => (p?.length ? p[0] + "***" : "????");
+
+  if (record.used) {
+    console.info(`[OTP] validate cid=${customerId} → used  age=${Math.round(ageMs / 1000)}s`);
+    return { valid: false, reason: "used" };
+  }
+  if (now > record.expiresAt) {
+    console.info(`[OTP] validate cid=${customerId} → expired  age=${Math.round(ageMs / 1000)}s  overdue=${Math.round(-remainMs / 1000)}s`);
+    return { valid: false, reason: "expired" };
+  }
+  if (record.pin !== pin) {
+    // Logs whether the first character matches — enough to detect off-by-one/trim issues
+    // without exposing the full code.
+    console.info(
+      `[OTP] validate cid=${customerId} → mismatch  stored=${maskPin(record.pin)}  submitted=${maskPin(pin)}  firstCharMatch=${record.pin[0] === pin[0]}  lengthMatch=${record.pin.length === pin.length}  age=${Math.round(ageMs / 1000)}s`,
+    );
+    return { valid: false, reason: "mismatch" };
+  }
+
+  console.info(`[OTP] validate cid=${customerId} → valid  age=${Math.round(ageMs / 1000)}s  remain=${Math.round(remainMs / 1000)}s`);
   return { valid: true };
 }
 
