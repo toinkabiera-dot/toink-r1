@@ -14,7 +14,7 @@ interface LayoutProps {
 
 export function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
-  const { isMaster, permissions, logout } = useAuth();
+  const { isMaster, permissions, logout, fullName } = useAuth();
   const [refreshSpinning, setRefreshSpinning] = useState(false);
   const [accountSheetOpen, setAccountSheetOpen] = useState(false);
   const [accountGroupOpen, setAccountGroupOpen] = useState(false);
@@ -191,7 +191,7 @@ export function Layout({ children }: LayoutProps) {
             <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain shrink-0" />
             <div className="min-w-0">
               <h1 className="text-sm font-bold text-foreground whitespace-nowrap leading-tight">R1 Loyalty</h1>
-              <p className="text-[10px] text-muted-foreground whitespace-nowrap">HQ Admin</p>
+              <p className="text-[10px] text-muted-foreground whitespace-nowrap">{fullName}</p>
             </div>
           </div>
 
