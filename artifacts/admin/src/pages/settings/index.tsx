@@ -875,7 +875,7 @@ function QrAccessSection() {
     },
     {
       label: "Mobile Web",
-      url: `${origin}/`,
+      url: `${origin}/mobile/`,
       emoji: "📱",
     },
     {
