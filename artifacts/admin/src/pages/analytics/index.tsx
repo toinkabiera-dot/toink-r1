@@ -2,19 +2,9 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { Layout } from "@/components/layout";
+import { TradingPerformanceChart } from "@/components/TradingPerformanceChart";
 import { useGetAdminAnalytics } from "@workspace/api-client-react";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
-import {
-  ComposedChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  Legend,
-  ResponsiveContainer,
-  Cell,
-} from "recharts";
 import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check } from "lucide-react";
 
 // ─── Color palette for stations ───────────────────────────────────────────────
@@ -70,40 +60,6 @@ function SummaryCard({
       </div>
     </div>
   );
-}
-
-// ─── Custom Tooltip ───────────────────────────────────────────────────────────
-function CustomTooltip({ active, payload, label }: {
-  active?: boolean; payload?: Array<{ name: string; value: number; color: string; dataKey: string }>; label?: string;
-}) {
-  if (!active || !payload?.length) return null;
-  return (
-    <div className="neumorphic rounded-2xl p-3 text-xs bg-background shadow-xl min-w-[160px]">
-      <p className="font-bold text-foreground mb-2 border-b border-border/40 pb-1">{label}</p>
-      {payload.map((entry, i) => (
-        <div key={i} className="flex items-center justify-between gap-3 py-0.5">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: entry.color }} />
-            <span className="text-muted-foreground">{entry.name}</span>
-          </span>
-          <span className="font-bold text-foreground">
-            {entry.dataKey === "totalSales" || entry.dataKey.endsWith("_sales")
-              ? fmtLiters(entry.value)
-              : entry.dataKey === "newCustomers" || entry.dataKey.endsWith("_customers")
-              ? fmtCount(entry.value)
-              : fmtPts(entry.value)}
-          </span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-// ─── Y-Axis tick formatter ────────────────────────────────────────────────────
-function axisFmt(v: number): string {
-  if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(1)}M`;
-  if (v >= 1_000) return `${(v / 1_000).toFixed(0)}K`;
-  return String(Math.round(v));
 }
 
 // ─── Preset helpers ───────────────────────────────────────────────────────────
@@ -182,8 +138,6 @@ export default function Analytics() {
   const { data, isLoading } = useGetAdminAnalytics(queryParams, {
     query: { queryKey: ["admin-analytics", queryParams], refetchOnWindowFocus: false },
   });
-
-  const chartKey = `${selectedStationId}-${from}-${to}-${granularity}`;
 
   const chartData = useMemo(() => {
     if (!data?.series?.length) return [];
@@ -438,134 +392,20 @@ export default function Analytics() {
             <div className="h-80 flex items-center justify-center">
               <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
             </div>
-          ) : chartData.length === 0 ? (
-            <div className="h-80 flex flex-col items-center justify-center text-muted-foreground">
-              <Droplets className="w-12 h-12 mb-3 opacity-20" />
-              <p className="font-semibold">No data for this period</p>
-              <p className="text-xs mt-1">Try adjusting the filters</p>
-            </div>
           ) : (
-            <ResponsiveContainer key={chartKey} width="100%" height={380}>
-              <ComposedChart data={chartData} margin={{ top: 24, right: 32, left: 8, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.06)" vertical={false} />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 11, fontWeight: 600, fill: "#9CA3AF" }}
-                  axisLine={false}
-                  tickLine={false}
-                  interval="preserveStartEnd"
-                />
-                <YAxis
-                  yAxisId="money"
-                  orientation="left"
-                  tickFormatter={axisFmt}
-                  tick={{ fontSize: 10, fill: "#06B6D4" }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={52}
-                />
-                <YAxis
-                  yAxisId="pts"
-                  orientation="right"
-                  tickFormatter={axisFmt}
-                  tick={{ fontSize: 10, fill: "#9CA3AF" }}
-                  axisLine={false}
-                  tickLine={false}
-                  width={52}
-                />
-                <YAxis
-                  yAxisId="cust"
-                  orientation="right"
-                  tickFormatter={axisFmt}
-                  tick={{ fontSize: 10, fill: "#3B82F6" }}
-                  axisLine={false}
-                  tickLine={false}
-                  hide
-                />
-                <Tooltip content={<CustomTooltip />} />
-
-                {/* Grand total lines */}
-                {!hiddenSeries["totalSales"] && (
-                  <Line
-                    yAxisId="money"
-                    type="monotone"
-                    dataKey="totalSales"
-                    name="Total Liters"
-                    stroke="#06B6D4"
-                    strokeWidth={2.5}
-                    dot={{ r: 4, fill: "#06B6D4", strokeWidth: 2, stroke: "#fff" }}
-                    activeDot={{ r: 6 }}
-                    animationDuration={800}
-                    animationEasing="ease-in-out"
-                  />
+            <>
+              <TradingPerformanceChart
+                key={Object.entries(hiddenSeries).filter(([, isHidden]) => isHidden).map(([key]) => key).sort().join("|")}
+                data={chartData}
+                hiddenSeries={hiddenSeries}
+                stationNames={Object.fromEntries(
+                  (data?.stationSeries ?? []).map(st => [String(st.stationId), st.stationName]),
                 )}
-                {!hiddenSeries["totalPointsIssued"] && (
-                  <Line
-                    yAxisId="pts"
-                    type="monotone"
-                    dataKey="totalPointsIssued"
-                    name="Points Issued"
-                    stroke="#10B981"
-                    strokeWidth={2.5}
-                    dot={{ r: 4, fill: "#10B981", strokeWidth: 2, stroke: "#fff" }}
-                    activeDot={{ r: 6 }}
-                    animationDuration={800}
-                    animationEasing="ease-in-out"
-                  />
+                stationColors={Object.fromEntries(
+                  (data?.stationSeries ?? []).map((st, index) => [String(st.stationId), STATION_COLORS[index % STATION_COLORS.length]]),
                 )}
-
-                {/* Lines */}
-                {!hiddenSeries["totalPointsRedeemed"] && (
-                  <Line
-                    yAxisId="pts"
-                    type="monotone"
-                    dataKey="totalPointsRedeemed"
-                    name="Points Redeemed"
-                    stroke="#F59E0B"
-                    strokeWidth={2.5}
-                    dot={{ r: 4, fill: "#F59E0B", strokeWidth: 2, stroke: "#fff" }}
-                    activeDot={{ r: 6 }}
-                    animationDuration={800}
-                    animationEasing="ease-in-out"
-                  />
-                )}
-                {!hiddenSeries["newCustomers"] && (
-                  <Line
-                    yAxisId="cust"
-                    type="monotone"
-                    dataKey="newCustomers"
-                    name="New Customers"
-                    stroke="#3B82F6"
-                    strokeWidth={2.5}
-                    dot={{ r: 4, fill: "#3B82F6", strokeWidth: 2, stroke: "#fff" }}
-                    activeDot={{ r: 6 }}
-                    animationDuration={800}
-                    animationEasing="ease-in-out"
-                    strokeDasharray="5 3"
-                  />
-                )}
-
-                {/* Per-station overlay lines (All Stations mode only) */}
-                {!selectedStationId &&
-                  (data?.stationSeries ?? []).map((st, idx) => (
-                    <Line
-                      key={`st-${st.stationId}`}
-                      yAxisId="money"
-                      type="monotone"
-                      dataKey={`st_${st.stationId}_sales`}
-                      name={st.stationName}
-                      stroke={STATION_COLORS[idx % STATION_COLORS.length]}
-                      strokeWidth={1.5}
-                      dot={false}
-                      activeDot={{ r: 4 }}
-                      animationDuration={700}
-                      animationEasing="ease-in-out"
-                      opacity={0.7}
-                      hide={hiddenSeries[`st_${st.stationId}_sales`]}
-                    />
-                  ))}
-              </ComposedChart>
-            </ResponsiveContainer>
+              />
+            </>
           )}
         </div>
 

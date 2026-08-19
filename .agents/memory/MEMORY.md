@@ -9,3 +9,4 @@
 - [New-features routes already complete](new-features-routes.md) — all 5 new tables have full CRUD + public endpoints in artifacts/api-server/src/routes/new-features.ts; do not duplicate.
 - [Fuel Level & Shift Log module](fuel-level-module.md) — new module added without touching existing code; offline sync, SVG gauges, shift auto-fill patterns.
 - [Imported monorepo setup](imported-monorepo-setup.md) — imported pnpm workspaces may have no dependencies or dev schema; install from lockfile and push the existing Drizzle schema before testing.
+- [Lightweight Charts conditional scales](lightweight-charts-conditional-scales.md) — only configure custom price scales that have visible series; hidden legend states remove unused scales.

@@ -617,9 +617,9 @@ function RewardsTab() {
                   </span>
                 </div>
 
-                {/* ── Square image area — full display, no cropping ── */}
+                {/* ── Natural image area — height follows the image's intrinsic ratio ── */}
                 <div
-                  className="w-full aspect-square relative overflow-hidden bg-gray-900 cursor-zoom-in select-none"
+                  className="reward-media-frame"
                   onClick={() => r.imageUrl && setZoomedImg({ src: r.imageUrl, alt: r.name, pts: r.pointsRequired })}
                 >
                   {r.imageUrl ? (
@@ -628,13 +628,13 @@ function RewardsTab() {
                       <img
                         src={r.imageUrl}
                         aria-hidden
-                        className="absolute inset-0 w-full h-full object-cover scale-110 blur-2xl opacity-35 pointer-events-none select-none"
+                        className="reward-media-backdrop"
                       />
                       {/* Main image — fully contained, no crop */}
                       <img
                         src={r.imageUrl}
                         alt={r.name}
-                        className="relative z-10 w-full h-full object-contain transition-transform duration-300 active:scale-95"
+                        className="reward-media-image transition-transform duration-300 active:scale-95"
                       />
                       {/* Points pill floating on image */}
                       <div className="absolute top-3 left-3 z-20 bg-black/55 backdrop-blur-md rounded-full px-3 py-1.5 flex items-center gap-1.5">
@@ -649,7 +649,7 @@ function RewardsTab() {
                       </div>
                     </>
                   ) : (
-                    <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 text-white/50">
+                    <div className="flex flex-col items-center justify-center gap-3 py-20 text-white/50">
                       <span className="text-6xl">🎁</span>
                       <span className="font-semibold text-sm">No image yet</span>
                     </div>

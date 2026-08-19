@@ -11,16 +11,13 @@ import {
 } from "@workspace/api-client-react";
 import { useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
+import { TradingSalesChart } from "@/components/TradingSalesChart";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Users, Store, Activity, Droplets, AlertTriangle,
   TrendingUp, TrendingDown, User, Fuel, MapPin, Clock,
   Calendar, ChevronDown, Filter, Flame, Zap, Gauge,
 } from "lucide-react";
-import {
-  ComposedChart, Line, XAxis, YAxis, Tooltip,
-  ResponsiveContainer, CartesianGrid, Legend,
-} from "recharts";
 
 // ─── Animated integer span (for inline use) ───────────────────────────────────
 function AnimatedInt({ value, className }: { value: number; className?: string }) {
@@ -116,29 +113,6 @@ function fmtL(v: number) {
   if (v >= 1_000_000) return `${(v / 1_000_000).toFixed(2)}M L`;
   if (v >= 1_000)     return `${(v / 1_000).toFixed(2)}K L`;
   return `${v.toFixed(2)} L`;
-}
-
-// ─── Fuel chart custom tooltip ────────────────────────────────────────────────
-function FuelTooltip({ active, payload, label }: any) {
-  if (!active || !payload?.length) return null;
-  const dt = label ? new Date(label) : null;
-  const dateStr = dt
-    ? dt.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })
-    : label;
-  return (
-    <div className="bg-card border border-border/50 rounded-2xl shadow-2xl p-3 text-xs min-w-[160px]">
-      <p className="font-bold text-foreground mb-2 pb-1 border-b border-border/40">{dateStr}</p>
-      {payload.map((entry: any) => (
-        <div key={entry.dataKey} className="flex items-center justify-between gap-4 py-0.5">
-          <span className="flex items-center gap-1.5">
-            <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ background: entry.color }} />
-            <span className="text-muted-foreground capitalize">{entry.name}</span>
-          </span>
-          <span className="font-bold text-foreground">{Number(entry.value).toFixed(2)} L</span>
-        </div>
-      ))}
-    </div>
-  );
 }
 
 // ─── Fuel KPI card — animated, shows real earned points ──────────────────────
@@ -463,12 +437,6 @@ export default function Dashboard() {
     }));
   }, [dashboard]);
 
-  const fmtXTick = (d: string) => {
-    if (!d) return "";
-    const dt = new Date(d + "T00:00:00Z");
-    return dt.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-  };
-
   return (
     <Layout>
       <div className="flex flex-col gap-8">
@@ -621,48 +589,8 @@ export default function Dashboard() {
 
           {loadingDashboard ? (
             <Skeleton className="h-56 w-full rounded-2xl" />
-          ) : chartData.length === 0 ? (
-            <div className="h-56 flex items-center justify-center text-muted-foreground flex-col gap-2">
-              <Fuel className="w-8 h-8 opacity-30" />
-              <p className="text-sm">No sales data for the last 30 days</p>
-            </div>
           ) : (
-            <ResponsiveContainer width="100%" height={240}>
-              <ComposedChart data={chartData} margin={{ top: 4, right: 8, left: 0, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(0,0,0,0.06)" vertical={false} />
-                <XAxis
-                  dataKey="date"
-                  tickFormatter={fmtXTick}
-                  tick={{ fontSize: 10, fill: "hsl(215 14% 34%)" }}
-                  axisLine={false}
-                  tickLine={false}
-                  interval="preserveStartEnd"
-                />
-                <YAxis
-                  tick={{ fontSize: 10, fill: "hsl(215 14% 34%)" }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={v => v >= 1000 ? `${(v / 1000).toFixed(0)}K` : String(v)}
-                  width={40}
-                />
-                <Tooltip content={<FuelTooltip />} />
-                <Line
-                  type="monotone" dataKey="unleaded" name="Unleaded"
-                  stroke="#22c55e" strokeWidth={2} dot={false}
-                  activeDot={{ r: 5, strokeWidth: 0 }}
-                />
-                <Line
-                  type="monotone" dataKey="premium" name="Premium"
-                  stroke="#ef4444" strokeWidth={2} dot={false}
-                  activeDot={{ r: 5, strokeWidth: 0 }}
-                />
-                <Line
-                  type="monotone" dataKey="diesel" name="Diesel"
-                  stroke="#fbbf24" strokeWidth={2} dot={false}
-                  activeDot={{ r: 5, strokeWidth: 0 }}
-                />
-              </ComposedChart>
-            </ResponsiveContainer>
+            <TradingSalesChart data={chartData} />
           )}
         </div>
 
