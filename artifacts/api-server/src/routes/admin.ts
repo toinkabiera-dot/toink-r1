@@ -507,6 +507,116 @@ router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
   return res.json(rows);
 });
 
+// ── Master-only transaction reversal (dashboard Live Feed) ──────────────────
+// Deletes one ledger row and applies its exact inverse to the customer's current
+// points. Historical balanceAfter values are intentionally left untouched.
+router.delete("/admin/transactions/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const transactionId = Number(req.params.id);
+  if (!Number.isInteger(transactionId) || transactionId <= 0) {
+    return res.status(400).json({ error: "A valid transaction ID is required" });
+  }
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      const [transactionRow] = await tx
+        .select({
+          id: transactionsTable.id,
+          customerId: transactionsTable.customerId,
+          type: transactionsTable.type,
+          pointsEarned: transactionsTable.pointsEarned,
+          stationId: transactionsTable.stationId,
+          createdAt: transactionsTable.createdAt,
+        })
+        .from(transactionsTable)
+        .where(eq(transactionsTable.id, transactionId))
+        .limit(1);
+
+      if (!transactionRow) return { kind: "not_found" as const };
+
+      const [customer] = await tx
+        .select({
+          id: customersTable.id,
+          fullName: customersTable.fullName,
+        })
+        .from(customersTable)
+        .where(eq(customersTable.id, transactionRow.customerId))
+        .limit(1);
+
+      if (!customer) return { kind: "customer_not_found" as const };
+
+      // Delete first so concurrent delete requests cannot each reverse the same
+      // transaction. The enclosing database transaction rolls this back if a
+      // later point update or audit insert fails.
+      const [deletedTransaction] = await tx
+        .delete(transactionsTable)
+        .where(eq(transactionsTable.id, transactionId))
+        .returning({ id: transactionsTable.id });
+
+      if (!deletedTransaction) return { kind: "not_found" as const };
+
+      // pointsEarned is positive for earn and negative for redeem. Subtracting
+      // it always applies the exact inverse adjustment to the current balance.
+      const [updatedCustomer] = await tx
+        .update(customersTable)
+        .set({
+          points: sql`${customersTable.points} - ${transactionRow.pointsEarned}`,
+          lastUpdatedDate: new Date(),
+        })
+        .where(eq(customersTable.id, customer.id))
+        .returning({ points: customersTable.points });
+
+      if (!updatedCustomer) {
+        throw new Error("Customer point balance could not be updated");
+      }
+
+      const pointsAdjustment = -transactionRow.pointsEarned;
+      await tx.insert(auditLogTable).values({
+        accountId: req.admin!.adminId,
+        accountUsername: req.admin!.username,
+        action: "delete_transaction",
+        entityType: "transaction",
+        entityIds: JSON.stringify([transactionRow.id]),
+        details: JSON.stringify({
+          customerId: customer.id,
+          customerName: customer.fullName,
+          stationId: transactionRow.stationId,
+          transactionType: transactionRow.type,
+          transactionCreatedAt: transactionRow.createdAt,
+          deletedPoints: transactionRow.pointsEarned,
+          pointsAdjustment,
+          newBalance: updatedCustomer.points,
+        }),
+      });
+
+      return {
+        kind: "deleted" as const,
+        customerId: customer.id,
+        customerName: customer.fullName,
+        pointsAdjustment,
+        newBalance: updatedCustomer.points,
+      };
+    });
+
+    if (result.kind === "not_found") {
+      return res.status(404).json({ error: "Transaction not found or was already deleted" });
+    }
+    if (result.kind === "customer_not_found") {
+      return res.status(409).json({ error: "The transaction's customer no longer exists" });
+    }
+
+    return res.json({
+      deleted: true,
+      transactionId,
+      customerId: result.customerId,
+      pointsAdjustment: result.pointsAdjustment,
+      newBalance: result.newBalance,
+    });
+  } catch (error) {
+    logger.error({ err: error, transactionId }, "Failed to delete transaction");
+    return res.status(500).json({ error: "Transaction could not be deleted. No changes were made." });
+  }
+});
+
 router.get("/admin/stations/summary", async (_req, res) => {
   const todayStart = currentBusinessDayStart();
 

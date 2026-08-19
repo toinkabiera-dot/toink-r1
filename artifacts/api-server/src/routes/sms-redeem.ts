@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { eq } from "drizzle-orm";
+import { and, eq, gte, sql } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable } from "@workspace/db";
 import { generatePin, storePin, validatePin, deletePin, sendSms, sendSmsMessage, getPin } from "../lib/sms-verification";
 import { logger } from "../lib/logger";
@@ -142,39 +142,51 @@ router.post("/confirm-redeem", async (req, res) => {
 
   await deletePin(Number(customerId)); // delete immediately — single-use
 
-  const customers = await db
-    .select()
-    .from(customersTable)
-    .where(eq(customersTable.id, Number(customerId)))
-    .limit(1);
+  const redemption = await db.transaction(async (tx) => {
+    const redemptionAmount = Number(pointsToRedeem);
+    const [customer] = await tx
+      .update(customersTable)
+      .set({
+        points: sql`${customersTable.points} - ${redemptionAmount}`,
+        lastUpdatedDate: new Date(),
+      })
+      .where(and(
+        eq(customersTable.id, Number(customerId)),
+        gte(customersTable.points, redemptionAmount),
+      ))
+      .returning();
 
-  if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
-  const customer = customers[0];
+    if (!customer) {
+      const [existingCustomer] = await tx
+        .select({ id: customersTable.id })
+        .from(customersTable)
+        .where(eq(customersTable.id, Number(customerId)))
+        .limit(1);
+      return existingCustomer ? { kind: "insufficient" as const } : { kind: "not_found" as const };
+    }
 
-  if (customer.points < Number(pointsToRedeem)) {
-    return res.status(400).json({ error: "Insufficient points" });
-  }
+    const [transaction] = await tx
+      .insert(transactionsTable)
+      .values({
+        stationId: Number(stationId),
+        customerId: Number(customerId),
+        staffId: Number(staffId),
+        type: "redeem",
+        fuelType: null,
+        amount: null,
+        pointsEarned: -redemptionAmount,
+        balanceAfter: customer.points,
+        source: "mobile_otp", // SMS-verified mobile-web redemption
+      })
+      .returning();
 
-  const balanceAfter = customer.points - Number(pointsToRedeem);
-  await db
-    .update(customersTable)
-    .set({ points: balanceAfter })
-    .where(eq(customersTable.id, Number(customerId)));
+    return { kind: "redeemed" as const, customer, transaction };
+  });
 
-  const [transaction] = await db
-    .insert(transactionsTable)
-    .values({
-      stationId: Number(stationId),
-      customerId: Number(customerId),
-      staffId: Number(staffId),
-      type: "redeem",
-      fuelType: null,
-      amount: null,
-      pointsEarned: -Number(pointsToRedeem),
-      balanceAfter,
-      source: "mobile_otp", // SMS-verified mobile-web redemption
-    })
-    .returning();
+  if (redemption.kind === "not_found") return res.status(404).json({ error: "Customer not found" });
+  if (redemption.kind === "insufficient") return res.status(400).json({ error: "Insufficient points" });
+  const { customer, transaction } = redemption;
+  const balanceAfter = customer.points;
 
   const staffRow = await db
     .select({ fullName: staffTable.fullName })

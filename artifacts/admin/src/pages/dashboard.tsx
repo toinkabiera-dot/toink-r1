@@ -9,14 +9,25 @@ import {
   getGetStationsSummaryQueryKey,
   useListStations,
 } from "@workspace/api-client-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
 import { TradingSalesChart } from "@/components/TradingSalesChart";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useToast } from "@/hooks/use-toast";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import {
   Users, Store, Activity, Droplets, AlertTriangle,
   TrendingUp, TrendingDown, User, Fuel, MapPin, Clock,
-  Calendar, ChevronDown, Filter, Flame, Zap, Gauge,
+  Calendar, ChevronDown, Filter, Flame, Zap, Gauge, Trash2,
 } from "lucide-react";
 
 // ─── Animated integer span (for inline use) ───────────────────────────────────
@@ -177,6 +188,11 @@ function LiveFeed() {
   const [stationDropOpen, setStationDropOpen] = useState(false);
   const [feedStationId, setFeedStationId]     = useState<number | undefined>(undefined);
   const [datePreset, setDatePreset]           = useState<DatePreset>("today");
+  const [deleteTarget, setDeleteTarget]       = useState<any | null>(null);
+  const [isDeleting, setIsDeleting]           = useState(false);
+  const { isMaster, token } = useAuth();
+  const queryClient = useQueryClient();
+  const { toast } = useToast();
 
   const { data: allStationsFeed = [] } = useListStations();
   const stations = scopeStations(allStationsFeed);
@@ -202,6 +218,40 @@ function LiveFeed() {
     const allowed = new Set(allowedStationIds());
     return rawFeed.filter(tx => allowed.has(tx.stationId));
   }, [rawFeed]);
+
+  async function handleDeleteTransaction() {
+    if (!deleteTarget || !token) return;
+    setIsDeleting(true);
+    try {
+      const response = await fetch(`/api/admin/transactions/${deleteTarget.id}`, {
+        method: "DELETE",
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const body = await response.json().catch(() => ({}));
+      if (!response.ok) throw new Error(body.error || "Transaction could not be deleted");
+
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-feed"] }),
+        queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetStationsSummaryQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: ["admin-fuel-stats"] }),
+      ]);
+
+      toast({
+        title: "Transaction deleted",
+        description: `${deleteTarget.customerName || "Customer"}'s balance was adjusted by ${body.pointsAdjustment > 0 ? "+" : ""}${body.pointsAdjustment} points.`,
+      });
+      setDeleteTarget(null);
+    } catch (error) {
+      toast({
+        title: "Delete failed",
+        description: error instanceof Error ? error.message : "Transaction could not be deleted",
+        variant: "destructive",
+      });
+    } finally {
+      setIsDeleting(false);
+    }
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -341,6 +391,18 @@ function LiveFeed() {
                     Bal: <span className="font-medium text-foreground">{tx.balanceAfter} pts</span>
                   </span>
                 </div>
+                {isMaster && (
+                  <div className="mt-2.5 pt-2 border-t border-current/10 flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(tx)}
+                      className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-red-600 hover:bg-red-100/80 transition-colors"
+                    >
+                      <Trash2 size={12} />
+                      Delete
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })
@@ -352,6 +414,37 @@ function LiveFeed() {
           </div>
         )}
       </div>
+
+      <AlertDialog
+        open={!!deleteTarget}
+        onOpenChange={(open) => {
+          if (!open && !isDeleting) setDeleteTarget(null);
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete this transaction?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This permanently removes the {deleteTarget?.type === "earn" ? "earn" : "redemption"} transaction for{" "}
+              <span className="font-semibold text-foreground">{deleteTarget?.customerName || "this customer"}</span>.
+              Their current point balance will be adjusted by the exact inverse amount. Historical transaction balances will not be changed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={isDeleting}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              disabled={isDeleting}
+              onClick={(event) => {
+                event.preventDefault();
+                void handleDeleteTransaction();
+              }}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {isDeleting ? "Deleting…" : "Delete transaction"}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   );
 }

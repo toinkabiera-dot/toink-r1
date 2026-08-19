@@ -61,28 +61,37 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
     }
   }
 
-  const customers = await db.select().from(customersTable).where(eq(customersTable.id, customerId)).limit(1);
-  if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
-  const customer = customers[0];
-
   const pointsEarned = await calcPoints(fuelType, amount);
-  const balanceAfter = customer.points + pointsEarned;
+  const earned = await db.transaction(async (tx) => {
+    // The relative update obtains a row lock and returns the post-update balance.
+    // This serializes earn, redeem, and master transaction reversal operations.
+    const [customer] = await tx
+      .update(customersTable)
+      .set({
+        points: sql`${customersTable.points} + ${pointsEarned}`,
+        lastUpdatedDate: new Date(),
+      })
+      .where(eq(customersTable.id, customerId))
+      .returning();
+    if (!customer) return { kind: "not_found" as const };
 
-  await db.update(customersTable)
-    .set({ points: balanceAfter, lastUpdatedDate: new Date() })
-    .where(eq(customersTable.id, customerId));
+    const [transaction] = await tx.insert(transactionsTable).values({
+      stationId,
+      customerId,
+      staffId,
+      type: "earn",
+      fuelType,
+      amount,
+      pointsEarned,
+      balanceAfter: customer.points,
+      idempotencyKey,
+    }).returning();
 
-  const [transaction] = await db.insert(transactionsTable).values({
-    stationId,
-    customerId,
-    staffId,
-    type: "earn",
-    fuelType,
-    amount,
-    pointsEarned,
-    balanceAfter,
-    idempotencyKey,
-  }).returning();
+    return { kind: "earned" as const, customer, transaction };
+  });
+
+  if (earned.kind === "not_found") return res.status(404).json({ error: "Customer not found" });
+  const { customer, transaction } = earned;
 
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
 
@@ -94,7 +103,7 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
       customerQrCode: customer.qrCode,
       staffName: staffRow[0]?.fullName ?? null,
     },
-    newBalance: balanceAfter,
+    newBalance: customer.points,
   });
 });
 
@@ -137,37 +146,55 @@ router.post("/customers/:customerId/redeem", requireStation, async (req, res) =>
     }
   }
 
-  const customers = await db.select().from(customersTable).where(eq(customersTable.id, customerId)).limit(1);
-  if (!customers[0]) return res.status(404).json({ error: "Customer not found" });
-  const customer = customers[0];
+  const redeemed = await db.transaction(async (tx) => {
+    // Conditional relative update prevents concurrent redemptions from spending
+    // the same points twice while returning the balance used by the ledger row.
+    const [customer] = await tx
+      .update(customersTable)
+      .set({
+        points: sql`${customersTable.points} - ${pointsToRedeem}`,
+        lastUpdatedDate: new Date(),
+      })
+      .where(and(
+        eq(customersTable.id, customerId),
+        gte(customersTable.points, pointsToRedeem),
+      ))
+      .returning();
 
-  if (customer.points < pointsToRedeem) {
-    return res.status(400).json({ error: "Insufficient points" });
-  }
+    if (!customer) {
+      const [existingCustomer] = await tx
+        .select({ id: customersTable.id })
+        .from(customersTable)
+        .where(eq(customersTable.id, customerId))
+        .limit(1);
+      return existingCustomer ? { kind: "insufficient" as const } : { kind: "not_found" as const };
+    }
 
-  const balanceAfter = customer.points - pointsToRedeem;
-  await db.update(customersTable)
-    .set({ points: balanceAfter, lastUpdatedDate: new Date() })
-    .where(eq(customersTable.id, customerId));
+    const [transaction] = await tx.insert(transactionsTable).values({
+      stationId,
+      customerId,
+      staffId,
+      type: "redeem",
+      fuelType: null,
+      amount: null,
+      pointsEarned: -pointsToRedeem,
+      balanceAfter: customer.points,
+      idempotencyKey,
+      source: "station_api",
+    }).returning();
 
-  const [transaction] = await db.insert(transactionsTable).values({
-    stationId,
-    customerId,
-    staffId,
-    type: "redeem",
-    fuelType: null,
-    amount: null,
-    pointsEarned: -pointsToRedeem,
-    balanceAfter,
-    idempotencyKey,
-    source: "station_api",
-  }).returning();
+    return { kind: "redeemed" as const, customer, transaction };
+  });
+
+  if (redeemed.kind === "not_found") return res.status(404).json({ error: "Customer not found" });
+  if (redeemed.kind === "insufficient") return res.status(400).json({ error: "Insufficient points" });
+  const { customer, transaction } = redeemed;
 
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
 
   sendPushNotification(
     "🎁 Reward Redeemed",
-    `${customer.fullName} redeemed ${pointsToRedeem} points. New balance: ${balanceAfter}.`,
+    `${customer.fullName} redeemed ${pointsToRedeem} points. New balance: ${customer.points}.`,
     { type: "redemption", customerId: String(customerId) },
   ).catch(() => {});
 
@@ -179,7 +206,7 @@ router.post("/customers/:customerId/redeem", requireStation, async (req, res) =>
       customerQrCode: customer.qrCode,
       staffName: staffRow[0]?.fullName ?? null,
     },
-    newBalance: balanceAfter,
+    newBalance: customer.points,
   });
 });
 
