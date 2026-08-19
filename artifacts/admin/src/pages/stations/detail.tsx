@@ -24,6 +24,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Plus, ArrowLeft, UserSquare2, Trash2, Edit2, Activity,
   Droplets, UserMinus, Shuffle, TrendingUp, Loader2, Calendar,
+  Download, ChevronDown, ChevronUp,
 } from "lucide-react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -35,6 +36,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import * as XLSX from "xlsx";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
   ResponsiveContainer, Legend,
@@ -128,6 +130,7 @@ export default function StationDetail() {
   const [fuelLogs, setFuelLogs] = useState<FuelLog[]>([]);
   const [earnTxLogs, setEarnTxLogs] = useState<EarnTx[]>([]);
   const [fuelLoading, setFuelLoading] = useState(false);
+  const [showAllFuelLogs, setShowAllFuelLogs] = useState(false);
 
   // ── Queries ───────────────────────────────────────────────────────────────────
   const allowedHere = canViewStation(stationId);
@@ -277,6 +280,41 @@ export default function StationDetail() {
     }
     return row;
   });
+
+  // Keep the table compact by default while preserving all fetched data for
+  // the Show more control and Excel export.
+  const fuelLogDates = [...new Set(
+    fuelLogs.map(log => log.shiftDate?.slice(0, 10)).filter(Boolean),
+  )].sort().reverse();
+  const latestFuelLogDate = fuelLogDates[0];
+  const visibleFuelLogs = showAllFuelLogs || !latestFuelLogDate
+    ? fuelLogs
+    : fuelLogs.filter(log => log.shiftDate?.slice(0, 10) === latestFuelLogDate);
+  const hiddenFuelDayCount = Math.max(fuelLogDates.length - 1, 0);
+
+  const exportFuelLogs = () => {
+    if (!fuelLogs.length) {
+      toast({ title: "No fuel logs to export", variant: "destructive" });
+      return;
+    }
+
+    const worksheet = XLSX.utils.json_to_sheet(fuelLogs.map(log => ({
+      "Fuel Type": fuelLabel(log.fuelType),
+      "Points": Number(log.sales),
+      "Sales (L)": Number(log.sales),
+      "Shift": log.shift,
+      "Date": log.shiftDate,
+      "Logged At": log.createdAt ? new Date(log.createdAt).toLocaleString() : "",
+      "Staff": log.staffName || "",
+    })));
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Fuel Sales Logs");
+    XLSX.writeFile(workbook, `r1-fuel-sales-${stationId}-${todayStr()}.xlsx`);
+    toast({
+      title: "Fuel logs exported",
+      description: `${fuelLogs.length} record${fuelLogs.length === 1 ? "" : "s"} exported to Excel.`,
+    });
+  };
 
   // ── Render ────────────────────────────────────────────────────────────────────
   return (
@@ -519,7 +557,43 @@ export default function StationDetail() {
 
             {/* Fuel Sales Logs */}
             <div>
-              <h2 className="text-lg font-bold text-foreground mb-3">Fuel Sales Logs</h2>
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
+                <div>
+                  <h2 className="text-lg font-bold text-foreground">Fuel Sales Logs</h2>
+                  {!fuelLoading && fuelLogDates.length > 0 && (
+                    <p className="text-xs text-muted-foreground mt-0.5">
+                      {showAllFuelLogs
+                        ? `Showing all ${fuelLogDates.length} days`
+                        : `Showing ${latestFuelLogDate}`}
+                    </p>
+                  )}
+                </div>
+                <div className="flex items-center gap-2">
+                  {fuelLogDates.length > 1 && (
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => setShowAllFuelLogs(value => !value)}
+                      className="rounded-xl text-xs"
+                    >
+                      {showAllFuelLogs ? (
+                        <><ChevronUp className="w-4 h-4 mr-1" /> Show less</>
+                      ) : (
+                        <><ChevronDown className="w-4 h-4 mr-1" /> Show more ({hiddenFuelDayCount} days)</>
+                      )}
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={exportFuelLogs}
+                    disabled={fuelLoading || fuelLogs.length === 0}
+                    className="rounded-xl text-xs"
+                  >
+                    <Download className="w-4 h-4 mr-1" /> Export Excel
+                  </Button>
+                </div>
+              </div>
               <div className="neumorphic overflow-hidden rounded-2xl">
                 <div className="overflow-x-auto">
                   <table className="w-full text-sm text-left">
@@ -547,7 +621,7 @@ export default function StationDetail() {
                           </td>
                         </tr>
                       ) : (
-                        fuelLogs.map(log => (
+                        visibleFuelLogs.map(log => (
                           <tr key={log.id} className="border-b border-badge-outline last:border-0 hover:bg-background/30 transition-colors">
                             <td className="px-2 md:px-5 py-2 md:py-3">
                               <div className="flex items-center gap-1.5 md:gap-2">
