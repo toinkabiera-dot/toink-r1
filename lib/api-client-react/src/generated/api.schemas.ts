@@ -23,7 +23,7 @@ export interface Station {
   name: string;
   username: string;
   createdAt: string;
-  tokens: number;
+  tokens?: number;
 }
 
 export interface StationLoginResult {
@@ -234,13 +234,30 @@ export interface FuelStat {
   totalPoints: number;
 }
 
+export interface MonthlyStationSales {
+  stationId: number;
+  stationName: string;
+  total: number;
+}
+
+export interface MonthlySalesPoint {
+  month: string;
+  total: number;
+  unleaded: number;
+  premium: number;
+  diesel: number;
+  stations: MonthlyStationSales[];
+}
+
 export interface DashboardSummary {
+  currentMonth: string;
   totalStations: number;
   totalCustomers: number;
   totalTransactionsToday: number;
   totalPointsIssued: number;
   totalPointsRedeemed: number;
   transactionsByFuel: FuelStat[];
+  monthlySalesHistory: MonthlySalesPoint[];
   recentTransactions?: Transaction[];
 }
 

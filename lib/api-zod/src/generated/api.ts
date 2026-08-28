@@ -29,7 +29,8 @@ export const StationLoginResponse = zod.object({
   "id": zod.number(),
   "name": zod.string(),
   "username": zod.string(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "tokens": zod.number().optional()
 }),
   "token": zod.string()
 })
@@ -81,7 +82,7 @@ export const ListStationsResponseItem = zod.object({
   "name": zod.string(),
   "username": zod.string(),
   "createdAt": zod.coerce.date(),
-  "tokens": zod.number()
+  "tokens": zod.number().optional()
 })
 export const ListStationsResponse = zod.array(ListStationsResponseItem)
 
@@ -100,7 +101,7 @@ export const CreateStationResponse = zod.object({
   "name": zod.string(),
   "username": zod.string(),
   "createdAt": zod.coerce.date(),
-  "tokens": zod.number()
+  "tokens": zod.number().optional()
 })
 
 
@@ -116,7 +117,7 @@ export const GetStationResponse = zod.object({
   "name": zod.string(),
   "username": zod.string(),
   "createdAt": zod.coerce.date(),
-  "tokens": zod.number()
+  "tokens": zod.number().optional()
 })
 
 
@@ -138,7 +139,7 @@ export const UpdateStationResponse = zod.object({
   "name": zod.string(),
   "username": zod.string(),
   "createdAt": zod.coerce.date(),
-  "tokens": zod.number()
+  "tokens": zod.number().optional()
 })
 
 
@@ -528,6 +529,7 @@ export const GetStationTransactionsResponse = zod.array(GetStationTransactionsRe
  * @summary Overall HQ dashboard stats
  */
 export const GetAdminDashboardResponse = zod.object({
+  "currentMonth": zod.string(),
   "totalStations": zod.number(),
   "totalCustomers": zod.number(),
   "totalTransactionsToday": zod.number(),
@@ -537,6 +539,18 @@ export const GetAdminDashboardResponse = zod.object({
   "fuelType": zod.string(),
   "count": zod.number(),
   "totalPoints": zod.number()
+})),
+  "monthlySalesHistory": zod.array(zod.object({
+  "month": zod.string(),
+  "total": zod.number(),
+  "unleaded": zod.number(),
+  "premium": zod.number(),
+  "diesel": zod.number(),
+  "stations": zod.array(zod.object({
+  "stationId": zod.number(),
+  "stationName": zod.string(),
+  "total": zod.number()
+}))
 })),
   "recentTransactions": zod.array(zod.object({
   "id": zod.number(),

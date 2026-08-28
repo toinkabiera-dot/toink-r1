@@ -510,26 +510,6 @@ export default function Dashboard() {
 
   if (!isAuthenticated) return null;
 
-  // ── Fuel totals from dashboard data ──────────────────────────────────────
-  const fuelMap = useMemo(() => {
-    const m: Record<string, number> = { unleaded: 0, diesel: 0, premium: 0 };
-    for (const r of (dashboard as any)?.transactionsByFuel ?? []) {
-      if (r.fuelType in m) m[r.fuelType] = parseFloat(r.totalLiters) || 0;
-    }
-    return m;
-  }, [dashboard]);
-
-  // ── Chart data from 30-day time series ───────────────────────────────────
-  const chartData = useMemo(() => {
-    const raw: any[] = (dashboard as any)?.fuelTimeSeries ?? [];
-    return raw.map(r => ({
-      date: r.date,
-      unleaded: parseFloat(r.unleaded) || 0,
-      diesel:   parseFloat(r.diesel)   || 0,
-      premium:  parseFloat(r.premium)  || 0,
-    }));
-  }, [dashboard]);
-
   return (
     <Layout>
       <div className="flex flex-col gap-8">
@@ -665,25 +645,20 @@ export default function Dashboard() {
           </div>
         </div>
 
-        {/* ── New: Sales Trend chart (full-width, trading style) ────── */}
+        {/* ── Sales Trend chart (full-width, Chart.js trading style) ── */}
         <div className="neumorphic p-6 flex flex-col gap-4">
-          <div className="flex items-center justify-between flex-wrap gap-2">
-            <div>
-              <h2 className="text-lg font-bold text-foreground">Sales Trend Over Time</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">Last 30 days · liters sold per day · hover for details</p>
-            </div>
-            {/* Legend */}
-            <div className="flex items-center gap-4 text-xs font-semibold">
-              <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-green-500 inline-block" />Unleaded</span>
-              <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-red-500 inline-block" />Premium</span>
-              <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-sm bg-amber-400 inline-block" />Diesel</span>
-            </div>
+          <div>
+            <h2 className="text-lg font-bold text-foreground">Sales Trend Over Time</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">Monthly network fuel sales · hover for fuel and station details</p>
           </div>
 
           {loadingDashboard ? (
-            <Skeleton className="h-56 w-full rounded-2xl" />
+            <Skeleton className="h-[470px] w-full rounded-2xl" />
           ) : (
-            <TradingSalesChart data={chartData} />
+            <TradingSalesChart
+              data={dashboard?.monthlySalesHistory ?? []}
+              currentMonth={dashboard?.currentMonth ?? toYMD(new Date()).slice(0, 7)}
+            />
           )}
         </div>
 

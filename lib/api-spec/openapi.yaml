@@ -999,6 +999,8 @@ components:
         createdAt:
           type: string
           format: date-time
+        tokens:
+          type: integer
 
     StationInput:
       type: object
@@ -1282,8 +1284,10 @@ components:
     # ── Admin schemas ─────────────────────────────────────────────────
     DashboardSummary:
       type: object
-      required: [totalStations, totalCustomers, totalTransactionsToday, totalPointsIssued, totalPointsRedeemed, transactionsByFuel]
+      required: [currentMonth, totalStations, totalCustomers, totalTransactionsToday, totalPointsIssued, totalPointsRedeemed, transactionsByFuel, monthlySalesHistory]
       properties:
+        currentMonth:
+          type: string
         totalStations:
           type: integer
         totalCustomers:
@@ -1298,6 +1302,10 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/FuelStat"
+        monthlySalesHistory:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthlySalesPoint"
         recentTransactions:
           type: array
           items:
@@ -1313,6 +1321,36 @@ components:
           type: integer
         totalPoints:
           type: integer
+
+    MonthlySalesPoint:
+      type: object
+      required: [month, total, unleaded, premium, diesel, stations]
+      properties:
+        month:
+          type: string
+        total:
+          type: number
+        unleaded:
+          type: number
+        premium:
+          type: number
+        diesel:
+          type: number
+        stations:
+          type: array
+          items:
+            $ref: "#/components/schemas/MonthlyStationSales"
+
+    MonthlyStationSales:
+      type: object
+      required: [stationId, stationName, total]
+      properties:
+        stationId:
+          type: integer
+        stationName:
+          type: string
+        total:
+          type: number
 
     StationSummary:
       type: object

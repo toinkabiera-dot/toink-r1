@@ -10,3 +10,4 @@
 - [Fuel Level & Shift Log module](fuel-level-module.md) — new module added without touching existing code; offline sync, SVG gauges, shift auto-fill patterns.
 - [Imported monorepo setup](imported-monorepo-setup.md) — imported pnpm workspaces may have no dependencies or dev schema; install from lockfile and push the existing Drizzle schema before testing.
 - [Lightweight Charts conditional scales](lightweight-charts-conditional-scales.md) — only configure custom price scales that have visible series; hidden legend states remove unused scales.
+- [Monthly sales boundaries](monthly-sales-boundaries.md) — monthly reports use PH calendar months, not the 1 PM business-day rollover used by daily analytics.

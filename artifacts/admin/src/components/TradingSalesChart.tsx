@@ -1,273 +1,314 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import {
-  ColorType,
-  CrosshairMode,
-  LineSeries,
-  createChart,
-  type IChartApi,
-  type ISeriesApi,
-  type LineData,
-  type Time,
-} from "lightweight-charts";
+import Chart from "chart.js/auto";
+import type { ChartConfiguration, TooltipItem } from "chart.js";
 
-export type SalesTrendPoint = {
-  date: string;
+export type MonthlyStationSales = {
+  stationId: number;
+  stationName: string;
+  total: number;
+};
+
+export type MonthlySalesPoint = {
+  month: string;
+  total: number;
   unleaded: number;
   premium: number;
   diesel: number;
+  stations: MonthlyStationSales[];
 };
 
-const BASE_MARGINS = { top: 0.14, bottom: 0.14 };
+const FUELS = {
+  total: { label: "Total Sales", color: "#e31837" },
+  unleaded: { label: "Unleaded", color: "#22c55e" },
+  premium: { label: "Premium", color: "#ef4444" },
+  diesel: { label: "Diesel", color: "#f59e0b" },
+} as const;
 
-function toChartPoint(point: SalesTrendPoint, key: "unleaded" | "premium" | "diesel"): LineData<Time> {
-  return {
-    time: point.date as Time,
-    value: Number(point[key]) || 0,
-  };
+function monthKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
-function formatDate(date: string) {
-  return new Date(`${date}T00:00:00Z`).toLocaleDateString("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
+function dateFromMonth(key: string) {
+  const [year, month] = key.split("-").map(Number);
+  return new Date(year, month - 1, 1);
+}
+
+function shiftMonth(key: string, amount: number) {
+  const date = dateFromMonth(key);
+  date.setMonth(date.getMonth() + amount);
+  return monthKey(date);
+}
+
+function formatMonth(key: string, short = false) {
+  return dateFromMonth(key).toLocaleDateString("en-US", {
+    month: short ? "short" : "long",
+    year: short ? "2-digit" : "numeric",
   });
 }
 
-function createSampleData(): SalesTrendPoint[] {
-  const today = new Date();
+function formatLiters(value: number) {
+  return `${Math.max(0, value).toLocaleString(undefined, { maximumFractionDigits: 2 })} L`;
+}
 
-  return Array.from({ length: 60 }, (_, index) => {
-    const day = new Date(today);
-    day.setDate(today.getDate() - (59 - index));
-    const wave = Math.sin(index / 4) * 18 + Math.cos(index / 9) * 11;
-
+function createSampleData(): MonthlySalesPoint[] {
+  const current = monthKey(new Date());
+  return Array.from({ length: 24 }, (_, index) => {
+    const month = shiftMonth(current, index - 23);
+    const unleaded = 7200 + ((index * 977) % 3300);
+    const premium = 3100 + ((index * 613) % 1800);
+    const diesel = 4800 + ((index * 751) % 2600);
     return {
-      date: day.toISOString().slice(0, 10),
-      unleaded: Math.max(20, Math.round(118 + wave + (index % 6) * 5)),
-      premium: Math.max(10, Math.round(54 + wave * 0.45 + (index % 4) * 4)),
-      diesel: Math.max(15, Math.round(76 + wave * 0.65 + (index % 5) * 3)),
+      month,
+      total: unleaded + premium + diesel,
+      unleaded,
+      premium,
+      diesel,
+      stations: [
+        { stationId: 1, stationName: "Sample North", total: unleaded + premium },
+        { stationId: 2, stationName: "Sample South", total: diesel },
+      ],
     };
   });
 }
 
-export function TradingSalesChart({ data }: { data: SalesTrendPoint[] }) {
-  const chartElementRef = useRef<HTMLDivElement>(null);
-  const tooltipRef = useRef<HTMLDivElement>(null);
-  const chartRef = useRef<IChartApi | null>(null);
-  const verticalShiftRef = useRef(0);
-  const [isVerticallyAdjusted, setIsVerticallyAdjusted] = useState(false);
+function normalizeHistory(data: MonthlySalesPoint[]) {
+  return data
+    .map(point => ({
+      ...point,
+      total: Math.max(0, Number(point.total) || 0),
+      unleaded: Math.max(0, Number(point.unleaded) || 0),
+      premium: Math.max(0, Number(point.premium) || 0),
+      diesel: Math.max(0, Number(point.diesel) || 0),
+      stations: (point.stations ?? []).map(station => ({
+        ...station,
+        total: Math.max(0, Number(station.total) || 0),
+      })),
+    }))
+    .sort((a, b) => a.month.localeCompare(b.month));
+}
 
-  const chartData = useMemo(
-    () => (data.length > 0 ? data : createSampleData()),
-    [data],
+export function TradingSalesChart({
+  data,
+  currentMonth,
+}: {
+  data: MonthlySalesPoint[];
+  currentMonth: string;
+}) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const chartRef = useRef<Chart | null>(null);
+  const scrollRef = useRef<HTMLDivElement>(null);
+  const [windowEnd, setWindowEnd] = useState(currentMonth);
+  const isSample = data.length === 0;
+
+  const history = useMemo(
+    () => normalizeHistory(isSample ? createSampleData() : data),
+    [data, isSample],
+  );
+
+  const historyByMonth = useMemo(
+    () => new Map(history.map(point => [point.month, point])),
+    [history],
+  );
+
+  const visibleData = useMemo(() => {
+    const first = shiftMonth(windowEnd, -11);
+    return Array.from({ length: 12 }, (_, index) => {
+      const month = shiftMonth(first, index);
+      return historyByMonth.get(month) ?? {
+        month,
+        total: 0,
+        unleaded: 0,
+        premium: 0,
+        diesel: 0,
+        stations: [],
+      };
+    });
+  }, [historyByMonth, windowEnd]);
+
+  const currentMonthTotal = historyByMonth.get(currentMonth)?.total ?? 0;
+
+  const topStation = useMemo(() => {
+    const totals = new Map<number, { stationName: string; total: number }>();
+    for (const point of visibleData) {
+      for (const station of point.stations) {
+        const previous = totals.get(station.stationId)?.total ?? 0;
+        totals.set(station.stationId, {
+          stationName: station.stationName,
+          total: previous + station.total,
+        });
+      }
+    }
+    return [...totals.values()].sort((a, b) => b.total - a.total)[0] ?? null;
+  }, [visibleData]);
+
+  const allTimeHigh = useMemo(
+    () => history.reduce<MonthlySalesPoint | null>(
+      (best, point) => (!best || point.total > best.total ? point : best),
+      null,
+    ),
+    [history],
   );
 
   useEffect(() => {
-    const chartElement = chartElementRef.current;
-    const tooltip = tooltipRef.current;
-    if (!chartElement || !tooltip) return;
+    const canvas = canvasRef.current;
+    if (!canvas) return;
 
-    const chart = createChart(chartElement, {
-      width: chartElement.clientWidth,
-      height: 240,
-      layout: {
-        background: { type: ColorType.Solid, color: "transparent" },
-        textColor: "hsl(215 14% 34%)",
-        fontFamily: "Inter, ui-sans-serif, system-ui, sans-serif",
-        fontSize: 11,
+    chartRef.current?.destroy();
+    const context = canvas.getContext("2d");
+    if (!context) return;
+
+    const gradient = context.createLinearGradient(0, 0, 0, 320);
+    gradient.addColorStop(0, "rgba(227, 24, 55, 0.22)");
+    gradient.addColorStop(1, "rgba(227, 24, 55, 0)");
+
+    const config: ChartConfiguration<"line"> = {
+      type: "line",
+      data: {
+        labels: visibleData.map(point => formatMonth(point.month, true)),
+        datasets: [
+          {
+            label: FUELS.total.label,
+            data: visibleData.map(point => point.total),
+            borderColor: FUELS.total.color,
+            backgroundColor: gradient,
+            borderWidth: 3,
+            fill: true,
+            tension: 0.32,
+            pointRadius: 0,
+            pointHoverRadius: 5,
+            pointHoverBorderWidth: 2,
+          },
+          ...(["unleaded", "premium", "diesel"] as const).map(fuel => ({
+            label: FUELS[fuel].label,
+            data: visibleData.map(point => point[fuel]),
+            borderColor: FUELS[fuel].color,
+            backgroundColor: "transparent",
+            borderWidth: 1.5,
+            fill: false,
+            tension: 0.32,
+            pointRadius: 0,
+            pointHoverRadius: 4,
+          })),
+        ],
       },
-      grid: {
-        vertLines: { color: "rgba(0, 0, 0, 0.045)" },
-        horzLines: { color: "rgba(0, 0, 0, 0.055)" },
-      },
-      rightPriceScale: {
-        autoScale: true,
-        borderColor: "rgba(0, 0, 0, 0.12)",
-        scaleMargins: BASE_MARGINS,
-      },
-      timeScale: {
-        borderColor: "rgba(0, 0, 0, 0.12)",
-        timeVisible: true,
-        secondsVisible: false,
-        rightOffset: 1,
-        barSpacing: 12,
-        minBarSpacing: 3,
-        fixLeftEdge: false,
-        fixRightEdge: false,
-      },
-      crosshair: {
-        mode: CrosshairMode.Normal,
-        vertLine: {
-          color: "rgba(227, 24, 55, 0.38)",
-          width: 1,
-          style: 2,
-          labelBackgroundColor: "#e31837",
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        animation: { duration: 260 },
+        scales: {
+          x: {
+            grid: { color: "rgba(148, 163, 184, 0.10)" },
+            ticks: { color: "#64748b", maxRotation: 0 },
+            border: { color: "rgba(148, 163, 184, 0.22)" },
+          },
+          y: {
+            beginAtZero: true,
+            min: 0,
+            grid: { color: "rgba(148, 163, 184, 0.14)" },
+            ticks: {
+              color: "#64748b",
+              callback: value => Number(value).toLocaleString(),
+            },
+            border: { display: false },
+          },
         },
-        horzLine: {
-          color: "rgba(227, 24, 55, 0.28)",
-          width: 1,
-          style: 2,
-          labelBackgroundColor: "#e31837",
+        plugins: {
+          legend: {
+            position: "top",
+            align: "end",
+            labels: { usePointStyle: true, pointStyle: "line", boxWidth: 22, color: "#475569" },
+          },
+          tooltip: {
+            backgroundColor: "rgba(15, 23, 42, 0.96)",
+            padding: 12,
+            titleFont: { weight: "bold" },
+            callbacks: {
+              title: items => {
+                const point = visibleData[items[0]?.dataIndex ?? 0];
+                return point ? formatMonth(point.month) : "";
+              },
+              label: (item: TooltipItem<"line">) =>
+                ` ${item.dataset.label}: ${formatLiters(Number(item.raw) || 0)}`,
+              footer: items => {
+                const point = visibleData[items[0]?.dataIndex ?? 0];
+                if (!point?.stations.length) return [];
+                return [
+                  "Stations",
+                  ...[...point.stations]
+                    .sort((a, b) => b.total - a.total)
+                    .map(station => `${station.stationName}: ${formatLiters(station.total)}`),
+                ];
+              },
+            },
+          },
         },
       },
-      handleScroll: {
-        mouseWheel: true,
-        pressedMouseMove: true,
-        horzTouchDrag: true,
-        vertTouchDrag: true,
-      },
-      handleScale: {
-        axisPressedMouseMove: true,
-        mouseWheel: true,
-        pinch: true,
-      },
-    });
-
-    chartRef.current = chart;
-    const unleadedSeries = chart.addSeries(LineSeries, {
-      color: "#22c55e",
-      lineWidth: 2,
-      crosshairMarkerVisible: true,
-      crosshairMarkerRadius: 4,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      title: "Unleaded",
-    });
-    const premiumSeries = chart.addSeries(LineSeries, {
-      color: "#ef4444",
-      lineWidth: 2,
-      crosshairMarkerVisible: true,
-      crosshairMarkerRadius: 4,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      title: "Premium",
-    });
-    const dieselSeries = chart.addSeries(LineSeries, {
-      color: "#fbbf24",
-      lineWidth: 2,
-      crosshairMarkerVisible: true,
-      crosshairMarkerRadius: 4,
-      priceLineVisible: false,
-      lastValueVisible: false,
-      title: "Diesel",
-    });
-
-    unleadedSeries.setData(chartData.map(point => toChartPoint(point, "unleaded")));
-    premiumSeries.setData(chartData.map(point => toChartPoint(point, "premium")));
-    dieselSeries.setData(chartData.map(point => toChartPoint(point, "diesel")));
-
-    const visiblePoints = Math.min(30, chartData.length);
-    chart.timeScale().setVisibleLogicalRange({
-      from: Math.max(0, chartData.length - visiblePoints),
-      to: chartData.length - 1,
-    });
-
-    chart.subscribeCrosshairMove(param => {
-      const point = param.point;
-      if (!point || param.time === undefined) {
-        tooltip.style.display = "none";
-        return;
-      }
-
-      const valueFor = (series: ISeriesApi<"Line">) => {
-        const item = param.seriesData.get(series) as LineData<Time> | undefined;
-        return item?.value === undefined ? "—" : `${Number(item.value).toLocaleString()} L`;
-      };
-      const date = typeof param.time === "string" ? param.time : "";
-
-      tooltip.innerHTML = `
-        <p style="margin:0 0 6px;font-weight:700;color:#111827">${formatDate(date)}</p>
-        <p style="margin:2px 0;color:#16a34a">● <span style="color:#374151">Unleaded:</span> <strong>${valueFor(unleadedSeries)}</strong></p>
-        <p style="margin:2px 0;color:#dc2626">● <span style="color:#374151">Premium:</span> <strong>${valueFor(premiumSeries)}</strong></p>
-        <p style="margin:2px 0;color:#d97706">● <span style="color:#374151">Diesel:</span> <strong>${valueFor(dieselSeries)}</strong></p>
-      `;
-      tooltip.style.display = "block";
-      const left = Math.min(chartElement.clientWidth - 154, Math.max(8, point.x + 14));
-      const top = Math.max(8, point.y - 72);
-      tooltip.style.transform = `translate(${left}px, ${top}px)`;
-    });
-
-    const resizeObserver = new ResizeObserver(entries => {
-      const entry = entries[0];
-      if (entry) chart.applyOptions({ width: entry.contentRect.width });
-    });
-    resizeObserver.observe(chartElement);
-
-    // A vertical-dominant drag freezes the current auto-scale range and shifts it.
-    // Horizontal drags remain handled natively by Lightweight Charts.
-    let dragStart: { x: number; y: number; lastY: number; isVertical: boolean } | null = null;
-    const onPointerDown = (event: PointerEvent) => {
-      dragStart = { x: event.clientX, y: event.clientY, lastY: event.clientY, isVertical: false };
     };
-    const onPointerMove = (event: PointerEvent) => {
-      if (!dragStart) return;
-      const dx = event.clientX - dragStart.x;
-      const dy = event.clientY - dragStart.y;
 
-      if (!dragStart.isVertical && Math.abs(dy) > Math.abs(dx) + 6) {
-        dragStart.isVertical = true;
-        chart.priceScale("right").applyOptions({ autoScale: false });
-        setIsVerticallyAdjusted(true);
-      }
-      if (!dragStart.isVertical) return;
-
-      event.preventDefault();
-      const movement = (event.clientY - dragStart.lastY) / Math.max(chartElement.clientHeight, 1);
-      dragStart.lastY = event.clientY;
-      verticalShiftRef.current = Math.max(-0.55, Math.min(0.55, verticalShiftRef.current + movement));
-      chart.priceScale("right").applyOptions({
-        autoScale: false,
-        scaleMargins: {
-          top: Math.max(0.02, BASE_MARGINS.top + verticalShiftRef.current),
-          bottom: Math.max(0.02, BASE_MARGINS.bottom - verticalShiftRef.current),
-        },
-      });
-    };
-    const onPointerUp = () => { dragStart = null; };
-    chartElement.addEventListener("pointerdown", onPointerDown);
-    chartElement.addEventListener("pointermove", onPointerMove, { passive: false });
-    window.addEventListener("pointerup", onPointerUp);
-
+    chartRef.current = new Chart(context, config);
     return () => {
-      chartElement.removeEventListener("pointerdown", onPointerDown);
-      chartElement.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      resizeObserver.disconnect();
-      chart.remove();
+      chartRef.current?.destroy();
       chartRef.current = null;
     };
-  }, [chartData]);
+  }, [visibleData]);
 
-  const resetAutoScale = () => {
-    verticalShiftRef.current = 0;
-    chartRef.current?.priceScale("right").applyOptions({
-      autoScale: true,
-      scaleMargins: BASE_MARGINS,
+  const moveWindow = (months: number) => {
+    setWindowEnd(previous => {
+      const next = shiftMonth(previous, months);
+      return next > currentMonth ? currentMonth : next;
     });
-    setIsVerticallyAdjusted(false);
   };
 
+  const canMoveNext = windowEnd < currentMonth;
+
   return (
-    <div className="relative h-[240px] w-full touch-none select-none">
-      <div ref={chartElementRef} className="h-full w-full" aria-label="Interactive sales trend chart" />
-      <div
-        ref={tooltipRef}
-        className="pointer-events-none absolute left-0 top-0 z-10 hidden min-w-[148px] rounded-xl border border-border/60 bg-card/95 p-2 text-[10px] shadow-xl backdrop-blur-sm"
-      />
-      <div className="pointer-events-none absolute bottom-1 left-1 rounded-md bg-background/75 px-2 py-1 text-[9px] font-medium text-muted-foreground backdrop-blur">
-        Drag to pan · Scroll/pinch to zoom · Drag up/down to adjust scale
+    <div className="flex flex-col gap-4">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Current Month</p>
+          <p className="mt-1 text-2xl font-black text-primary">{formatLiters(currentMonthTotal)}</p>
+          <p className="text-xs text-muted-foreground">{formatMonth(currentMonth)}</p>
+        </div>
+        <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Top Station · Visible Period</p>
+          <p className="mt-1 truncate text-lg font-black text-foreground">{topStation?.stationName ?? "No sales yet"}</p>
+          <p className="text-xs font-semibold text-muted-foreground">{topStation ? formatLiters(topStation.total) : "0 L"}</p>
+        </div>
+        <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">All-Time High</p>
+          <p className="mt-1 text-lg font-black text-foreground">{allTimeHigh ? formatMonth(allTimeHigh.month) : "No sales yet"}</p>
+          <p className="text-xs font-semibold text-muted-foreground">{allTimeHigh ? formatLiters(allTimeHigh.total) : "0 L"}</p>
+        </div>
       </div>
-      {isVerticallyAdjusted && (
-        <button
-          type="button"
-          onClick={resetAutoScale}
-          className="absolute bottom-1 right-1 rounded-md border border-border/70 bg-card px-2 py-1 text-[9px] font-bold text-primary shadow-sm hover:bg-primary/10"
-        >
-          Reset auto-scale
-        </button>
-      )}
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <p className="text-sm font-bold text-foreground">
+            {formatMonth(shiftMonth(windowEnd, -11))} – {formatMonth(windowEnd)}
+          </p>
+          <p className="text-[10px] text-muted-foreground">
+            Combined monthly liters from all stations
+            {isSample && <span className="ml-1 font-bold text-amber-600">· Sample data shown</span>}
+          </p>
+        </div>
+        <div className="flex flex-wrap gap-1.5" aria-label="Sales chart period navigation">
+          <button type="button" onClick={() => moveWindow(-12)} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold hover:border-primary hover:text-primary">← Year</button>
+          <button type="button" onClick={() => moveWindow(-1)} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold hover:border-primary hover:text-primary">← Month</button>
+          <button type="button" onClick={() => setWindowEnd(currentMonth)} disabled={!canMoveNext} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40">Current</button>
+          <button type="button" onClick={() => moveWindow(1)} disabled={!canMoveNext} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40">Month →</button>
+          <button type="button" onClick={() => moveWindow(12)} disabled={!canMoveNext} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40">Year →</button>
+        </div>
+      </div>
+
+      <div ref={scrollRef} className="w-full overflow-x-auto pb-1">
+        <div className="h-[320px] min-w-[760px]">
+          <canvas ref={canvasRef} aria-label="Monthly all-station fuel sales line chart" />
+        </div>
+      </div>
+      <p className="text-[10px] text-muted-foreground">
+        Scroll left or right on smaller screens · Hover a month for fuel and station details
+      </p>
     </div>
   );
 }

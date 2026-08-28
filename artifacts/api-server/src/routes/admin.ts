@@ -350,7 +350,7 @@ router.get("/admin/redemptions", requireAdminAuth, async (req, res) => {
   }
 });
 
-router.get("/admin/dashboard", async (_req, res) => {
+router.get("/admin/dashboard", requireAdminAuth, async (_req, res) => {
   // "Today" = current PH business day (starts at 13:00 PST yesterday)
   const todayStart = currentBusinessDayStart();
 
@@ -407,6 +407,62 @@ router.get("/admin/dashboard", async (_req, res) => {
   }
   const fuelTimeSeries = [...fuelByDate.values()].sort((a, b) => a.date.localeCompare(b.date));
 
+  // All-time monthly sales history for the interactive Dashboard chart.
+  // Monthly reporting uses Philippine calendar months. Converting UTC storage
+  // to PH local time (+8 hours) keeps late sales on the final day in that month.
+  const monthlySalesRaw = await db.execute(sql`
+    SELECT
+      TO_CHAR(DATE_TRUNC('month', created_at + INTERVAL '8 hours'), 'YYYY-MM') AS month,
+      station_id,
+      fuel_type,
+      COALESCE(SUM(amount), 0) AS liters
+    FROM transactions
+    WHERE type = 'earn'
+      AND amount IS NOT NULL
+      AND fuel_type IS NOT NULL
+    GROUP BY 1, station_id, fuel_type
+    ORDER BY 1 ASC, station_id ASC, fuel_type ASC
+  `);
+  const stationNames = new Map(
+    (await db.select({ id: stationsTable.id, name: stationsTable.name }).from(stationsTable))
+      .map(station => [station.id, station.name]),
+  );
+  const monthlySalesMap = new Map<string, {
+    month: string;
+    total: number;
+    unleaded: number;
+    premium: number;
+    diesel: number;
+    stations: Map<number, number>;
+  }>();
+  for (const row of monthlySalesRaw.rows as any[]) {
+    const month = String(row.month);
+    const stationId = Number(row.station_id);
+    const fuelType = String(row.fuel_type) as "unleaded" | "premium" | "diesel";
+    const liters = Math.max(0, Number(row.liters) || 0);
+    if (!monthlySalesMap.has(month)) {
+      monthlySalesMap.set(month, { month, total: 0, unleaded: 0, premium: 0, diesel: 0, stations: new Map() });
+    }
+    const entry = monthlySalesMap.get(month)!;
+    if (fuelType === "unleaded" || fuelType === "premium" || fuelType === "diesel") {
+      entry.total += liters;
+      entry[fuelType] += liters;
+      entry.stations.set(stationId, (entry.stations.get(stationId) ?? 0) + liters);
+    }
+  }
+  const monthlySalesHistory = [...monthlySalesMap.values()].map(entry => ({
+    month: entry.month,
+    total: entry.total,
+    unleaded: entry.unleaded,
+    premium: entry.premium,
+    diesel: entry.diesel,
+    stations: [...entry.stations.entries()].map(([stationId, total]) => ({
+      stationId,
+      stationName: stationNames.get(stationId) ?? `Station ${stationId}`,
+      total,
+    })),
+  }));
+
   const recentTransactions = await db
     .select({
       id: transactionsTable.id,
@@ -432,6 +488,7 @@ router.get("/admin/dashboard", async (_req, res) => {
     .limit(10);
 
   return res.json({
+    currentMonth: new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 7),
     totalStations: totalStationsRow?.count ?? 0,
     totalCustomers: totalCustomersRow?.count ?? 0,
     totalTransactionsToday: txTodayRow?.count ?? 0,
@@ -444,6 +501,7 @@ router.get("/admin/dashboard", async (_req, res) => {
       totalLiters: parseFloat(String(r.totalLiters)) || 0,
     })),
     fuelTimeSeries,
+    monthlySalesHistory,
     recentTransactions,
   });
 });
