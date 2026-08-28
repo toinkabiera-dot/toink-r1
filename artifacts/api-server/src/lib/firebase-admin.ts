@@ -7,9 +7,11 @@
 
 import { getApps, initializeApp, cert } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
+import { getMessaging, type Messaging } from "firebase-admin/messaging";
 
 let initialized = false;
 let fbAuth: Auth | null = null;
+let fbMessaging: Messaging | null = null;
 
 function initAdmin(): Auth | null {
   if (initialized) return fbAuth;
@@ -30,6 +32,7 @@ function initAdmin(): Auth | null {
         ? getApps()[0]
         : initializeApp({ credential: cert(serviceAccount) });
     fbAuth = getAuth(app);
+    fbMessaging = getMessaging(app);
     console.info("[Firebase Admin] Initialized successfully.");
     return fbAuth;
   } catch (err) {
@@ -41,4 +44,10 @@ function initAdmin(): Auth | null {
 /** Returns the Firebase Admin Auth instance, or null if unconfigured. */
 export function getFirebaseAuth(): Auth | null {
   return initAdmin();
+}
+
+/** Returns the Firebase Admin Messaging instance, or null if unconfigured. */
+export function getFirebaseMessaging(): Messaging | null {
+  initAdmin();
+  return fbMessaging;
 }

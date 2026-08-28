@@ -1,6 +1,7 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { getMessaging, getToken, onMessage, type MessagePayload } from "firebase/messaging";
 import { firebaseApp } from "./firebase";
+import { getAdminToken } from "./auth";
 
 export type FCMMessage = {
   title: string;
@@ -42,11 +43,21 @@ export async function initFCM(): Promise<string | null> {
 
     if (token) {
       // Persist token on server so it can receive push notifications
-      await fetch("/api/notifications/fcm-token", {
+      const adminToken = getAdminToken();
+      if (!adminToken) {
+        throw new Error("Admin authentication is required to register notifications.");
+      }
+      const response = await fetch("/api/notifications/fcm-token", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${adminToken}`,
+        },
         body: JSON.stringify({ token }),
-      }).catch(() => {});
+      });
+      if (!response.ok) {
+        throw new Error(`Notification token registration failed (${response.status}).`);
+      }
     }
 
     return token || null;

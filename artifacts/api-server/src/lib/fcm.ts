@@ -1,8 +1,8 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import * as fs from "fs";
 import * as path from "path";
+import { getFirebaseMessaging } from "./firebase-admin";
 
-const FCM_SERVER_KEY = process.env.FCM_SERVER_KEY;
 const CONFIG_PATH = path.join(process.cwd(), "data", "notifications-config.json");
 
 export interface NotifHistoryItem {
@@ -74,7 +74,12 @@ export function setFuelThreshold(value: number): void {
   saveConfig(cfg);
 }
 
-/** Send a push notification to all registered admin browsers via FCM Legacy API. */
+const INVALID_TOKEN_ERRORS = new Set([
+  "messaging/invalid-registration-token",
+  "messaging/registration-token-not-registered",
+]);
+
+/** Send a push notification to all registered admin browsers via Firebase Admin. */
 export async function sendPushNotification(
   title: string,
   body: string,
@@ -88,54 +93,68 @@ export async function sendPushNotification(
     console.warn("[notifications] failed to record history:", e);
   }
 
-  if (!FCM_SERVER_KEY) {
-    console.info(`[FCM] Skipped (no FCM_SERVER_KEY): ${title}`);
+  const cfg = readConfig();
+  if (cfg.fcmTokens.length === 0) {
+    console.info(`[FCM] Recorded without push recipients: ${title}`);
     return;
   }
 
-  const cfg = readConfig();
-  if (cfg.fcmTokens.length === 0) return;
-
-  const payload = {
-    registration_ids: cfg.fcmTokens,
-    notification: {
-      title,
-      body,
-      icon: "/admin/icon-192.png",
-      click_action: "FLUTTER_NOTIFICATION_CLICK",
-    },
-    data: { ...(data ?? {}), type: data?.type ?? "info" },
-    priority: "high",
-  };
-
   try {
-    const res = await fetch("https://fcm.googleapis.com/fcm/send", {
-      method: "POST",
-      headers: {
-        Authorization: `key=${FCM_SERVER_KEY}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(payload),
-    });
-
-    if (!res.ok) {
-      console.warn("[FCM] HTTP error:", res.status, await res.text());
+    const messaging = getFirebaseMessaging();
+    if (!messaging) {
+      console.warn(`[FCM] Skipped (Firebase Admin unavailable): ${title}`);
       return;
     }
 
-    const json = (await res.json()) as {
-      results?: Array<{ error?: string; message_id?: string }>;
-    };
+    const invalidTokens = new Set<string>();
+    let successCount = 0;
+    let failureCount = 0;
 
-    // Remove tokens that FCM marked as invalid so we don't waste future calls
-    if (json.results) {
-      const validTokens = cfg.fcmTokens.filter((_, i) => !json.results![i]?.error);
-      if (validTokens.length !== cfg.fcmTokens.length) {
-        cfg.fcmTokens = validTokens;
-        saveConfig(cfg);
-      }
+    // Firebase accepts at most 500 registration tokens per multicast request.
+    for (let offset = 0; offset < cfg.fcmTokens.length; offset += 500) {
+      const tokens = cfg.fcmTokens.slice(offset, offset + 500);
+      const result = await messaging.sendEachForMulticast({
+        tokens,
+        notification: { title, body },
+        webpush: {
+          notification: {
+            icon: "/admin/admin-icon-192.png",
+            tag: `r1-loyalty-${data?.type ?? "info"}`,
+          },
+          fcmOptions: { link: "/admin/dashboard" },
+        },
+        data: { ...(data ?? {}), type: data?.type ?? "info" },
+      });
+
+      successCount += result.successCount;
+      failureCount += result.failureCount;
+      result.responses.forEach((response, index) => {
+        if (
+          !response.success &&
+          response.error?.code &&
+          INVALID_TOKEN_ERRORS.has(response.error.code)
+        ) {
+          invalidTokens.add(tokens[index]);
+        }
+      });
+    }
+
+    if (invalidTokens.size > 0) {
+      cfg.fcmTokens = cfg.fcmTokens.filter(
+        (token) => !invalidTokens.has(token),
+      );
+      saveConfig(cfg);
+    }
+
+    console.info(
+      `[FCM] Sent "${title}" to ${successCount} browser(s); ${failureCount} failed.`,
+    );
+    if (failureCount > invalidTokens.size) {
+      console.warn(
+        `[FCM] ${failureCount - invalidTokens.size} delivery failure(s) were not invalid-token errors.`,
+      );
     }
   } catch (e) {
-    console.warn("[FCM] fetch error:", e);
+    console.warn("[FCM] Firebase Admin send error:", e);
   }
 }

@@ -13,7 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { useAuth, removeAdminToken } from "@/lib/auth";
+import { getAdminToken, useAuth, removeAdminToken } from "@/lib/auth";
 import { scopeStations } from "@/lib/station-scope";
 import { BloggerWebsiteLinkSection } from "@/components/BloggerWebsiteLinkSection";
 import { useLocation } from "wouter";
@@ -206,8 +206,13 @@ function NotificationSettingsSection() {
   const [smsStatus, setSmsStatus] = useState<SmsStatus | null>(null);
 
   useEffect(() => {
+    const token = getAdminToken();
+    if (!token) return;
     fetch("/api/notifications/settings")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error(`Notification settings failed (${r.status})`);
+        return r.json();
+      })
       .then((data: { fuelThreshold: number; tokenCount: number }) => {
         setThreshold(String(data.fuelThreshold));
         setTokenCount(data.tokenCount);
@@ -244,8 +249,13 @@ function NotificationSettingsSection() {
     try {
       await fetch("/api/notifications/fuel-threshold", {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${getAdminToken()}`,
+        },
         body: JSON.stringify({ threshold: val }),
+      }).then((r) => {
+        if (!r.ok) throw new Error(`Threshold update failed (${r.status})`);
       });
       setSaveMsg("✓ Threshold saved!");
     } catch {
@@ -297,7 +307,7 @@ function NotificationSettingsSection() {
       )}
       {pushStatus === "error" && (
         <p className="text-xs text-destructive font-medium px-1">
-          ⚠️ Setup failed. Ensure <code className="bg-muted px-1 rounded text-[10px]">VITE_FIREBASE_VAPID_KEY</code> and <code className="bg-muted px-1 rounded text-[10px]">FCM_SERVER_KEY</code> are set.
+          ⚠️ Setup failed. Check browser notification permission and Firebase configuration.
         </p>
       )}
 
