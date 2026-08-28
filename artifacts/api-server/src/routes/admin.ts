@@ -637,6 +637,44 @@ router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
   return res.json(rows);
 });
 
+// ── Authenticated customer transaction history ──────────────────────────────
+router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async (req, res) => {
+  const customerId = Number(req.params.customerId);
+  if (!Number.isInteger(customerId) || customerId <= 0) {
+    return res.status(400).json({ error: "Invalid customerId" });
+  }
+
+  const conditions = [eq(transactionsTable.customerId, customerId)];
+  if (req.admin?.accountType !== "master") {
+    const allowedStations = req.admin?.allowedStations ?? [];
+    if (allowedStations.length === 0) {
+      return res.json([]);
+    }
+    conditions.push(inArray(transactionsTable.stationId, allowedStations));
+  }
+
+  const rows = await db
+    .select({
+      id: transactionsTable.id,
+      stationId: transactionsTable.stationId,
+      customerId: transactionsTable.customerId,
+      staffId: transactionsTable.staffId,
+      type: transactionsTable.type,
+      fuelType: transactionsTable.fuelType,
+      amount: transactionsTable.amount,
+      pointsEarned: transactionsTable.pointsEarned,
+      balanceAfter: transactionsTable.balanceAfter,
+      createdAt: transactionsTable.createdAt,
+      staffName: staffTable.fullName,
+    })
+    .from(transactionsTable)
+    .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+    .where(and(...conditions))
+    .orderBy(desc(transactionsTable.createdAt));
+
+  return res.json(rows);
+});
+
 // ── Master-only transaction reversal (dashboard Live Feed) ──────────────────
 // Deletes one ledger row and applies its exact inverse to the customer's current
 // points. Historical balanceAfter values are intentionally left untouched.

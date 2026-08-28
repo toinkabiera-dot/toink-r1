@@ -211,9 +211,10 @@ router.post("/customers/:customerId/redeem", requireStation, async (req, res) =>
   });
 });
 
-router.get("/customers/:customerId/transactions", async (req, res) => {
-  const customerId = parseInt(req.params.customerId);
+router.get("/customers/:customerId/transactions", requireStation, async (req, res) => {
+  const customerId = parseInt(String(req.params.customerId), 10);
   if (isNaN(customerId)) return res.status(400).json({ error: "Invalid customerId" });
+  const stationId = req.verifiedStation!.stationId;
 
   const rows = await db
     .select({
@@ -235,7 +236,12 @@ router.get("/customers/:customerId/transactions", async (req, res) => {
     .from(transactionsTable)
     .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
     .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
-    .where(eq(transactionsTable.customerId, customerId))
+    .where(
+      and(
+        eq(transactionsTable.customerId, customerId),
+        eq(transactionsTable.stationId, stationId),
+      ),
+    )
     .orderBy(desc(transactionsTable.createdAt));
 
   return res.json(rows);

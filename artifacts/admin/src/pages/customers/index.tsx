@@ -17,6 +17,8 @@ import {
   useAdminBatchDeleteCustomers,
   useAdminBatchAdjustPoints,
   useListAdminCustomerNameEdits,
+  useGetAdminCustomerTransactions,
+  getGetAdminCustomerTransactionsQueryKey,
   getListAdminCustomerNameEditsQueryKey,
   ListAdminCustomersSortBy,
   ListAdminCustomersSortDir,
@@ -44,6 +46,9 @@ import {
   Edit2,
   Check,
   FileDown,
+  History,
+  QrCode,
+  Phone,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { Button } from "@/components/ui/button";
@@ -63,7 +68,7 @@ type AdminCustomerRow = {
   staffToday?: string | null;
 };
 
-type ModalMode = "edit" | "add" | "minus" | "delete" | null;
+type ModalMode = "history" | "edit" | "add" | "minus" | "delete" | null;
 type BatchAction = "delete" | "add" | "minus" | null;
 type BatchStep = "password" | "input";
 
@@ -140,17 +145,28 @@ function Modal({
   onClose,
   title,
   children,
+  maxWidthClass = "max-w-md",
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   children: React.ReactNode;
+  maxWidthClass?: string;
 }) {
+  useEffect(() => {
+    if (!open) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [open, onClose]);
+
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative z-10 w-full max-w-md neumorphic rounded-3xl p-6 bg-background">
+      <div className={`relative z-10 w-full ${maxWidthClass} max-h-[90vh] overflow-hidden neumorphic rounded-3xl p-6 bg-background`}>
         <div className="flex items-center justify-between mb-5">
           <h2 className="text-xl font-bold text-foreground">{title}</h2>
           <button
@@ -360,12 +376,32 @@ export default function Customers() {
   );
 
   const selectedStation = stations?.find(s => s.id === selectedStationId);
+  const stationNamesById = useMemo(
+    () => new Map((allStations ?? []).map(station => [station.id, station.name])),
+    [allStations],
+  );
+
+  const {
+    data: customerTransactions,
+    isLoading: customerHistoryLoading,
+    isError: customerHistoryError,
+  } = useGetAdminCustomerTransactions(activeCustomer?.id ?? 0, {
+    query: {
+      queryKey: getGetAdminCustomerTransactionsQueryKey(activeCustomer?.id ?? 0),
+      enabled: modalMode === "history" && activeCustomer !== null,
+      staleTime: 15_000,
+    },
+  });
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListAdminCustomersQueryKey() });
   };
 
   // Open helpers
+  const openHistory = (c: AdminCustomerRow) => {
+    setActiveCustomer(c);
+    setModalMode("history");
+  };
   const openEdit = (c: AdminCustomerRow) => {
     setActiveCustomer(c);
     setEditName(c.fullName);
@@ -811,13 +847,22 @@ export default function Customers() {
                       onCheckedChange={() => toggleSelectOne(customer.id)}
                     />
                   )}
-                  <div className="w-9 h-9 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
-                    {customer.fullName.charAt(0).toUpperCase()}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="font-semibold text-foreground text-sm truncate">{customer.fullName}</p>
-                    <p className="text-xs text-muted-foreground font-mono">{customer.phone}</p>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openHistory(customer as AdminCustomerRow)}
+                    className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                    aria-label={`View transaction history for ${customer.fullName}`}
+                    title="Tap to view customer history"
+                  >
+                    <div className="w-9 h-9 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
+                      {customer.fullName.charAt(0).toUpperCase()}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-semibold text-foreground group-hover:text-primary">{customer.fullName}</p>
+                      <p className="font-mono text-xs text-muted-foreground">{customer.phone}</p>
+                    </div>
+                    <History className="h-4 w-4 shrink-0 text-muted-foreground" />
+                  </button>
                   {canEditCustomers && (
                     <KebabMenu
                       customer={customer as AdminCustomerRow}
@@ -947,12 +992,28 @@ export default function Customers() {
 
                       {/* Customer Name */}
                       <td className={tdClass}>
-                        <div className="flex items-center gap-2.5">
+                        <button
+                          type="button"
+                          onClick={isMobile ? () => openHistory(customer as AdminCustomerRow) : undefined}
+                          onDoubleClick={() => openHistory(customer as AdminCustomerRow)}
+                          onKeyDown={event => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              openHistory(customer as AdminCustomerRow);
+                            }
+                          }}
+                          className="group flex items-center gap-2.5 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                          aria-label={`View transaction history for ${customer.fullName}`}
+                          title={isMobile ? "Tap to view customer history" : "Double-click to view customer history"}
+                        >
                           <div className="w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
                             {customer.fullName.charAt(0).toUpperCase()}
                           </div>
-                          <span className="font-semibold text-foreground">{customer.fullName}</span>
-                        </div>
+                          <span className="font-semibold text-foreground group-hover:text-primary group-hover:underline decoration-primary/40 underline-offset-4 transition-colors">
+                            {customer.fullName}
+                          </span>
+                          <History className="w-3.5 h-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" />
+                        </button>
                       </td>
 
                       {/* Total Points */}
@@ -1080,6 +1141,120 @@ export default function Customers() {
         )}
 
       </div>
+
+      {/* ── Customer History Modal ──────────────────────────────────────── */}
+      <Modal
+        open={modalMode === "history"}
+        onClose={closeModal}
+        title="Customer Point History"
+        maxWidthClass="max-w-5xl"
+      >
+        {activeCustomer && (
+          <div className="flex max-h-[calc(90vh-6.5rem)] flex-col gap-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="neumorphic-inset rounded-2xl p-4 sm:col-span-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Customer</p>
+                <p className="mt-1 text-lg font-black text-foreground">{activeCustomer.fullName}</p>
+              </div>
+              <div className="neumorphic-inset rounded-2xl p-4">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <QrCode className="h-3.5 w-3.5" /> QR ID
+                </div>
+                <p className="mt-1 break-all font-mono text-sm font-semibold text-foreground">{activeCustomer.qrCode}</p>
+              </div>
+              <div className="neumorphic-inset rounded-2xl p-4">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <Phone className="h-3.5 w-3.5" /> Phone
+                </div>
+                <p className="mt-1 font-mono text-sm font-semibold text-foreground">{activeCustomer.phone}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 px-1">
+              <div>
+                <p className="text-sm font-bold text-foreground">Transaction History</p>
+                <p className="text-xs text-muted-foreground">Newest activity appears first</p>
+              </div>
+              <Badge variant="outline" className="shrink-0 border-primary/30 bg-primary/5 px-3 py-1 font-bold text-primary">
+                {Number(activeCustomer.points).toFixed(3)} pts current
+              </Badge>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-border/50">
+              {customerHistoryLoading ? (
+                <div className="space-y-3 p-5">
+                  {Array.from({ length: 4 }).map((_, index) => (
+                    <Skeleton key={index} className="h-12 w-full rounded-xl" />
+                  ))}
+                </div>
+              ) : customerHistoryError ? (
+                <div className="flex min-h-48 flex-col items-center justify-center p-8 text-center">
+                  <History className="mb-3 h-9 w-9 text-destructive/50" />
+                  <p className="font-semibold text-foreground">Could not load customer history</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Close this window and try again.</p>
+                </div>
+              ) : !customerTransactions?.length ? (
+                <div className="flex min-h-48 flex-col items-center justify-center p-8 text-center">
+                  <History className="mb-3 h-9 w-9 text-muted-foreground/40" />
+                  <p className="font-semibold text-foreground">No transaction history yet</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Point activity for this customer will appear here.</p>
+                </div>
+              ) : (
+                <table className="w-full min-w-[760px] text-left">
+                  <thead className="sticky top-0 z-10 bg-background">
+                    <tr className="border-b border-border/60">
+                      {["Activity", "Station", "Points", "Date & Time", "Staff"].map(label => (
+                        <th key={label} className="px-4 py-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                          {label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {customerTransactions.map(transaction => {
+                      const isEarn = transaction.type === "earn";
+                      const points = Math.abs(Number(transaction.pointsEarned));
+                      return (
+                        <tr key={transaction.id} className="border-b border-border/30 last:border-0 hover:bg-primary/5">
+                          <td className="px-4 py-3">
+                            <Badge
+                              variant="outline"
+                              className={isEarn
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : "border-amber-200 bg-amber-50 text-amber-700"}
+                            >
+                              {isEarn ? "Earned" : "Redeemed"}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3 text-sm font-semibold text-foreground">
+                            {stationNamesById.get(transaction.stationId) ?? `Station #${transaction.stationId}`}
+                          </td>
+                          <td className={`px-4 py-3 font-mono text-sm font-black ${isEarn ? "text-emerald-600" : "text-amber-600"}`}>
+                            {isEarn ? "+" : "−"}{points.toFixed(3)}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-foreground">
+                            {new Date(transaction.createdAt).toLocaleString("en-PH", {
+                              timeZone: "Asia/Manila",
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-foreground">
+                            {transaction.staffName || `Staff #${transaction.staffId}`}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* ── Edit Modal ──────────────────────────────────────────────────── */}
       <Modal open={modalMode === "edit"} onClose={closeModal} title="Edit Customer">

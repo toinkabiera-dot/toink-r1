@@ -596,7 +596,8 @@ paths:
     get:
       operationId: getCustomerTransactions
       tags: [transactions]
-      summary: Full transaction history for a customer
+      summary: Customer transaction history for the authenticated station
+      description: Returns only transactions recorded at the station identified by the station bearer token.
       parameters:
         - name: customerId
           in: path
@@ -612,6 +613,46 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/Transaction"
+        "401":
+          description: Station authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/customers/{customerId}/transactions:
+    get:
+      operationId: getAdminCustomerTransactions
+      tags: [admin, transactions]
+      summary: Authenticated customer transaction history for an admin
+      description: Master admins receive all customer transactions. Sub-accounts receive only transactions from their assigned stations.
+      parameters:
+        - name: customerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Authorized customer transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Transaction"
+        "400":
+          description: Invalid customer ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /stations/{stationId}/transactions:
     get:
