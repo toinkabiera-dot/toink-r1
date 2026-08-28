@@ -177,9 +177,9 @@ export default function Analytics() {
       color: "#06B6D4",
     },
     {
-      label: "Points Issued",
+      label: "Net Points Issued",
       value: fmtPts(summary?.totalPointsIssued ?? 0),
-      sub: "Unleaded×1 · Diesel×1 · Premium×2",
+      sub: "Earned − all redeemed ± admin adjustments",
       icon: Coins,
       color: "#10B981",
     },
@@ -407,7 +407,7 @@ export default function Analytics() {
             <div className="flex flex-wrap gap-2 justify-end">
               {[
                 { key: "totalSales", label: "Liters Sold", color: "#06B6D4" },
-                { key: "totalPointsIssued", label: "Pts Issued", color: "#10B981" },
+                { key: "totalPointsIssued", label: "Net Points", color: "#10B981" },
                 { key: "totalPointsRedeemed", label: "Pts Redeemed", color: "#F59E0B" },
               ].map(s => (
                 <button
@@ -474,7 +474,7 @@ export default function Analytics() {
                       <p className="text-base font-black" style={{ color }}>{fmtLiters(stSummary.totalSales)}</p>
                     </div>
                     <div className="neumorphic-inset rounded-xl p-3">
-                      <p className="text-xs text-muted-foreground font-semibold">Pts Issued</p>
+                      <p className="text-xs text-muted-foreground font-semibold">Net Points</p>
                       <p className="text-base font-black text-emerald-600">{fmtPts(stSummary.totalPointsIssued)}</p>
                     </div>
                     <div className="neumorphic-inset rounded-xl p-3">

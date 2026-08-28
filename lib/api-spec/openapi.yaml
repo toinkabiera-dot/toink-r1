@@ -1151,6 +1151,7 @@ components:
           type: number
         totalPointsIssued:
           type: number
+          description: Net points for the selected scope and period (earned minus all redemptions plus signed admin adjustments)
         totalPointsRedeemed:
           type: number
         newCustomers:
@@ -1166,6 +1167,7 @@ components:
           type: number
         totalPointsIssued:
           type: number
+          description: Net points in the period (earned minus all redemptions plus signed admin adjustments)
         totalPointsRedeemed:
           type: number
         newCustomers:

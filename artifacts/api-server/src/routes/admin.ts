@@ -23,6 +23,7 @@ import {
 import { logger } from "../lib/logger";
 import { verifyMasterPassword } from "../lib/seed-admin";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
+import { calculateNetPoints } from "../lib/analytics-points";
 
 const router = Router();
 
@@ -94,7 +95,8 @@ router.get("/admin/analytics", async (req, res) => {
 
   const [txnSum] = await db.select({
     totalSales: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.amount} ELSE 0 END),0)`,
-    totalPointsIssued: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.pointsEarned} ELSE 0 END),0)`,
+    totalPointsEarned: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.pointsEarned} ELSE 0 END),0)`,
+    allPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
     totalPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' AND (${transactionsTable.source}='mobile_otp' OR ${transactionsTable.source} IS NULL) THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
   }).from(transactionsTable).where(txnWhere);
 
@@ -144,7 +146,8 @@ router.get("/admin/analytics", async (req, res) => {
   const txnSeries = await db.select({
     period: periodExpr,   // must match GROUP BY expression exactly
     totalSales: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.amount} ELSE 0 END),0)`,
-    totalPointsIssued: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.pointsEarned} ELSE 0 END),0)`,
+    totalPointsEarned: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.pointsEarned} ELSE 0 END),0)`,
+    allPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
     totalPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' AND (${transactionsTable.source}='mobile_otp' OR ${transactionsTable.source} IS NULL) THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
   }).from(transactionsTable).where(txnWhere)
     .groupBy(periodExpr)
@@ -156,7 +159,11 @@ router.get("/admin/analytics", async (req, res) => {
     seriesMap.set(key, {
       period: key,
       totalSales: Number(r.totalSales),
-      totalPointsIssued: Number(r.totalPointsIssued) - Number(r.totalPointsRedeemed) + (manualByPeriod.get(key) ?? 0),
+      totalPointsIssued: calculateNetPoints(
+        Number(r.totalPointsEarned),
+        Number(r.allPointsRedeemed),
+        manualByPeriod.get(key) ?? 0,
+      ),
       totalPointsRedeemed: Number(r.totalPointsRedeemed),
       newCustomers: 0,
     });
@@ -187,7 +194,8 @@ router.get("/admin/analytics", async (req, res) => {
       stationId: transactionsTable.stationId,
       period: sql<unknown>`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt} + ${shiftInterval})`,
       totalSales: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.amount} ELSE 0 END),0)`,
-      totalPointsIssued: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.pointsEarned} ELSE 0 END),0)`,
+      totalPointsEarned: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='earn' THEN ${transactionsTable.pointsEarned} ELSE 0 END),0)`,
+      allPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
       totalPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' AND (${transactionsTable.source}='mobile_otp' OR ${transactionsTable.source} IS NULL) THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
     }).from(transactionsTable)
       .where(and(gte(transactionsTable.createdAt, fromDate), lte(transactionsTable.createdAt, toDate)))
@@ -208,7 +216,7 @@ router.get("/admin/analytics", async (req, res) => {
       stDataMap.get(r.stationId)!.set(key, {
         period: key,
         totalSales: Number(r.totalSales),
-        totalPointsIssued: Number(r.totalPointsIssued) - Number(r.totalPointsRedeemed),
+        totalPointsIssued: calculateNetPoints(Number(r.totalPointsEarned), Number(r.allPointsRedeemed)),
         totalPointsRedeemed: Number(r.totalPointsRedeemed),
         newCustomers: 0,
       });
@@ -242,7 +250,11 @@ router.get("/admin/analytics", async (req, res) => {
   return res.json({
     summary: {
       totalSales: Number(txnSum?.totalSales ?? 0),
-      totalPointsIssued: Number(txnSum?.totalPointsIssued ?? 0) - Number(txnSum?.totalPointsRedeemed ?? 0) + manualAdjustmentTotal,
+      totalPointsIssued: calculateNetPoints(
+        Number(txnSum?.totalPointsEarned ?? 0),
+        Number(txnSum?.allPointsRedeemed ?? 0),
+        manualAdjustmentTotal,
+      ),
       totalPointsRedeemed: Number(txnSum?.totalPointsRedeemed ?? 0),
       newCustomers: Number(custSum?.newCustomers ?? 0),
     },

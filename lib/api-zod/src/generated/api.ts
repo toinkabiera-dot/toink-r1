@@ -626,14 +626,14 @@ export const GetAdminAnalyticsQueryParams = zod.object({
 export const GetAdminAnalyticsResponse = zod.object({
   "summary": zod.object({
   "totalSales": zod.number(),
-  "totalPointsIssued": zod.number(),
+  "totalPointsIssued": zod.number().describe('Net points for the selected scope and period (earned minus all redemptions plus signed admin adjustments)'),
   "totalPointsRedeemed": zod.number(),
   "newCustomers": zod.number()
 }),
   "series": zod.array(zod.object({
   "period": zod.string(),
   "totalSales": zod.number(),
-  "totalPointsIssued": zod.number(),
+  "totalPointsIssued": zod.number().describe('Net points in the period (earned minus all redemptions plus signed admin adjustments)'),
   "totalPointsRedeemed": zod.number(),
   "newCustomers": zod.number()
 })),
@@ -647,7 +647,7 @@ export const GetAdminAnalyticsResponse = zod.object({
   "data": zod.array(zod.object({
   "period": zod.string(),
   "totalSales": zod.number(),
-  "totalPointsIssued": zod.number(),
+  "totalPointsIssued": zod.number().describe('Net points in the period (earned minus all redemptions plus signed admin adjustments)'),
   "totalPointsRedeemed": zod.number(),
   "newCustomers": zod.number()
 }))

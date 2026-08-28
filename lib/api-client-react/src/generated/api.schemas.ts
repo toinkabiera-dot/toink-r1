@@ -140,6 +140,7 @@ export interface AdminPointsAdjust {
 
 export interface AnalyticsSummary {
   totalSales: number;
+  /** Net points for the selected scope and period (earned minus all redemptions plus signed admin adjustments) */
   totalPointsIssued: number;
   totalPointsRedeemed: number;
   newCustomers: number;
@@ -148,6 +149,7 @@ export interface AnalyticsSummary {
 export interface AnalyticsDataPoint {
   period: string;
   totalSales: number;
+  /** Net points in the period (earned minus all redemptions plus signed admin adjustments) */
   totalPointsIssued: number;
   totalPointsRedeemed: number;
   newCustomers: number;

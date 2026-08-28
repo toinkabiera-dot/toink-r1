@@ -91,7 +91,7 @@ export function TradingPerformanceChart({
   const series = useMemo<PerformanceSeries[]>(() => {
     const base: PerformanceSeries[] = [
       { key: "totalSales", name: "Liters Sold", color: "#06B6D4", priceScaleId: "sales", hidden: hiddenSeries.totalSales },
-      { key: "totalPointsIssued", name: "Pts Issued", color: "#10B981", priceScaleId: "points", hidden: hiddenSeries.totalPointsIssued },
+      { key: "totalPointsIssued", name: "Net Points", color: "#10B981", priceScaleId: "points", hidden: hiddenSeries.totalPointsIssued },
       { key: "totalPointsRedeemed", name: "Pts Redeemed", color: "#F59E0B", priceScaleId: "points", hidden: hiddenSeries.totalPointsRedeemed },
       { key: "newCustomers", name: "New Customers", color: "#3B82F6", priceScaleId: "customers", dashed: true, hidden: hiddenSeries.newCustomers },
     ];
