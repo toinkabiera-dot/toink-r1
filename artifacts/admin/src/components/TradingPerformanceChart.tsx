@@ -9,6 +9,7 @@ import {
   type LineData,
   type Time,
 } from "lightweight-charts";
+import { formatPoints, truncatePoints } from "@/lib/points";
 
 type PerformancePoint = Record<string, number | string> & {
   period: string;
@@ -40,10 +41,7 @@ function dateLabel(value: string) {
 }
 
 function pointsLabel(value: number) {
-  return value.toLocaleString(undefined, {
-    minimumFractionDigits: 3,
-    maximumFractionDigits: 3,
-  });
+  return formatPoints(value);
 }
 
 export function TradingPerformanceChart({ data }: { data: PerformancePoint[] }) {
@@ -53,8 +51,8 @@ export function TradingPerformanceChart({ data }: { data: PerformancePoint[] }) 
   const cumulativeData = useMemo<CumulativePoint[]>(() => {
     let runningTotal = 0;
     return data.map(point => {
-      const change = Number(point.totalPointsIssued) || 0;
-      runningTotal += change;
+      const change = truncatePoints(Number(point.totalPointsIssued) || 0);
+      runningTotal = truncatePoints(runningTotal + change);
       return {
         time: toChartDate(point.period) as Time,
         period: point.period,

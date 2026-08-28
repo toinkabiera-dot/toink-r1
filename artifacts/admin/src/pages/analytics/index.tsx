@@ -6,6 +6,7 @@ import { Layout } from "@/components/layout";
 import { TradingPerformanceChart } from "@/components/TradingPerformanceChart";
 import { useGetAdminAnalytics } from "@workspace/api-client-react";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
+import { formatPoints } from "@/lib/points";
 import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { formatDate, philippinesToday, resolvePeriod, shiftDate, type PeriodFilter } from "./periods";
 
@@ -23,7 +24,7 @@ function fmtLiters(v: number): string {
   return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
 function fmtPts(v: number): string {
-  return v.toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+  return formatPoints(v);
 }
 function fmtCount(v: number): string {
   return Math.round(v).toLocaleString();

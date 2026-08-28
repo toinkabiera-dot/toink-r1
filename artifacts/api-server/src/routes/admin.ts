@@ -24,6 +24,7 @@ import { logger } from "../lib/logger";
 import { verifyMasterPassword } from "../lib/seed-admin";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import { calculateNetPoints } from "../lib/analytics-points";
+import { truncatePoints } from "../lib/points";
 
 const router = Router();
 
@@ -228,8 +229,8 @@ router.get("/admin/analytics", async (req, res) => {
       const adjustmentStationId = Number(adjustmentStationIdText);
       if (!stDataMap.has(adjustmentStationId)) stDataMap.set(adjustmentStationId, new Map());
       const existing = stDataMap.get(adjustmentStationId)!.get(period);
-      if (existing) existing.totalPointsIssued += delta;
-      else stDataMap.get(adjustmentStationId)!.set(period, { period, totalSales: 0, totalPointsIssued: delta, totalPointsRedeemed: 0, newCustomers: 0 });
+      if (existing) existing.totalPointsIssued = truncatePoints(existing.totalPointsIssued + delta);
+      else stDataMap.get(adjustmentStationId)!.set(period, { period, totalSales: 0, totalPointsIssued: truncatePoints(delta), totalPointsRedeemed: 0, newCustomers: 0 });
     }
     for (const r of stCust) {
       if (!stDataMap.has(r.stationId)) stDataMap.set(r.stationId, new Map());

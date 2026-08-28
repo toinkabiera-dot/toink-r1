@@ -3,5 +3,6 @@
 /** Keep loyalty point values at three decimal places without rounding up. */
 export function truncatePoints(value: number): number {
   if (!Number.isFinite(value)) return value;
-  return Math.trunc(value * 1000) / 1000;
+  const truncated = Math.trunc(value * 1000) / 1000;
+  return Object.is(truncated, -0) ? 0 : truncated;
 }
