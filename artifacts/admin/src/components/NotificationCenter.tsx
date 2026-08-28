@@ -54,6 +54,10 @@ export function NotificationCenter() {
   const [notifications, setNotifications] = useState<FeedItem[]>([]);
   const [open, setOpen] = useState(false);
   const [popup, setPopup] = useState<FeedItem | null>(null);
+  const [permission, setPermission] = useState<NotificationPermission | "unsupported">(
+    () => ("Notification" in window ? Notification.permission : "unsupported"),
+  );
+  const [pushSetup, setPushSetup] = useState<"idle" | "loading" | "enabled" | "error">("idle");
   const [lastSeenId, setLastSeenId] = useState<number>(() => getStoredId(LAST_SEEN_KEY));
   const popupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -109,23 +113,29 @@ export function NotificationCenter() {
   useEffect(() => {
     if (!isMaster || location !== "/dashboard") return;
 
-    // Ask for browser notification permission so desktop alerts can be shown
-    if ("Notification" in window && Notification.permission === "default") {
-      Notification.requestPermission().catch(() => {});
-    }
+    if ("Notification" in window) setPermission(Notification.permission);
 
-    // Keep FCM push path alive for installs where Firebase keys are configured
-    try {
-      initFCM();
-    } catch { /* Firebase not configured — polling still works */ }
+    // Keep the foreground FCM listener alive for browsers that already have
+    // permission. Permission itself is requested only from the visible button
+    // below because browsers require a user gesture for this prompt.
     let unsub: (() => void) | undefined;
-    try {
-      unsub = listenForegroundMessages((msg: FCMMessage) => {
-        // FCM messages also land in the server feed; polling will pick them up.
-        // Show the toast immediately for snappier UX.
-        showToast({ id: 0, title: msg.title, body: msg.body, type: msg.type, timestamp: msg.timestamp });
-      });
-    } catch { /* Firebase not configured */ }
+    if ("Notification" in window && Notification.permission === "granted") {
+      try {
+        unsub = listenForegroundMessages((msg: FCMMessage) => {
+          // FCM messages also land in the server feed; polling will pick them up.
+          // Show the toast immediately for snappier UX.
+          showToast({ id: 0, title: msg.title, body: msg.body, type: msg.type, timestamp: msg.timestamp });
+        });
+      } catch { /* Firebase not configured */ }
+
+      // Reconnect an already-authorized browser after reload without showing
+      // another permission prompt.
+      initFCM()
+        .then((token) => {
+          if (token) setPushSetup("enabled");
+        })
+        .catch(() => {});
+    }
 
     poll();
     const interval = setInterval(poll, POLL_MS);
@@ -150,6 +160,27 @@ export function NotificationCenter() {
   if (!isMaster || location !== "/dashboard") return null;
 
   const unread = notifications.filter(n => n.id > lastSeenId).length;
+  const showPushPrompt = pushSetup !== "enabled";
+
+  const enablePush = async () => {
+    setPushSetup("loading");
+    try {
+      const token = await initFCM();
+      if (token) {
+        setPermission("granted");
+        setPushSetup("enabled");
+      } else if ("Notification" in window) {
+        setPermission(Notification.permission);
+        setPushSetup("error");
+      } else {
+        setPermission("unsupported");
+        setPushSetup("error");
+      }
+    } catch {
+      if ("Notification" in window) setPermission(Notification.permission);
+      setPushSetup("error");
+    }
+  };
 
   const openPanel = () => {
     setOpen(v => {
@@ -220,6 +251,45 @@ export function NotificationCenter() {
           </div>
         )}
       </div>
+
+      {showPushPrompt && (
+        <div className="fixed top-20 right-4 z-40 w-80 neumorphic rounded-2xl p-4 shadow-2xl">
+          <div className="flex items-start gap-3">
+            <Bell className="w-5 h-5 text-primary shrink-0 mt-0.5" />
+            <div className="min-w-0 flex-1">
+              <p className="font-bold text-sm text-foreground">Enable Admin notifications</p>
+              {permission === "denied" ? (
+                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                  Notifications are blocked. Use the lock icon beside the address bar to allow them, then try again.
+                </p>
+              ) : permission === "unsupported" ? (
+                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                  This browser does not support push notifications. Open Admin Web in a current browser.
+                </p>
+              ) : (
+                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
+                  Get alerts for new customers, redemptions, low fuel, devices, and stations.
+                </p>
+              )}
+              {permission !== "denied" && permission !== "unsupported" && (
+                <button
+                  type="button"
+                  onClick={enablePush}
+                  disabled={pushSetup === "loading"}
+                  className="mt-3 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground disabled:opacity-60"
+                >
+                  {pushSetup === "loading" ? "Enabling…" : "Allow notifications"}
+                </button>
+              )}
+              {pushSetup === "error" && permission !== "denied" && (
+                <p className="text-[11px] text-destructive font-medium mt-2">
+                  Setup did not finish. Check permission and try again.
+                </p>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Foreground popup toast ─────────────────────────────────────────── */}
       {popup && (
