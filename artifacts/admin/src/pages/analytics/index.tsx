@@ -102,7 +102,6 @@ export default function Analytics() {
   const [customMonth, setCustomMonth] = useState(today.slice(0, 7));
   const [customFrom, setCustomFrom] = useState(today);
   const [customTo, setCustomTo] = useState(today);
-  const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({ newCustomers: true });
 
   const { from, to, granularity } = useMemo(() => resolvePeriod({
     periodFilter,
@@ -164,8 +163,6 @@ export default function Analytics() {
       setSelectedStationId(stationList[0].id);
     }
   }, [scoped, stationList, selectedStationId]);
-
-  const toggleSeries = (key: string) => setHiddenSeries(h => ({ ...h, [key]: !h[key] }));
 
   const summary = data?.summary;
   const summaryCards = [
@@ -403,24 +400,9 @@ export default function Analytics() {
                 {periodLabel} · {cutoffLabel}
               </p>
             </div>
-            {/* Legend toggles */}
-            <div className="flex flex-wrap gap-2 justify-end">
-              {[
-                { key: "totalSales", label: "Liters Sold", color: "#06B6D4" },
-                { key: "totalPointsIssued", label: "Net Points", color: "#10B981" },
-                { key: "totalPointsRedeemed", label: "Pts Redeemed", color: "#F59E0B" },
-              ].map(s => (
-                <button
-                  key={s.key}
-                  onClick={() => toggleSeries(s.key)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    hiddenSeries[s.key] ? "opacity-40" : "opacity-100"
-                  }`}
-                >
-                  <span className="w-3 h-3 rounded-sm" style={{ background: s.color }} />
-                  {s.label}
-                </button>
-              ))}
+            <div className="text-right">
+              <p className="text-xs font-bold text-emerald-600">Cumulative Net Points</p>
+              <p className="text-[10px] text-muted-foreground">Earn/add ↑ · redeem/minus ↓</p>
             </div>
           </div>
 
@@ -431,15 +413,7 @@ export default function Analytics() {
           ) : (
             <>
               <TradingPerformanceChart
-                key={Object.entries(hiddenSeries).filter(([, isHidden]) => isHidden).map(([key]) => key).sort().join("|")}
                 data={chartData}
-                hiddenSeries={hiddenSeries}
-                stationNames={Object.fromEntries(
-                  (data?.stationSeries ?? []).map(st => [String(st.stationId), st.stationName]),
-                )}
-                stationColors={Object.fromEntries(
-                  (data?.stationSeries ?? []).map((st, index) => [String(st.stationId), STATION_COLORS[index % STATION_COLORS.length]]),
-                )}
               />
             </>
           )}
