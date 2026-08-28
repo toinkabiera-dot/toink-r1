@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { ArrowLeft, Loader2, MessageSquare, ShieldCheck, Clock, RefreshCw } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
+import { formatPoints } from '@/lib/points';
 
 type SmsStep = 'idle' | 'sending' | 'awaiting_code' | 'verifying' | 'done' | 'expired';
 
@@ -141,7 +142,7 @@ export default function RedeemPoints() {
     }
     if (customer && Number(points) > customer.points) {
       isSendingRef.current = false;
-      toast({ title: 'Insufficient points', description: `Customer only has ${customer.points} points.`, variant: 'destructive' });
+      toast({ title: 'Insufficient points', description: `Customer only has ${formatPoints(Number(customer.points))} points.`, variant: 'destructive' });
       return;
     }
 
@@ -192,7 +193,7 @@ export default function RedeemPoints() {
       setSmsStep('done');
       sessionStorage.removeItem(SS_KEY(customerId));
       if (timerRef.current) clearInterval(timerRef.current);
-      toast({ title: '✅ Verification Successful', description: `Points redeemed. New balance: ${result.newBalance} points.` });
+      toast({ title: '✅ Verification Successful', description: `Points redeemed. New balance: ${formatPoints(Number(result.newBalance))} points.` });
       setLocation(`/customers/${customerId}`);
     } catch (e) {
       setSmsStep('awaiting_code');
@@ -244,7 +245,7 @@ export default function RedeemPoints() {
       <div className="space-y-8 flex-1">
         <div className="neumorphic p-6 text-center rounded-3xl">
           <p className="text-sm font-semibold text-muted-foreground uppercase mb-1">Available Points</p>
-          <p className="text-4xl font-bold text-primary">{customer?.points ?? '...'}</p>
+          <p className="text-4xl font-bold text-primary">{customer ? formatPoints(Number(customer.points)) : '...'}</p>
         </div>
 
         {/* Step 1 — Points input */}

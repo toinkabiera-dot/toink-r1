@@ -1,5 +1,13 @@
 {
   "fcmTokens": [],
   "fuelThreshold": 800,
-  "history": []
+  "history": [
+    {
+      "id": 1,
+      "title": "📱 New Device Logged In",
+      "body": "A new device connected to station \"demo\" (Linux).",
+      "type": "new_device",
+      "timestamp": 1787955434995
+    }
+  ]
 }

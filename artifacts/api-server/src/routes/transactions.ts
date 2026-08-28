@@ -5,6 +5,7 @@ import { db, customersTable, transactionsTable, staffTable, pointRatesTable } fr
 import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
 import { requireStation } from "../middleware/requireStation";
 import { sendPushNotification } from "../lib/fcm";
+import { truncatePoints } from "../lib/points";
 
 const router = Router();
 
@@ -16,7 +17,7 @@ async function calcPoints(fuelType: string, amount: number): Promise<number> {
     rateMap[r.fuelType] = r.multiplier;
   }
   const multiplier = rateMap[fuelType] ?? 1;
-  return amount * multiplier;
+  return truncatePoints(amount * multiplier);
 }
 
 // requireStation verifies the JWT and attaches req.verifiedStation.
@@ -69,7 +70,7 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
     const [customer] = await tx
       .update(customersTable)
       .set({
-        points: sql`${customersTable.points} + ${pointsEarned}`,
+        points: sql`trunc((${customersTable.points} + ${pointsEarned})::numeric, 3)::real`,
         lastUpdatedDate: new Date(),
       })
       .where(eq(customersTable.id, customerId))
@@ -117,7 +118,8 @@ router.post("/customers/:customerId/redeem", requireStation, async (req, res) =>
 
   // stationId comes from the verified JWT — ignore any stationId in the body
   const stationId = req.verifiedStation!.stationId;
-  const { staffId, pointsToRedeem } = parsed.data;
+  const { staffId } = parsed.data;
+  const pointsToRedeem = truncatePoints(parsed.data.pointsToRedeem);
 
   // Offline-sync duplicate protection
   const idempotencyKey = typeof req.body.idempotencyKey === "string" && req.body.idempotencyKey.trim()
@@ -153,7 +155,7 @@ router.post("/customers/:customerId/redeem", requireStation, async (req, res) =>
     const [customer] = await tx
       .update(customersTable)
       .set({
-        points: sql`${customersTable.points} - ${pointsToRedeem}`,
+        points: sql`trunc((${customersTable.points} - ${pointsToRedeem})::numeric, 3)::real`,
         lastUpdatedDate: new Date(),
       })
       .where(and(
@@ -179,7 +181,7 @@ router.post("/customers/:customerId/redeem", requireStation, async (req, res) =>
       fuelType: null,
       amount: null,
       pointsEarned: -pointsToRedeem,
-      balanceAfter: customer.points,
+      balanceAfter: truncatePoints(customer.points),
       idempotencyKey,
       source: "station_api",
     }).returning();

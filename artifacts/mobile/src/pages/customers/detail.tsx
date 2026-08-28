@@ -17,6 +17,7 @@ import { ArrowLeft, History, Plus, Minus, Loader2, MoreVertical, Pencil } from '
 import { PinPad } from '@/components/PinPad';
 import { useToast } from '@/hooks/use-toast';
 import type { StaffSession } from '@/lib/session';
+import { formatPoints } from '@/lib/points';
 
 export default function CustomerDetail() {
   const [, params] = useRoute('/customers/:id');
@@ -142,7 +143,7 @@ export default function CustomerDetail() {
         </div>
         
         <div className="text-muted-foreground mb-1 uppercase tracking-widest text-sm font-semibold">Current Balance</div>
-        <div className="text-5xl font-bold text-primary mb-2">{customer.points}</div>
+        <div className="text-5xl font-bold text-primary mb-2">{formatPoints(Number(customer.points))}</div>
         <div className="text-lg text-foreground font-medium">{customer.phone}</div>
       </div>
 
@@ -191,7 +192,7 @@ export default function CustomerDetail() {
                   <div className="text-sm text-muted-foreground">{new Date(tx.createdAt).toLocaleDateString()}</div>
                 </div>
                 <div className={`font-bold text-xl ${tx.type === 'earn' ? 'text-primary' : 'text-foreground'}`}>
-                  {tx.type === 'earn' ? '+' : '-'}{tx.type === 'earn' ? tx.pointsEarned : (tx.amount || 0)}
+                  {tx.type === 'earn' ? '+' : '-'}{formatPoints(Math.abs(Number(tx.pointsEarned)))}
                 </div>
               </div>
             ))

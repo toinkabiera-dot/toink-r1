@@ -41,7 +41,7 @@ function useCountUp(target: number, duration = 1100) {
 
 function AnimatedPoints({ pts }: { pts: number }) {
   const v = useCountUp(pts);
-  return <>{v.toFixed(3)}</>;
+  return <>{formatPoints(v)}</>;
 }
 
 // ── Customer card skeleton (shown while loading) ───────────────────────────────
@@ -101,6 +101,7 @@ function useNetworkStatus(): NetStatus {
 }
 import { Link, useLocation } from 'wouter';
 import { getStationSession } from '@/lib/session';
+import { formatPoints } from '@/lib/points';
 import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCustomersQueryKey } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';

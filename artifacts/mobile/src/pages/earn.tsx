@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { ArrowLeft, Loader2 } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
+import { formatPoints, truncatePoints } from '@/lib/points';
 
 const MULTIPLIER: Record<EarnInputFuelType, number> = {
   unleaded: 1,
@@ -18,7 +19,7 @@ const MULTIPLIER: Record<EarnInputFuelType, number> = {
 function calcPreviewPoints(liters: string, fuel: EarnInputFuelType): number | null {
   const n = parseFloat(liters);
   if (!liters || isNaN(n) || n <= 0) return null;
-  return parseFloat((n * MULTIPLIER[fuel]).toFixed(3));
+  return truncatePoints(n * MULTIPLIER[fuel]);
 }
 
 export default function EarnPoints() {
@@ -74,9 +75,9 @@ export default function EarnPoints() {
             <span className="text-3xl text-primary-foreground font-black">+</span>
           </div>
           <p className="text-muted-foreground font-semibold text-lg">Points Earned</p>
-          <p className="text-6xl font-black text-foreground">{Number(earnedPoints).toFixed(3)}</p>
+          <p className="text-6xl font-black text-foreground">{formatPoints(Number(earnedPoints))}</p>
           <p className="text-muted-foreground text-sm">
-            {liters}L {fuelType} × {MULTIPLIER[fuelType]} = <strong>{Number(earnedPoints).toFixed(3)} pts</strong>
+            {liters}L {fuelType} × {MULTIPLIER[fuelType]} = <strong>{formatPoints(Number(earnedPoints))} pts</strong>
           </p>
         </div>
         <Button
@@ -142,7 +143,7 @@ export default function EarnPoints() {
         {previewPoints !== null && (
           <div className="neumorphic-inset rounded-2xl px-6 py-4 flex items-center justify-between">
             <span className="text-muted-foreground font-medium">Points to earn</span>
-            <span className="text-3xl font-black text-primary">+{previewPoints?.toFixed(3)}</span>
+            <span className="text-3xl font-black text-primary">+{formatPoints(previewPoints)}</span>
           </div>
         )}
 

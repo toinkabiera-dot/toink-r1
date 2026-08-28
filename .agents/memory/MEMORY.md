@@ -12,3 +12,4 @@
 - [Lightweight Charts conditional scales](lightweight-charts-conditional-scales.md) — only configure custom price scales that have visible series; hidden legend states remove unused scales.
 - [Monthly sales boundaries](monthly-sales-boundaries.md) — monthly reports use PH calendar months, not the 1 PM business-day rollover used by daily analytics.
 - [Web-push preview limitation](web-push-preview-limitation.md) — Chrome incognito/Replit Preview may block Push API registration; verify notifications in a normal top-level browser.
+- [Point decimal truncation](point-decimal-truncation.md) — loyalty points keep three decimals by truncation, never rounding the fourth digit upward.
