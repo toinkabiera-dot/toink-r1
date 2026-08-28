@@ -5,7 +5,8 @@ import { Layout } from "@/components/layout";
 import { TradingPerformanceChart } from "@/components/TradingPerformanceChart";
 import { useGetAdminAnalytics } from "@workspace/api-client-react";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
-import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check } from "lucide-react";
+import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { formatDate, philippinesToday, resolvePeriod, shiftDate, type PeriodFilter } from "./periods";
 
 // ─── Color palette for stations ───────────────────────────────────────────────
 const STATION_COLORS = [
@@ -62,27 +63,6 @@ function SummaryCard({
   );
 }
 
-// ─── Preset helpers ───────────────────────────────────────────────────────────
-function toLocalDate(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
-type Preset = "daily" | "weekly" | "monthly" | "yearly" | "custom";
-function presetDates(p: Preset): { from: string; to: string; granularity: "day" | "week" | "month" | "year" } {
-  const now = new Date();
-  const today = toLocalDate(now);
-  const sub = (days: number) => { const d = new Date(now); d.setDate(d.getDate() - days); return toLocalDate(d); };
-  const subM = (months: number) => { const d = new Date(now); d.setMonth(d.getMonth() - months); return toLocalDate(d); };
-  const subY = (years: number) => { const d = new Date(now); d.setFullYear(d.getFullYear() - years); return toLocalDate(d); };
-  switch (p) {
-    case "daily":   return { from: sub(29), to: today, granularity: "day" };
-    case "weekly":  return { from: sub(83), to: today, granularity: "week" };
-    case "monthly": return { from: subM(11), to: today, granularity: "month" };
-    case "yearly":  return { from: subY(4), to: today, granularity: "year" };
-    default:        return { from: sub(29), to: today, granularity: "day" };
-  }
-}
-
 // ─── Main component ───────────────────────────────────────────────────────────
 export default function Analytics() {
   const [, setLocation] = useLocation();
@@ -115,20 +95,21 @@ export default function Analytics() {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [stationDropOpen]);
-  const [preset, setPreset] = useState<Preset>("daily");
-  const [customFrom, setCustomFrom] = useState("");
-  const [customTo, setCustomTo] = useState("");
-  const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({});
+  const today = philippinesToday();
+  const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("today");
+  const [periodOffset, setPeriodOffset] = useState(0);
+  const [customMonth, setCustomMonth] = useState(today.slice(0, 7));
+  const [customFrom, setCustomFrom] = useState(today);
+  const [customTo, setCustomTo] = useState(today);
+  const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({ newCustomers: true });
 
-  const { from, to, granularity } = useMemo(() => {
-    if (preset === "custom" && customFrom && customTo) {
-      const diffDays = (new Date(customTo).getTime() - new Date(customFrom).getTime()) / 86_400_000;
-      const g: "day" | "week" | "month" | "year" =
-        diffDays <= 13 ? "day" : diffDays <= 90 ? "week" : diffDays <= 730 ? "month" : "year";
-      return { from: customFrom, to: customTo, granularity: g };
-    }
-    return presetDates(preset);
-  }, [preset, customFrom, customTo]);
+  const { from, to, granularity } = useMemo(() => resolvePeriod({
+    periodFilter,
+    periodOffset,
+    customMonth,
+    customFrom,
+    customTo,
+  }), [periodFilter, periodOffset, customMonth, customFrom, customTo]);
 
   const queryParams = useMemo(() => ({
     ...(selectedStationId !== undefined ? { stationId: selectedStationId } : {}),
@@ -136,7 +117,12 @@ export default function Analytics() {
   }), [selectedStationId, from, to, granularity]);
 
   const { data, isLoading } = useGetAdminAnalytics(queryParams, {
-    query: { queryKey: ["admin-analytics", queryParams], refetchOnWindowFocus: false },
+    query: {
+      queryKey: ["admin-analytics", queryParams],
+      refetchInterval: 2_000,
+      refetchOnWindowFocus: true,
+      staleTime: 0,
+    },
   });
 
   const chartData = useMemo(() => {
@@ -207,19 +193,28 @@ export default function Analytics() {
     {
       label: "New Customers",
       value: fmtCount(summary?.newCustomers ?? 0),
-      sub: "Registered in period",
+      sub: "All-time total · period filter not applied",
       icon: UserPlus,
       color: "#3B82F6",
     },
   ];
 
-  const PRESETS: { key: Preset; label: string }[] = [
-    { key: "daily", label: "Daily" },
+  const PRESETS: { key: PeriodFilter; label: string }[] = [
+    { key: "today", label: "Today" },
+    { key: "yesterday", label: "Yesterday" },
     { key: "weekly", label: "Weekly" },
     { key: "monthly", label: "Monthly" },
-    { key: "yearly", label: "Yearly" },
-    { key: "custom", label: "Custom" },
+    { key: "customMonth", label: "Custom Month" },
+    { key: "customRange", label: "Custom Date Range" },
   ];
+
+  const periodLabel = from === to ? formatDate(to) : `${formatDate(from)} – ${formatDate(to)}`;
+  const cutoffLabel = `${formatDate(shiftDate(from, -1))}, 1:00 PM – ${formatDate(to)}, 1:00 PM`;
+
+  const selectPeriodFilter = (next: PeriodFilter) => {
+    setPeriodFilter(next);
+    setPeriodOffset(0);
+  };
 
   return (
     <Layout>
@@ -316,9 +311,9 @@ export default function Analytics() {
               {PRESETS.map(p => (
                 <button
                   key={p.key}
-                  onClick={() => setPreset(p.key)}
+                  onClick={() => selectPeriodFilter(p.key)}
                   className={`px-1.5 py-1 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold transition-all ${
-                    preset === p.key
+                    periodFilter === p.key
                       ? "bg-primary text-white shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
@@ -327,27 +322,68 @@ export default function Analytics() {
             </div>
           </div>
 
+          {periodFilter === "customMonth" && (
+            <div className="flex flex-col gap-1.5">
+              <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Month</label>
+              <input
+                type="month"
+                value={customMonth}
+                onChange={event => { setCustomMonth(event.target.value); setPeriodOffset(0); }}
+                className="h-11 px-3 rounded-2xl neumorphic-inset border-none bg-background text-sm font-semibold text-foreground"
+              />
+            </div>
+          )}
+
           {/* Custom date range */}
-          {preset === "custom" && (
+          {periodFilter === "customRange" && (
             <div className="flex flex-col gap-1.5">
               <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Date Range</label>
               <div className="flex items-center gap-2">
                 <input
                   type="date"
                   value={customFrom}
-                  onChange={e => setCustomFrom(e.target.value)}
+                  onChange={e => { setCustomFrom(e.target.value); setPeriodOffset(0); }}
                   className="h-11 px-3 rounded-2xl neumorphic-inset border-none bg-background text-sm font-semibold text-foreground"
                 />
                 <span className="text-muted-foreground text-sm font-bold">→</span>
                 <input
                   type="date"
                   value={customTo}
-                  onChange={e => setCustomTo(e.target.value)}
+                  onChange={e => { setCustomTo(e.target.value); setPeriodOffset(0); }}
                   className="h-11 px-3 rounded-2xl neumorphic-inset border-none bg-background text-sm font-semibold text-foreground"
                 />
               </div>
             </div>
           )}
+
+          <div className="ml-auto flex flex-col gap-1.5">
+            <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Browse Periods</label>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPeriodOffset(offset => offset - 1)}
+                className="h-11 w-11 neumorphic rounded-2xl flex items-center justify-center text-foreground hover:text-primary"
+                aria-label="Previous period"
+                title="Previous period"
+              >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+              <div className="min-w-[190px] text-center">
+                <p className="text-sm font-black text-foreground">{periodLabel}</p>
+                <p className="text-[10px] font-semibold text-muted-foreground">1 PM business-day cutoff</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPeriodOffset(offset => Math.min(0, offset + 1))}
+                disabled={periodOffset >= 0}
+                className="h-11 w-11 neumorphic rounded-2xl flex items-center justify-center text-foreground hover:text-primary disabled:cursor-not-allowed disabled:opacity-35"
+                aria-label="Next period"
+                title="Next period"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </div>
+          </div>
         </div>
 
         {/* ── Summary Cards ─────────────────────────────────────────────── */}
@@ -363,7 +399,7 @@ export default function Analytics() {
             <div>
               <h2 className="font-bold text-xl text-foreground">Performance Over Time</h2>
               <p className="text-xs text-muted-foreground mt-0.5">
-                {granularity.charAt(0).toUpperCase() + granularity.slice(1)}ly granularity · {from} to {to}
+                {periodLabel} · {cutoffLabel}
               </p>
             </div>
             {/* Legend toggles */}
@@ -372,7 +408,6 @@ export default function Analytics() {
                 { key: "totalSales", label: "Liters Sold", color: "#06B6D4" },
                 { key: "totalPointsIssued", label: "Pts Issued", color: "#10B981" },
                 { key: "totalPointsRedeemed", label: "Pts Redeemed", color: "#F59E0B" },
-                { key: "newCustomers", label: "New Cust.", color: "#3B82F6" },
               ].map(s => (
                 <button
                   key={s.key}
@@ -429,7 +464,7 @@ export default function Analytics() {
                     <div className="w-3 h-10 rounded-full" style={{ background: color }} />
                     <div>
                       <p className="font-bold text-sm text-foreground leading-tight">{st.stationName}</p>
-                      <p className="text-xs text-muted-foreground">{st.data.length} periods with data</p>
+                      <p className="text-xs text-muted-foreground">{periodLabel}</p>
                     </div>
                   </div>
                   <div className="grid grid-cols-2 gap-3">
@@ -446,7 +481,7 @@ export default function Analytics() {
                       <p className="text-base font-black text-amber-600">{fmtPts(stSummary.totalPointsRedeemed)}</p>
                     </div>
                     <div className="neumorphic-inset rounded-xl p-3">
-                      <p className="text-xs text-muted-foreground font-semibold">New Customers</p>
+                      <p className="text-xs text-muted-foreground font-semibold">New Customers (All Time)</p>
                       <p className="text-base font-black text-blue-600">{fmtCount(stSummary.newCustomers)}</p>
                     </div>
                   </div>
