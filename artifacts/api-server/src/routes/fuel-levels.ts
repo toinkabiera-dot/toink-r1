@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
 import { eq, and, desc, gte, lte, SQL } from "drizzle-orm";
 import { businessDateRange } from "../lib/cutoff";

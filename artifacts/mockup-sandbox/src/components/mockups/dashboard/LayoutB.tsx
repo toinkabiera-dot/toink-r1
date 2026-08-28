@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Search, UserPlus, QrCode, History, Gauge, BarChart3, ChevronRight, ArrowUpDown, Zap } from "lucide-react";
 
 const css = `

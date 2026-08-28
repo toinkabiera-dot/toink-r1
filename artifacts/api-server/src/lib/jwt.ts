@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import jwt from "jsonwebtoken";
 
 const SECRET = process.env.SESSION_SECRET;

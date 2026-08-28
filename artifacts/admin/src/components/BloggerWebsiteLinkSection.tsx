@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useEffect, useState } from "react";
 import { CheckCircle2, Globe, Loader2 } from "lucide-react";
 import { Input } from "@/components/ui/input";

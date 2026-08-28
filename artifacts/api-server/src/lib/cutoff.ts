@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 /**
  * R1 Loyalty — Admin Daily Business-Day Cutoff  (ADMIN ONLY)
  *

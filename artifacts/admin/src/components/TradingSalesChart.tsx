@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useEffect, useMemo, useRef, useState } from "react";
 import Chart from "chart.js/auto";
 import type { ChartConfiguration, TooltipItem } from "chart.js";

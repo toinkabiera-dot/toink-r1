@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
 import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray, exists } from "drizzle-orm";
 import {

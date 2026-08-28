@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Request, Response, NextFunction } from "express";
 import { verifyAdminToken, AdminTokenPayload } from "../lib/jwt";
 

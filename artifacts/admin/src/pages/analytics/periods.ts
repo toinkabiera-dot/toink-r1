@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 export type PeriodFilter = "today" | "yesterday" | "weekly" | "monthly" | "customMonth" | "customRange";
 
 export function philippinesToday(now = new Date()): string {

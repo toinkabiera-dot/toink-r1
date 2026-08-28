@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 /* R1 Loyalty Station PWA — Service Worker
  * __CACHE_VERSION__ is replaced at build/dev time by the Vite plugin.
  */

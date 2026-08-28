@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { createRequire } from "node:module";
 import path from "node:path";
 import { fileURLToPath } from "node:url";

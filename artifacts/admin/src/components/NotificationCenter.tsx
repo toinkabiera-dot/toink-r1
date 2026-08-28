@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useState, useEffect, useCallback, useRef } from "react";
 import { Bell, X, CheckCheck } from "lucide-react";
 import { initFCM, listenForegroundMessages, type FCMMessage } from "@/lib/fcm";

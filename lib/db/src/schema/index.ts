@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { pgTable, serial, text, integer, boolean, timestamp, real, unique } from "drizzle-orm/pg-core";
 export { unique };
 import { createInsertSchema } from "drizzle-zod";

@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRoute, useLocation, Link } from 'wouter';

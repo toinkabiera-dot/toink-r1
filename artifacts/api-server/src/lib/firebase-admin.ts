@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 /**
  * Firebase Admin SDK — lazy-initialized from FIREBASE_SERVICE_ACCOUNT_JSON secret.
  * Returns null silently if the secret is not yet configured, so all existing

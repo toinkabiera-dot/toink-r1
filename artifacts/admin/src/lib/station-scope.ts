@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 // Station scoping for sub-admin accounts.
 //
 // A sub-account (non-master) with a non-empty allowedStations list may only

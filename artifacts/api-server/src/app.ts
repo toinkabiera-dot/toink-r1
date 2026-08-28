@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import express, { type Express } from "express";
 import cors from "cors";
 import pinoHttp from "pino-http";

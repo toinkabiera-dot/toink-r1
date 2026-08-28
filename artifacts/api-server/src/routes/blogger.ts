@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
 import { eq } from "drizzle-orm";
 import { db, bloggerSettingsTable } from "@workspace/db";

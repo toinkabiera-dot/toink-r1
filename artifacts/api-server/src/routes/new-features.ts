@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
 import { sendPushNotification } from "../lib/fcm";
 import { eq, and, desc, gt } from "drizzle-orm";

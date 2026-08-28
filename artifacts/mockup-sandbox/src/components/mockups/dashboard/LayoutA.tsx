@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Search, UserPlus, QrCode, History, Gauge, BarChart3, ChevronRight, ArrowUpDown } from "lucide-react";
 
 // ── Shared neumorphic design tokens matching R1 Loyalty color scheme ───────
