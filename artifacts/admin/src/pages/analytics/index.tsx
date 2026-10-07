@@ -7,7 +7,8 @@ import { TradingPerformanceChart } from "@/components/TradingPerformanceChart";
 import { useGetAdminAnalytics, useGetAdminFuelPointsCalendar } from "@workspace/api-client-react";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
 import { formatPoints } from "@/lib/points";
-import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check, ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
+import * as XLSX from "xlsx";
+import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check, ChevronLeft, ChevronRight, CalendarDays, FileSpreadsheet } from "lucide-react";
 import { formatDate, philippinesToday, resolvePeriod, shiftDate, type PeriodFilter } from "./periods";
 
 // ─── Color palette for stations ───────────────────────────────────────────────
@@ -216,6 +217,70 @@ export default function Analytics() {
       staleTime: 0,
     },
   });
+
+  const exportCalendarToExcel = () => {
+    if (!calendarData) return;
+
+    const stationName = calendarStationId === "all"
+      ? "All Stations"
+      : stationList.find(station => String(station.id) === calendarStationId)?.name
+        ?? `Station ${calendarStationId}`;
+    const exportTitle = `${stationName} ${formatCalendarMonth(calendarMonth)}`;
+    const exportRows = [
+      [exportTitle],
+      [
+        "Date",
+        "Premium Points Earned",
+        "Unleaded Points Earned",
+        "Diesel Points Earned",
+        "Points Redeemed",
+        "Daily Total Points",
+      ],
+      ...calendarData.days.map(day => [
+        new Date(`${day.date}T00:00:00.000Z`),
+        day.premiumPointsEarned,
+        day.unleadedPointsEarned,
+        day.dieselPointsEarned,
+        day.pointsRedeemed,
+        day.dailyTotalPoints,
+      ]),
+      [
+        "Monthly Total",
+        calendarData.monthlyTotals.premiumPointsEarned,
+        calendarData.monthlyTotals.unleadedPointsEarned,
+        calendarData.monthlyTotals.dieselPointsEarned,
+        calendarData.monthlyTotals.pointsRedeemed,
+        calendarData.monthlyTotals.monthlyTotalPoints,
+      ],
+    ];
+
+    const worksheet = XLSX.utils.aoa_to_sheet(exportRows);
+    worksheet["!merges"] = [{ s: { r: 0, c: 0 }, e: { r: 0, c: 5 } }];
+    worksheet["!cols"] = [
+      { wch: 25 },
+      { wch: 24 },
+      { wch: 25 },
+      { wch: 23 },
+      { wch: 19 },
+      { wch: 22 },
+    ];
+    const totalRowIndex = calendarData.days.length + 2;
+    for (let rowIndex = 2; rowIndex <= totalRowIndex; rowIndex += 1) {
+      for (let columnIndex = 1; columnIndex <= 5; columnIndex += 1) {
+        const cell = worksheet[XLSX.utils.encode_cell({ r: rowIndex, c: columnIndex })];
+        if (cell) cell.z = "0.000";
+      }
+    }
+    for (let rowIndex = 2; rowIndex < totalRowIndex; rowIndex += 1) {
+      const dateCell = worksheet[XLSX.utils.encode_cell({ r: rowIndex, c: 0 })];
+      if (dateCell) dateCell.z = "ddd, mmm d, yyyy";
+    }
+
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Calendar");
+    const safeTitle = exportTitle.replace(/[\\/:*?"<>|]/g, "-").trim();
+    XLSX.writeFile(workbook, `${safeTitle}.xlsx`);
+  };
 
   const summary = data?.summary;
   const summaryCards = [
@@ -573,6 +638,17 @@ export default function Analytics() {
                     {formatCalendarMonth(calendarMonth)}
                   </span>
                 </div>
+                <button
+                  type="button"
+                  data-testid="button-export-calendar-excel"
+                  onClick={exportCalendarToExcel}
+                  disabled={!calendarData || isCalendarLoading}
+                  className="h-11 px-4 rounded-2xl neumorphic text-sm font-bold text-foreground hover:text-primary disabled:cursor-not-allowed disabled:opacity-50 inline-flex items-center justify-center gap-2 whitespace-nowrap"
+                  aria-label="Export this calendar to Excel"
+                >
+                  <FileSpreadsheet className="w-4 h-4" />
+                  Export to Excel
+                </button>
               </div>
             </div>
 
