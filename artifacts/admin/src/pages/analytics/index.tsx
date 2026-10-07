@@ -175,9 +175,9 @@ export default function Analytics() {
       color: "#06B6D4",
     },
     {
-      label: "Net Points Issued",
-      value: fmtPts(summary?.totalPointsIssued ?? 0),
-      sub: "Earned − all redeemed ± admin adjustments",
+      label: "Points Earned",
+      value: fmtPts(summary?.totalPointsEarned ?? 0),
+      sub: "Total earned · redemptions not deducted",
       icon: Coins,
       color: "#10B981",
     },

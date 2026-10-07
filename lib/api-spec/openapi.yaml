@@ -1186,13 +1186,16 @@ components:
 
     AnalyticsSummary:
       type: object
-      required: [totalSales, totalPointsIssued, totalPointsRedeemed, newCustomers]
+      required: [totalSales, totalPointsIssued, totalPointsEarned, totalPointsRedeemed, newCustomers]
       properties:
         totalSales:
           type: number
         totalPointsIssued:
           type: number
           description: Net points for the selected scope and period (earned minus all redemptions plus signed admin adjustments)
+        totalPointsEarned:
+          type: number
+          description: Gross earned points for the selected scope and period, before redemptions or admin adjustments
         totalPointsRedeemed:
           type: number
         newCustomers:

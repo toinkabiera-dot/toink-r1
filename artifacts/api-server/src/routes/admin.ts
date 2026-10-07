@@ -256,6 +256,7 @@ router.get("/admin/analytics", async (req, res) => {
         Number(txnSum?.allPointsRedeemed ?? 0),
         manualAdjustmentTotal,
       ),
+      totalPointsEarned: truncatePoints(Number(txnSum?.totalPointsEarned ?? 0)),
       totalPointsRedeemed: Number(txnSum?.totalPointsRedeemed ?? 0),
       newCustomers: Number(custSum?.newCustomers ?? 0),
     },

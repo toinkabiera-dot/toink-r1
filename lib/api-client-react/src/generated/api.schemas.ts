@@ -141,6 +141,8 @@ export interface AnalyticsSummary {
   totalSales: number;
   /** Net points for the selected scope and period (earned minus all redemptions plus signed admin adjustments) */
   totalPointsIssued: number;
+  /** Gross earned points for the selected scope and period, before redemptions or admin adjustments */
+  totalPointsEarned: number;
   totalPointsRedeemed: number;
   newCustomers: number;
 }

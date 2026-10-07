@@ -13,3 +13,4 @@
 - [Monthly sales boundaries](monthly-sales-boundaries.md) — monthly reports use PH calendar months, not the 1 PM business-day rollover used by daily analytics.
 - [Web-push preview limitation](web-push-preview-limitation.md) — Chrome incognito/Replit Preview may block Push API registration; verify notifications in a normal top-level browser.
 - [Point decimal truncation](point-decimal-truncation.md) — loyalty points keep three decimals by truncation, never rounding the fourth digit upward.
+- [Analytics earned-points card](analytics-earned-points-card.md) — summary card is gross earnings; the performance chart and station breakdowns remain net.

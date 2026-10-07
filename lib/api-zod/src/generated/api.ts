@@ -654,6 +654,7 @@ export const GetAdminAnalyticsResponse = zod.object({
   "summary": zod.object({
   "totalSales": zod.number(),
   "totalPointsIssued": zod.number().describe('Net points for the selected scope and period (earned minus all redemptions plus signed admin adjustments)'),
+  "totalPointsEarned": zod.number().describe('Gross earned points for the selected scope and period, before redemptions or admin adjustments'),
   "totalPointsRedeemed": zod.number(),
   "newCustomers": zod.number()
 }),
