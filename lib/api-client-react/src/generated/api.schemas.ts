@@ -174,6 +174,29 @@ export interface AnalyticsResponse {
   stationSeries: AnalyticsStationSeries[];
 }
 
+export interface AdminFuelPointsCalendarDay {
+  date: string;
+  premiumPointsEarned: number;
+  unleadedPointsEarned: number;
+  dieselPointsEarned: number;
+  pointsRedeemed: number;
+  dailyTotalPoints: number;
+}
+
+export interface AdminFuelPointsCalendarTotals {
+  premiumPointsEarned: number;
+  unleadedPointsEarned: number;
+  dieselPointsEarned: number;
+  pointsRedeemed: number;
+  monthlyTotalPoints: number;
+}
+
+export interface AdminFuelPointsCalendarResponse {
+  month: string;
+  days: AdminFuelPointsCalendarDay[];
+  monthlyTotals: AdminFuelPointsCalendarTotals;
+}
+
 export type EarnInputFuelType = typeof EarnInputFuelType[keyof typeof EarnInputFuelType];
 
 
@@ -418,6 +441,14 @@ export const GetAdminAnalyticsGranularity = {
   month: 'month',
   year: 'year',
 } as const;
+
+export type GetAdminFuelPointsCalendarParams = {
+stationId?: number;
+/**
+ * @pattern ^[0-9]{4}-(0[1-9]|1[0-2])$
+ */
+month: string;
+};
 
 export type ListAdminCustomersParams = {
 stationId?: number;

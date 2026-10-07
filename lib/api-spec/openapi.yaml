@@ -769,6 +769,30 @@ paths:
               schema:
                 $ref: "#/components/schemas/AnalyticsResponse"
 
+  /admin/analytics/fuel-points-calendar:
+    get:
+      operationId: getAdminFuelPointsCalendar
+      tags: [admin]
+      summary: Monthly fuel-point totals and redemptions by transaction date
+      parameters:
+        - name: stationId
+          in: query
+          schema:
+            type: integer
+        - name: month
+          in: query
+          required: true
+          schema:
+            type: string
+            pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
+      responses:
+        "200":
+          description: Per-day and monthly fuel-point totals for the selected month
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminFuelPointsCalendarResponse"
+
   /admin/customers/{id}/points:
     post:
       operationId: adminAdjustPoints
@@ -1257,6 +1281,52 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/AnalyticsStationSeries"
+
+    AdminFuelPointsCalendarDay:
+      type: object
+      required: [date, premiumPointsEarned, unleadedPointsEarned, dieselPointsEarned, pointsRedeemed, dailyTotalPoints]
+      properties:
+        date:
+          type: string
+          format: date
+        premiumPointsEarned:
+          type: number
+        unleadedPointsEarned:
+          type: number
+        dieselPointsEarned:
+          type: number
+        pointsRedeemed:
+          type: number
+        dailyTotalPoints:
+          type: number
+
+    AdminFuelPointsCalendarTotals:
+      type: object
+      required: [premiumPointsEarned, unleadedPointsEarned, dieselPointsEarned, pointsRedeemed, monthlyTotalPoints]
+      properties:
+        premiumPointsEarned:
+          type: number
+        unleadedPointsEarned:
+          type: number
+        dieselPointsEarned:
+          type: number
+        pointsRedeemed:
+          type: number
+        monthlyTotalPoints:
+          type: number
+
+    AdminFuelPointsCalendarResponse:
+      type: object
+      required: [month, days, monthlyTotals]
+      properties:
+        month:
+          type: string
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminFuelPointsCalendarDay"
+        monthlyTotals:
+          $ref: "#/components/schemas/AdminFuelPointsCalendarTotals"
 
     # ── Transaction schemas ───────────────────────────────────────────
     EarnInput:

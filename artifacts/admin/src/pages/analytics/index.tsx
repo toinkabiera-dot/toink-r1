@@ -4,10 +4,10 @@ import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { Layout } from "@/components/layout";
 import { TradingPerformanceChart } from "@/components/TradingPerformanceChart";
-import { useGetAdminAnalytics } from "@workspace/api-client-react";
+import { useGetAdminAnalytics, useGetAdminFuelPointsCalendar } from "@workspace/api-client-react";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
 import { formatPoints } from "@/lib/points";
-import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check, ChevronLeft, ChevronRight } from "lucide-react";
+import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check, ChevronLeft, ChevronRight, CalendarDays } from "lucide-react";
 import { formatDate, philippinesToday, resolvePeriod, shiftDate, type PeriodFilter } from "./periods";
 
 // ─── Color palette for stations ───────────────────────────────────────────────
@@ -28,6 +28,27 @@ function fmtPts(v: number): string {
 }
 function fmtCount(v: number): string {
   return Math.round(v).toLocaleString();
+}
+function philippinesCalendarMonth(): string {
+  const shifted = new Date(Date.now() + 8 * 3_600_000);
+  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+function formatCalendarMonth(value: string): string {
+  const [year, month] = value.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, 1)).toLocaleDateString("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+}
+function formatCalendarDate(value: string): string {
+  return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-PH", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
 }
 function fmtPeriod(isoStr: string, gran: string): string {
   const d = new Date(isoStr);
@@ -103,6 +124,8 @@ export default function Analytics() {
   const [customMonth, setCustomMonth] = useState(today.slice(0, 7));
   const [customFrom, setCustomFrom] = useState(today);
   const [customTo, setCustomTo] = useState(today);
+  const [calendarStationId, setCalendarStationId] = useState("all");
+  const [calendarMonth, setCalendarMonth] = useState(philippinesCalendarMonth);
 
   const { from, to, granularity } = useMemo(() => resolvePeriod({
     periodFilter,
@@ -164,6 +187,35 @@ export default function Analytics() {
       setSelectedStationId(stationList[0].id);
     }
   }, [scoped, stationList, selectedStationId]);
+
+  useEffect(() => {
+    if (!scoped || stationList.length === 0) return;
+    if (
+      calendarStationId === "all" ||
+      !stationList.some(station => String(station.id) === calendarStationId)
+    ) {
+      setCalendarStationId(String(stationList[0].id));
+    }
+  }, [scoped, stationList, calendarStationId]);
+
+  const calendarQueryParams = useMemo(() => ({
+    month: calendarMonth,
+    ...(calendarStationId !== "all" ? { stationId: Number(calendarStationId) } : {}),
+  }), [calendarMonth, calendarStationId]);
+  const {
+    data: calendarData,
+    isLoading: isCalendarLoading,
+    isError: isCalendarError,
+    refetch: refetchCalendar,
+  } = useGetAdminFuelPointsCalendar(calendarQueryParams, {
+    query: {
+      queryKey: ["admin-fuel-points-calendar", calendarQueryParams],
+      enabled: !scoped || stationList.length > 0,
+      refetchInterval: 5_000,
+      refetchOnWindowFocus: true,
+      staleTime: 0,
+    },
+  });
 
   const summary = data?.summary;
   const summaryCards = [
@@ -466,6 +518,132 @@ export default function Analytics() {
             })}
           </div>
         )}
+
+        {/* ── Monthly fuel-point calendar ───────────────────────────────── */}
+        <section className="neumorphic p-5 sm:p-6 rounded-3xl" data-testid="section-monthly-points-calendar">
+          <div className="flex flex-col gap-5">
+            <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-2xl neumorphic-inset flex items-center justify-center text-primary shrink-0">
+                  <CalendarDays className="w-5 h-5" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-xl text-foreground">Monthly Points Calendar</h2>
+                  <p className="text-xs text-muted-foreground mt-1">
+                    Earned points and redemptions grouped by the transaction date in the Philippines calendar.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="calendar-station" className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                    Station
+                  </label>
+                  <select
+                    id="calendar-station"
+                    data-testid="select-calendar-station"
+                    value={calendarStationId}
+                    onChange={event => setCalendarStationId(event.target.value)}
+                    className="h-11 min-w-[190px] px-3 rounded-2xl neumorphic-inset border-none bg-background text-sm font-semibold text-foreground"
+                  >
+                    {!scoped && <option value="all">All Stations</option>}
+                    {stationList.map(station => (
+                      <option key={station.id} value={String(station.id)}>{station.name}</option>
+                    ))}
+                  </select>
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="calendar-month" className="text-xs font-bold text-muted-foreground uppercase tracking-wider">
+                    Month &amp; Year
+                  </label>
+                  <input
+                    id="calendar-month"
+                    data-testid="input-calendar-month"
+                    type="month"
+                    min="1900-01"
+                    max="9998-12"
+                    value={calendarMonth}
+                    onChange={event => {
+                      if (event.target.value) setCalendarMonth(event.target.value);
+                    }}
+                    className="h-11 min-w-[190px] px-3 rounded-2xl neumorphic-inset border-none bg-background text-sm font-semibold text-foreground"
+                  />
+                  <span className="text-[10px] font-semibold text-muted-foreground">
+                    {formatCalendarMonth(calendarMonth)}
+                  </span>
+                </div>
+              </div>
+            </div>
+
+            {isCalendarLoading ? (
+              <div className="h-40 flex items-center justify-center" data-testid="status-calendar-loading">
+                <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+              </div>
+            ) : isCalendarError ? (
+              <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-5 text-center" role="alert">
+                <p className="text-sm font-semibold text-destructive">Could not load the monthly transaction totals.</p>
+                <button
+                  type="button"
+                  data-testid="button-retry-calendar"
+                  onClick={() => void refetchCalendar()}
+                  className="mt-3 h-10 px-4 rounded-xl neumorphic text-sm font-bold text-foreground hover:text-primary"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : calendarData ? (
+              <div className="overflow-x-auto rounded-2xl neumorphic-inset">
+                <table className="w-full min-w-[1050px] border-collapse text-sm" data-testid="table-monthly-points-calendar">
+                  <thead>
+                    <tr className="border-b border-border/60 text-left">
+                      <th scope="col" className="px-4 py-3 font-bold text-muted-foreground">Date</th>
+                      <th scope="col" className="px-4 py-3 text-right font-bold text-muted-foreground">Premium Points Earned</th>
+                      <th scope="col" className="px-4 py-3 text-right font-bold text-muted-foreground">Unleaded Points Earned</th>
+                      <th scope="col" className="px-4 py-3 text-right font-bold text-muted-foreground">Diesel Points Earned</th>
+                      <th scope="col" className="px-4 py-3 text-right font-bold text-muted-foreground">Points Redeemed</th>
+                      <th scope="col" className="px-4 py-3 text-right font-bold text-foreground">Daily Total Points</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {calendarData.days.map(day => (
+                      <tr
+                        key={day.date}
+                        data-testid={`row-calendar-day-${day.date}`}
+                        className="border-b border-border/40 last:border-b-0 hover:bg-background/40"
+                      >
+                        <th scope="row" className="whitespace-nowrap px-4 py-3 text-left font-semibold text-foreground">
+                          {formatCalendarDate(day.date)}
+                        </th>
+                        <td className="px-4 py-3 text-right tabular-nums">{formatPoints(day.premiumPointsEarned)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">{formatPoints(day.unleadedPointsEarned)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums">{formatPoints(day.dieselPointsEarned)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums text-amber-600">{formatPoints(day.pointsRedeemed)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums font-bold text-emerald-600">{formatPoints(day.dailyTotalPoints)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr data-testid="row-calendar-monthly-total" className="border-t-2 border-primary/30 bg-primary/5">
+                      <th scope="row" className="whitespace-nowrap px-4 py-4 text-left font-black text-foreground">
+                        Monthly Total
+                      </th>
+                      <td className="px-4 py-4 text-right tabular-nums font-black">{formatPoints(calendarData.monthlyTotals.premiumPointsEarned)}</td>
+                      <td className="px-4 py-4 text-right tabular-nums font-black">{formatPoints(calendarData.monthlyTotals.unleadedPointsEarned)}</td>
+                      <td className="px-4 py-4 text-right tabular-nums font-black">{formatPoints(calendarData.monthlyTotals.dieselPointsEarned)}</td>
+                      <td className="px-4 py-4 text-right tabular-nums font-black text-amber-600">{formatPoints(calendarData.monthlyTotals.pointsRedeemed)}</td>
+                      <td className="px-4 py-4 text-right tabular-nums font-black text-emerald-600">{formatPoints(calendarData.monthlyTotals.monthlyTotalPoints)}</td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            ) : null}
+
+            <p className="text-[10px] text-muted-foreground">
+              Calendar totals refresh automatically every few seconds when transactions are added, changed, or removed.
+            </p>
+          </div>
+        </section>
       </div>
     </Layout>
   );

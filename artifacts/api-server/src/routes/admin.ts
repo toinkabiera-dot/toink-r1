@@ -1,6 +1,6 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray, exists } from "drizzle-orm";
+import { eq, gte, lte, lt, sql, desc, asc, and, or, ilike, inArray, exists } from "drizzle-orm";
 import {
   SHIFT_HOURS,
   businessDateRange,
@@ -19,6 +19,8 @@ import {
   AdminExportCustomersQueryParams,
   ListAdminCustomerNameEditsQueryParams,
   ListAdminCustomerNameEditsResponse,
+  GetAdminFuelPointsCalendarQueryParams,
+  GetAdminFuelPointsCalendarResponse,
 } from "@workspace/api-zod";
 import { logger } from "../lib/logger";
 import { verifyMasterPassword } from "../lib/seed-admin";
@@ -264,6 +266,114 @@ router.get("/admin/analytics", async (req, res) => {
     stationList,
     stationSeries,
   });
+});
+
+router.get("/admin/analytics/fuel-points-calendar", requireAdminAuth, async (req, res): Promise<void> => {
+  const parsedQuery = GetAdminFuelPointsCalendarQueryParams.safeParse(req.query);
+  if (!parsedQuery.success) {
+    res.status(400).json({ error: "Provide a valid month in YYYY-MM format and an optional stationId" });
+    return;
+  }
+
+  const { month: monthValue, stationId } = parsedQuery.data;
+  const monthMatch = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(monthValue);
+  if (!monthMatch) {
+    res.status(400).json({ error: "month must use YYYY-MM format" });
+    return;
+  }
+  const year = Number(monthMatch[1]);
+  const monthNumber = Number(monthMatch[2]);
+  if (year < 1900 || year > 9998) {
+    res.status(400).json({ error: "month year is outside the supported range" });
+    return;
+  }
+
+  if (stationId !== undefined && (!Number.isInteger(stationId) || stationId <= 0)) {
+    res.status(400).json({ error: "stationId must be a positive integer" });
+    return;
+  }
+
+  const isScopedAdmin = req.admin?.accountType !== "master";
+  const allowedStations = req.admin?.allowedStations ?? [];
+  if (isScopedAdmin && allowedStations.length === 0) {
+    res.status(403).json({ error: "No stations are available to this admin account" });
+    return;
+  }
+  if (isScopedAdmin && stationId !== undefined && !allowedStations.includes(stationId)) {
+    res.status(403).json({ error: "This admin account cannot access the selected station" });
+    return;
+  }
+
+  // These reports use the actual Philippines calendar month, not the 1 PM
+  // business-day cutoff used by the other Analytics filters.
+  const monthStart = new Date(Date.UTC(year, monthNumber - 1, 1) - 8 * 3_600_000);
+  const nextMonthStart = new Date(Date.UTC(year, monthNumber, 1) - 8 * 3_600_000);
+  const localCalendarDate = sql<string>`to_char(${transactionsTable.createdAt} + interval '8 hours', 'YYYY-MM-DD')`;
+  const conditions = [
+    gte(transactionsTable.createdAt, monthStart),
+    lt(transactionsTable.createdAt, nextMonthStart),
+    ...(stationId !== undefined ? [eq(transactionsTable.stationId, stationId)] : []),
+    ...(isScopedAdmin ? [inArray(transactionsTable.stationId, allowedStations)] : []),
+  ];
+
+  const rows = await db
+    .select({
+      date: localCalendarDate,
+      premiumPointsEarned: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'earn' AND ${transactionsTable.fuelType} = 'premium' THEN TRUNC(${transactionsTable.pointsEarned}::numeric, 3) ELSE 0 END), 0)`,
+      unleadedPointsEarned: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'earn' AND ${transactionsTable.fuelType} = 'unleaded' THEN TRUNC(${transactionsTable.pointsEarned}::numeric, 3) ELSE 0 END), 0)`,
+      dieselPointsEarned: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'earn' AND ${transactionsTable.fuelType} = 'diesel' THEN TRUNC(${transactionsTable.pointsEarned}::numeric, 3) ELSE 0 END), 0)`,
+      pointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'redeem' THEN ABS(TRUNC(${transactionsTable.pointsEarned}::numeric, 3)) ELSE 0 END), 0)`,
+    })
+    .from(transactionsTable)
+    .where(and(...conditions))
+    .groupBy(localCalendarDate)
+    .orderBy(localCalendarDate);
+
+  const byDate = new Map(rows.map(row => [row.date, row]));
+  const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  const monthlyTotals = {
+    premiumPointsEarned: 0,
+    unleadedPointsEarned: 0,
+    dieselPointsEarned: 0,
+    pointsRedeemed: 0,
+    monthlyTotalPoints: 0,
+  };
+
+  const days = Array.from({ length: daysInMonth }, (_, index) => {
+    const date = `${monthValue}-${String(index + 1).padStart(2, "0")}`;
+    const row = byDate.get(date);
+    const premiumPointsEarned = truncatePoints(Number(row?.premiumPointsEarned ?? 0));
+    const unleadedPointsEarned = truncatePoints(Number(row?.unleadedPointsEarned ?? 0));
+    const dieselPointsEarned = truncatePoints(Number(row?.dieselPointsEarned ?? 0));
+    const pointsRedeemed = truncatePoints(Number(row?.pointsRedeemed ?? 0));
+    const dailyTotalPoints = truncatePoints(
+      premiumPointsEarned + unleadedPointsEarned + dieselPointsEarned,
+    );
+
+    monthlyTotals.premiumPointsEarned = truncatePoints(monthlyTotals.premiumPointsEarned + premiumPointsEarned);
+    monthlyTotals.unleadedPointsEarned = truncatePoints(monthlyTotals.unleadedPointsEarned + unleadedPointsEarned);
+    monthlyTotals.dieselPointsEarned = truncatePoints(monthlyTotals.dieselPointsEarned + dieselPointsEarned);
+    monthlyTotals.pointsRedeemed = truncatePoints(monthlyTotals.pointsRedeemed + pointsRedeemed);
+    monthlyTotals.monthlyTotalPoints = truncatePoints(
+      monthlyTotals.monthlyTotalPoints + dailyTotalPoints,
+    );
+
+    return {
+      date,
+      premiumPointsEarned,
+      unleadedPointsEarned,
+      dieselPointsEarned,
+      pointsRedeemed,
+      dailyTotalPoints,
+    };
+  });
+
+  const responseBody = { month: monthValue, days, monthlyTotals };
+  const parsedResponse = GetAdminFuelPointsCalendarResponse.safeParse(responseBody);
+  if (!parsedResponse.success) {
+    throw new Error("Fuel points calendar response did not match the API schema");
+  }
+  res.json(responseBody);
 });
 
 // ── Mobile-web redemption drill-down ──────────────────────────────────────────

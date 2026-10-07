@@ -684,6 +684,37 @@ export const GetAdminAnalyticsResponse = zod.object({
 
 
 /**
+ * @summary Monthly fuel-point totals and redemptions by transaction date
+ */
+export const getAdminFuelPointsCalendarQueryMonthRegExp = new RegExp('^[0-9]{4}-(0[1-9]|1[0-2])$');
+
+
+export const GetAdminFuelPointsCalendarQueryParams = zod.object({
+  "stationId": zod.coerce.number().optional(),
+  "month": zod.coerce.string().regex(getAdminFuelPointsCalendarQueryMonthRegExp)
+})
+
+export const GetAdminFuelPointsCalendarResponse = zod.object({
+  "month": zod.string(),
+  "days": zod.array(zod.object({
+  "date": zod.coerce.date(),
+  "premiumPointsEarned": zod.number(),
+  "unleadedPointsEarned": zod.number(),
+  "dieselPointsEarned": zod.number(),
+  "pointsRedeemed": zod.number(),
+  "dailyTotalPoints": zod.number()
+})),
+  "monthlyTotals": zod.object({
+  "premiumPointsEarned": zod.number(),
+  "unleadedPointsEarned": zod.number(),
+  "dieselPointsEarned": zod.number(),
+  "pointsRedeemed": zod.number(),
+  "monthlyTotalPoints": zod.number()
+})
+})
+
+
+/**
  * @summary Directly add or deduct points from a customer (admin only)
  */
 export const AdminAdjustPointsParams = zod.object({

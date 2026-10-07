@@ -27,6 +27,7 @@ import type {
   AdminCustomer,
   AdminExportCustomersParams,
   AdminExportRow,
+  AdminFuelPointsCalendarResponse,
   AdminImportInput,
   AdminImportResult,
   AdminLoginInput,
@@ -46,6 +47,7 @@ import type {
   ErrorResponse,
   FindCustomerByPhoneParams,
   GetAdminAnalyticsParams,
+  GetAdminFuelPointsCalendarParams,
   GetAlertsParams,
   GetStationTransactionsParams,
   HealthStatus,
@@ -2348,6 +2350,90 @@ export function useGetAdminAnalytics<TData = Awaited<ReturnType<typeof getAdminA
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetAdminAnalyticsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminFuelPointsCalendarUrl = (params: GetAdminFuelPointsCalendarParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/analytics/fuel-points-calendar?${stringifiedParams}` : `/api/admin/analytics/fuel-points-calendar`
+}
+
+/**
+ * @summary Monthly fuel-point totals and redemptions by transaction date
+ */
+export const getAdminFuelPointsCalendar = async (params: GetAdminFuelPointsCalendarParams, options?: RequestInit): Promise<AdminFuelPointsCalendarResponse> => {
+
+  return customFetch<AdminFuelPointsCalendarResponse>(getGetAdminFuelPointsCalendarUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminFuelPointsCalendarQueryKey = (params?: GetAdminFuelPointsCalendarParams,) => {
+    return [
+    `/api/admin/analytics/fuel-points-calendar`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminFuelPointsCalendarQueryOptions = <TData = Awaited<ReturnType<typeof getAdminFuelPointsCalendar>>, TError = ErrorType<unknown>>(params: GetAdminFuelPointsCalendarParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminFuelPointsCalendar>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminFuelPointsCalendarQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminFuelPointsCalendar>>> = ({ signal }) => getAdminFuelPointsCalendar(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminFuelPointsCalendar>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminFuelPointsCalendarQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminFuelPointsCalendar>>>
+export type GetAdminFuelPointsCalendarQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary Monthly fuel-point totals and redemptions by transaction date
+ */
+
+export function useGetAdminFuelPointsCalendar<TData = Awaited<ReturnType<typeof getAdminFuelPointsCalendar>>, TError = ErrorType<unknown>>(
+ params: GetAdminFuelPointsCalendarParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminFuelPointsCalendar>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminFuelPointsCalendarQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
