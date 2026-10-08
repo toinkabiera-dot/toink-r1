@@ -53,7 +53,7 @@ import {
 import {
   Users, Store, Activity, Droplets, AlertTriangle,
   TrendingUp, TrendingDown, User, Fuel, MapPin, Clock,
-  Calendar, ChevronDown, Filter, Flame, Zap, Gauge, Trash2, Pencil,
+  Calendar, ChevronDown, Filter, Flame, Zap, Gauge, Trash2, Pencil, Menu, Check,
 } from "lucide-react";
 
 // ─── Animated integer span (for inline use) ───────────────────────────────────
@@ -795,6 +795,33 @@ export default function Dashboard() {
 
   // ── Fuel-cards date + station filter ─────────────────────────────────
   const [fuelPreset, setFuelPreset] = useState<DatePreset>("all");
+  const [fuelPresetMenuOpen, setFuelPresetMenuOpen] = useState(false);
+  const fuelPresetMenuRef = useRef<HTMLDivElement>(null);
+  const fuelPresetTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!fuelPresetMenuOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!fuelPresetMenuRef.current?.contains(event.target as Node)) {
+        setFuelPresetMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setFuelPresetMenuOpen(false);
+        fuelPresetTriggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [fuelPresetMenuOpen]);
+
   const fuelQueryParams = useMemo(() => {
     const range = presetRange(fuelPreset);
     const p: Record<string, string> = {};
@@ -859,20 +886,53 @@ export default function Dashboard() {
               <h2 className="text-xl font-bold text-foreground">Fuel Sales</h2>
               <p className="text-xs text-muted-foreground mt-0.5">Liters sold by fuel type</p>
             </div>
-            <div className="flex gap-0.5 neumorphic-inset rounded-xl p-0.5">
-              {DATE_PRESETS.map(p => (
-                <button
-                  key={p.key}
-                  onClick={() => setFuelPreset(p.key)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all ${
-                    fuelPreset === p.key
-                      ? "bg-primary text-white shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
+            <div className="relative" ref={fuelPresetMenuRef}>
+              <button
+                ref={fuelPresetTriggerRef}
+                type="button"
+                aria-label="Filter fuel sales by date range"
+                aria-expanded={fuelPresetMenuOpen}
+                aria-controls="fuel-sales-period-options"
+                onClick={() => setFuelPresetMenuOpen(open => !open)}
+                className="inline-flex h-10 items-center gap-2 rounded-xl neumorphic px-3 text-xs font-bold text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                data-testid="fuel-sales-period-menu-trigger"
+              >
+                <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span>{DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}</span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+              </button>
+              {fuelPresetMenuOpen && (
+                <div
+                  id="fuel-sales-period-options"
+                  role="group"
+                  aria-label="Fuel sales period options"
+                  className="absolute right-0 top-full z-50 mt-2 w-48 rounded-2xl neumorphic border-none p-1.5"
                 >
-                  {p.label}
-                </button>
-              ))}
+                  <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Fuel sales period
+                  </p>
+                  {DATE_PRESETS.map(p => (
+                    <button
+                      key={p.key}
+                      type="button"
+                      aria-pressed={fuelPreset === p.key}
+                      onClick={() => {
+                        setFuelPreset(p.key);
+                        setFuelPresetMenuOpen(false);
+                        fuelPresetTriggerRef.current?.focus();
+                      }}
+                      className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                        fuelPreset === p.key
+                          ? "bg-primary/10 text-primary"
+                          : "text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      {p.label}
+                      {fuelPreset === p.key && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
