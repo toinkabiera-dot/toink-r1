@@ -247,6 +247,9 @@ function LiveFeed() {
   const [stationDropOpen, setStationDropOpen] = useState(false);
   const [feedStationId, setFeedStationId]     = useState<number | undefined>(undefined);
   const [datePreset, setDatePreset]           = useState<DatePreset>("today");
+  const [periodMenuOpen, setPeriodMenuOpen]   = useState(false);
+  const periodMenuRef = useRef<HTMLDivElement>(null);
+  const periodMenuTriggerRef = useRef<HTMLButtonElement>(null);
   const [customDateFrom, setCustomDateFrom]   = useState("");
   const [customDateTo, setCustomDateTo]       = useState("");
   const [deleteTarget, setDeleteTarget]       = useState<any | null>(null);
@@ -255,6 +258,30 @@ function LiveFeed() {
   const { isMaster, token } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+
+  useEffect(() => {
+    if (!periodMenuOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (!periodMenuRef.current?.contains(event.target as Node)) {
+        setPeriodMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPeriodMenuOpen(false);
+        periodMenuTriggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [periodMenuOpen]);
+
   const correctionMutation = useCorrectAdminTransaction({
     request: { headers: token ? { Authorization: `Bearer ${token}` } : {} },
   });
@@ -395,7 +422,7 @@ function LiveFeed() {
         </span>
       </div>
 
-      <div className="neumorphic p-3 flex flex-wrap gap-3 items-end" style={{ transform: "none" }}>
+      <div className={`neumorphic p-3 flex flex-wrap gap-3 items-end ${periodMenuOpen ? "live-feed-period-filter--open" : ""}`} style={{ transform: "none" }}>
         <div className="flex flex-col gap-1">
           <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
             <Filter size={9} /> Station
@@ -431,18 +458,53 @@ function LiveFeed() {
           <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
             <Calendar size={9} /> Period
           </label>
-          <div className="flex gap-0.5 neumorphic-inset rounded-xl p-0.5">
-            {DATE_PRESETS.map(p => (
-              <button
-                key={p.key}
-                onClick={() => setDatePreset(p.key)}
-                className={`px-2 py-1.5 rounded-lg text-[10px] font-bold transition-all ${
-                  datePreset === p.key
-                    ? "bg-primary text-white shadow-sm"
-                    : "text-muted-foreground hover:text-foreground"
-                }`}
-              >{p.label}</button>
-            ))}
+          <div className="relative" ref={periodMenuRef}>
+            <button
+              ref={periodMenuTriggerRef}
+              type="button"
+              aria-label={`Filter live feed by period: ${DATE_PRESETS.find(p => p.key === datePreset)?.label ?? "Date range"}`}
+              aria-expanded={periodMenuOpen}
+              aria-controls="live-feed-period-options"
+              onClick={() => setPeriodMenuOpen(open => !open)}
+              className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl neumorphic px-3 text-xs font-semibold text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              data-testid="feed-period-menu-trigger"
+            >
+              <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+              <span className="shrink-0 whitespace-nowrap">{DATE_PRESETS.find(p => p.key === datePreset)?.label ?? "Date range"}</span>
+              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+            </button>
+            {periodMenuOpen && (
+              <div
+                id="live-feed-period-options"
+                role="group"
+                aria-label="Live feed period options"
+                className="neumorphic live-feed-period-menu border-none p-1.5"
+              >
+                <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Transaction period
+                </p>
+                {DATE_PRESETS.map(p => (
+                  <button
+                    key={p.key}
+                    type="button"
+                    aria-pressed={datePreset === p.key}
+                    onClick={() => {
+                      setDatePreset(p.key);
+                      setPeriodMenuOpen(false);
+                      periodMenuTriggerRef.current?.focus();
+                    }}
+                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                      datePreset === p.key
+                        ? "bg-primary/10 text-primary"
+                        : "text-foreground hover:bg-muted"
+                    }`}
+                  >
+                    {p.label}
+                    {datePreset === p.key && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
         </div>
 
