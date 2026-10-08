@@ -160,12 +160,16 @@ export default function RewardsPage() {
   return (
     <Layout>
       <div className="flex flex-col gap-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h1 className="text-3xl font-bold text-foreground">Rewards Management</h1>
             <p className="text-muted-foreground mt-1">Add, edit, and manage loyalty rewards visible to customers</p>
           </div>
-          <Button onClick={openAdd} className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold">
+          <Button
+            onClick={openAdd}
+            data-testid="button-add-reward"
+            className="h-11 w-full shrink-0 whitespace-nowrap rounded-2xl bg-primary px-4 font-bold sm:w-auto"
+          >
             <Plus className="w-4 h-4 mr-2" /> Add Reward
           </Button>
         </div>
