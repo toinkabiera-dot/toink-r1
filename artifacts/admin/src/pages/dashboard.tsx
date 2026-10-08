@@ -815,15 +815,13 @@ export default function Dashboard() {
     focusVisibleFuelPresetTrigger();
   };
 
-  const renderFuelPresetMenu = (menuId: string, isMobile = false) => (
+  const renderFuelPresetMenu = (menuId: string) => (
     fuelPresetMenuOpen ? (
       <div
         id={menuId}
         role="group"
         aria-label="Fuel sales period options"
-        className={`neumorphic fuel-sales-period-menu border-none p-1.5 ${
-          isMobile ? "fuel-sales-period-menu--mobile" : ""
-        }`}
+        className="neumorphic fuel-sales-period-menu border-none p-1.5"
       >
         <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
           Fuel sales period
@@ -934,37 +932,37 @@ export default function Dashboard() {
 
         {/* ── Fuel Sales KPI cards with date + station filter ──────── */}
         <div className="flex flex-col gap-3">
-          {/* Row 1: section header + desktop date menu */}
-          <div className={`flex items-center justify-between gap-3 flex-wrap ${fuelPresetMenuOpen ? "fuel-sales-period-row--menu-open" : ""}`}>
+          {/* Row 1: section header */}
+          <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
               <h2 className="text-xl font-bold text-foreground">Fuel Sales</h2>
               <p className="text-xs text-muted-foreground mt-0.5">Liters sold by fuel type</p>
             </div>
-            <div className="relative hidden md:block" ref={fuelPresetMenuRef}>
-              <button
-                ref={fuelPresetTriggerRef}
-                type="button"
-                aria-label={`Fuel sales date range: ${DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}`}
-                aria-expanded={fuelPresetMenuOpen}
-                aria-controls="fuel-sales-period-options-desktop"
-                onClick={() => setFuelPresetMenuOpen(open => !open)}
-                className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl neumorphic px-3 text-xs font-bold text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                data-testid="fuel-sales-period-menu-trigger"
-              >
-                <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span className="shrink-0 whitespace-nowrap">{DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}</span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              </button>
-              {renderFuelPresetMenu("fuel-sales-period-options-desktop")}
-            </div>
           </div>
 
-          {/* Row 2: station filters + mobile date menu */}
+          {/* Row 2: station filters + date menu */}
           {stations.length > 0 && (
-            <div className={`flex items-center gap-2 flex-wrap ${fuelPresetMenuOpen ? "fuel-sales-period-mobile-row--menu-open" : ""}`}>
+            <div className={`flex items-center gap-2 flex-wrap ${fuelPresetMenuOpen ? "fuel-sales-period-row--menu-open" : ""}`}>
               <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider shrink-0">
                 Stations:
               </span>
+              <div className="relative hidden md:block" ref={fuelPresetMenuRef}>
+                <button
+                  ref={fuelPresetTriggerRef}
+                  type="button"
+                  aria-label={`Fuel sales date range: ${DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}`}
+                  aria-expanded={fuelPresetMenuOpen}
+                  aria-controls="fuel-sales-period-options-desktop"
+                  onClick={() => setFuelPresetMenuOpen(open => !open)}
+                  className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl neumorphic px-3 text-xs font-bold text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  data-testid="fuel-sales-period-menu-trigger"
+                >
+                  <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                  <span className="shrink-0 whitespace-nowrap">{DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}</span>
+                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
+                </button>
+                {renderFuelPresetMenu("fuel-sales-period-options-desktop")}
+              </div>
               <div className="relative md:hidden" ref={fuelPresetMobileMenuRef}>
                 <button
                   ref={fuelPresetMobileTriggerRef}
@@ -979,7 +977,7 @@ export default function Dashboard() {
                 >
                   <Menu className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
                 </button>
-                {renderFuelPresetMenu("fuel-sales-period-options-mobile", true)}
+                {renderFuelPresetMenu("fuel-sales-period-options-mobile")}
               </div>
               {/* All Stations pill */}
               <button

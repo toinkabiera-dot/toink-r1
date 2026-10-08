@@ -140,7 +140,8 @@
 .neumorphic.fuel-sales-period-menu {
   position: absolute;
   top: 100%;
-  right: 0;
+  right: auto;
+  left: 0;
   z-index: 1001;
   margin-top: 0.625rem;
   width: 12rem;
@@ -148,16 +149,6 @@
   max-height: calc(100vh - 2rem);
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
-}
-@media (max-width: 767px) {
-  .fuel-sales-period-mobile-row--menu-open {
-    position: relative;
-    z-index: 1000;
-  }
-  .neumorphic.fuel-sales-period-menu--mobile {
-    right: auto;
-    left: 0;
-  }
 }
 .r1-surface {
   border-radius: var(--radius-xl);
