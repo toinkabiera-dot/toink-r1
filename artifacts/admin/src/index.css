@@ -141,6 +141,10 @@
   position: relative;
   z-index: 1002;
 }
+.customer-batch-toolbar--menu-open {
+  position: relative;
+  z-index: 1002;
+}
 .fuel-sales-period-row--menu-open {
   position: relative;
   z-index: 1000;

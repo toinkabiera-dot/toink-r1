@@ -35,6 +35,7 @@ import {
   ArrowUp01,
   ChevronDown,
   MoreVertical,
+  Menu,
   Pencil,
   PlusCircle,
   MinusCircle,
@@ -329,6 +330,32 @@ export default function Customers() {
   const [batchPassword, setBatchPassword] = useState("");
   const [batchAmount, setBatchAmount] = useState("");
   const [batchError, setBatchError] = useState("");
+  const [batchMenuOpen, setBatchMenuOpen] = useState(false);
+  const batchMenuRef = useRef<HTMLDivElement>(null);
+  const batchMenuTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!batchMenuOpen) return;
+
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !batchMenuRef.current?.contains(event.target)) {
+        setBatchMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setBatchMenuOpen(false);
+        batchMenuTriggerRef.current?.focus();
+      }
+    };
+
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [batchMenuOpen]);
 
   // Mutations
   const updateMutation = useUpdateCustomer();
@@ -758,7 +785,7 @@ export default function Customers() {
 
         {/* Batch toolbar — desktop only, customers view, with edit permission */}
         {isMaster && !isMobile && viewMode === "customers" && (
-          <div className="neumorphic p-4 flex flex-wrap items-center gap-3">
+          <div className={`neumorphic p-4 flex flex-wrap items-center gap-3 ${batchMenuOpen ? "customer-batch-toolbar--menu-open" : ""}`}>
             <button
               onClick={toggleSelectAll}
               disabled={!customers?.length}
@@ -772,32 +799,67 @@ export default function Customers() {
               {selectedIds.size} selected
             </span>
 
-            <div className="flex items-center gap-2 sm:ml-auto flex-wrap">
-              <Button
-                variant="outline"
+            <div className="relative sm:ml-auto" ref={batchMenuRef}>
+              <button
+                ref={batchMenuTriggerRef}
+                type="button"
+                aria-label="Bulk customer actions"
+                aria-expanded={batchMenuOpen}
+                aria-controls="customer-batch-actions-menu"
                 disabled={selectedIds.size === 0}
-                onClick={() => openBatchAction("delete")}
-                className="h-11 rounded-2xl border-destructive/40 text-destructive hover:bg-destructive/10 font-semibold"
+                onClick={() => setBatchMenuOpen(open => !open)}
+                className="inline-flex h-11 items-center gap-2 rounded-2xl neumorphic px-4 text-sm font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40"
+                data-testid="customer-batch-actions-trigger"
               >
-                <Trash2 className="w-4 h-4 mr-2" />
-                Delete Selected
-              </Button>
-              <Button
-                disabled={selectedIds.size === 0}
-                onClick={() => openBatchAction("add")}
-                className="h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-              >
-                <PlusCircle className="w-4 h-4 mr-2" />
-                Add Points
-              </Button>
-              <Button
-                disabled={selectedIds.size === 0}
-                onClick={() => openBatchAction("minus")}
-                className="h-11 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-semibold"
-              >
-                <MinusCircle className="w-4 h-4 mr-2" />
-                Minus Points
-              </Button>
+                <Menu className="h-4 w-4" aria-hidden="true" />
+                Bulk Actions
+                <ChevronDown className={`h-4 w-4 transition-transform ${batchMenuOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+              </button>
+              {batchMenuOpen && (
+                <div
+                  id="customer-batch-actions-menu"
+                  role="group"
+                  aria-label="Selected customer actions"
+                  className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl neumorphic bg-background py-1.5 shadow-xl"
+                >
+                  <button
+                    type="button"
+                    disabled={selectedIds.size === 0}
+                    onClick={() => {
+                      setBatchMenuOpen(false);
+                      openBatchAction("delete");
+                    }}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <Trash2 className="h-4 w-4" aria-hidden="true" />
+                    Delete Selected
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedIds.size === 0}
+                    onClick={() => {
+                      setBatchMenuOpen(false);
+                      openBatchAction("add");
+                    }}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <PlusCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+                    Add Points
+                  </button>
+                  <button
+                    type="button"
+                    disabled={selectedIds.size === 0}
+                    onClick={() => {
+                      setBatchMenuOpen(false);
+                      openBatchAction("minus");
+                    }}
+                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    <MinusCircle className="h-4 w-4 text-amber-600" aria-hidden="true" />
+                    Minus Points
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         )}
