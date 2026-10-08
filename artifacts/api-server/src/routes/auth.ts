@@ -13,7 +13,8 @@ import {
   stationSessionsTable,
 } from "@workspace/db";
 import { StationLoginBody, AdminLoginBody, VerifyPinBody } from "@workspace/api-zod";
-import { signStationToken, signAdminToken } from "../lib/jwt";
+import { signStationToken } from "../lib/jwt";
+import { createAdminSession, revokeAdminSession, rotateAdminSession } from "../lib/admin-sessions";
 import { sendPushNotification } from "../lib/fcm";
 import { getFirebaseAuth } from "../lib/firebase-admin";
 
@@ -27,11 +28,17 @@ function generateRefreshToken(): string {
   return randomBytes(48).toString("hex"); // 96-char hex string
 }
 
+function stationSessionExpiry(from = new Date()): Date {
+  const expiry = new Date(from);
+  expiry.setUTCFullYear(expiry.getUTCFullYear() + 10);
+  return expiry;
+}
+
 /** Create (or rotate) a session row. Returns the raw refresh token to send to client. */
 async function createSession(stationId: number, deviceId: string): Promise<string> {
   const rawToken = generateRefreshToken();
   const tokenHash = hashToken(rawToken);
-  const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000); // 1 year
+  const expiresAt = stationSessionExpiry();
 
   // Delete any previous session for this station+device (rotate)
   await db
@@ -186,7 +193,7 @@ router.post("/auth/station-login", async (req, res) => {
 
 // ── Station token refresh ─────────────────────────────────────────────────────
 // Validates the stored refresh token, issues a new access token, and rotates
-// the refresh token (one-time-use — each valid call extends the session by 1 year).
+// the refresh token (one-time-use — each valid call extends the session by 10 years).
 
 router.post("/auth/station-refresh", async (req, res) => {
   const { refreshToken, deviceId } = req.body as {
@@ -223,10 +230,10 @@ router.post("/auth/station-refresh", async (req, res) => {
     return res.status(401).json({ error: "Station not found" });
   }
 
-  // Rotate: replace the refresh token with a fresh one (extends 1 year from now)
+  // Rotate: replace the refresh token with a fresh one (extends 10 years from now)
   const newRawToken = generateRefreshToken();
   const newHash = hashToken(newRawToken);
-  const newExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
+  const newExpiresAt = stationSessionExpiry();
 
   await db
     .update(stationSessionsTable)
@@ -257,6 +264,23 @@ router.post("/auth/station-logout", async (req, res) => {
       .where(eq(stationSessionsTable.refreshTokenHash, tokenHash));
   }
 
+  return res.json({ ok: true });
+});
+
+// ── Admin remembered sessions ────────────────────────────────────────────────
+
+router.post("/auth/admin-refresh", async (req, res) => {
+  const { refreshToken } = req.body as { refreshToken?: string };
+  if (!refreshToken) return res.status(400).json({ error: "refreshToken required" });
+
+  const session = await rotateAdminSession(refreshToken);
+  if (!session) return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
+  return res.json(session);
+});
+
+router.post("/auth/admin-logout", async (req, res) => {
+  const { refreshToken } = req.body as { refreshToken?: string };
+  if (refreshToken) await revokeAdminSession(refreshToken);
   return res.json({ ok: true });
 });
 
@@ -297,28 +321,7 @@ router.post("/auth/admin-login", async (req, res) => {
     return res.status(401).json({ error: "Invalid admin credentials" });
   }
 
-  let allowedStations: number[] = [];
-  let permissions: Record<string, boolean> = {};
-  try { allowedStations = JSON.parse(account.allowedStations); } catch {}
-  try { permissions = JSON.parse(account.permissionsJson); } catch {}
-
-  const isMaster = account.accountType === "master";
-  const token = signAdminToken({
-    adminId: account.id,
-    username: account.username,
-    accountType: isMaster ? "master" : "sub",
-    fullName: account.fullName,
-    allowedStations: isMaster ? [] : allowedStations,
-    permissions: isMaster ? {} : permissions,
-  });
-
-  return res.json({
-    token,
-    isMaster,
-    fullName: account.fullName,
-    allowedStations: isMaster ? [] : allowedStations,
-    permissions: isMaster ? {} : permissions,
-  });
+  return res.json(await createAdminSession(account));
 });
 
 // ── Verify staff PIN ──────────────────────────────────────────────────────

@@ -1,0 +1,144 @@
+import { createHash, randomBytes } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { adminSessionsTable, adminSubaccountsTable, db } from "@workspace/db";
+import { AdminTokenPayload, signAdminToken } from "./jwt";
+
+const TEN_YEARS_IN_MS = 10 * 365.25 * 24 * 60 * 60 * 1000;
+
+type AdminAccount = typeof adminSubaccountsTable.$inferSelect;
+
+export interface AdminAuthResult {
+  token: string;
+  refreshToken: string;
+  isMaster: boolean;
+  fullName: string;
+  allowedStations: number[];
+  permissions: Record<string, boolean>;
+}
+
+function hashRefreshToken(rawToken: string): string {
+  return createHash("sha256").update(rawToken).digest("hex");
+}
+
+function createRefreshToken(): string {
+  return randomBytes(48).toString("hex");
+}
+
+function expiresInTenYears(from = new Date()): Date {
+  return new Date(from.getTime() + TEN_YEARS_IN_MS);
+}
+
+function parseJson<T>(value: string, fallback: T): T {
+  try {
+    return JSON.parse(value) as T;
+  } catch {
+    return fallback;
+  }
+}
+
+function makeAuthResult(account: AdminAccount, refreshToken: string): AdminAuthResult {
+  const isMaster = account.accountType === "master";
+  const parsedStations = parseJson<unknown>(account.allowedStations, []);
+  const parsedPermissions = parseJson<unknown>(account.permissionsJson, {});
+  const allowedStations = !isMaster && Array.isArray(parsedStations)
+    ? parsedStations.filter((id): id is number => Number.isInteger(id))
+    : [];
+  const permissions = !isMaster && parsedPermissions && typeof parsedPermissions === "object" && !Array.isArray(parsedPermissions)
+    ? parsedPermissions as Record<string, boolean>
+    : {};
+
+  const claims: AdminTokenPayload = {
+    adminId: account.id,
+    username: account.username,
+    accountType: isMaster ? "master" : "sub",
+    fullName: account.fullName,
+    allowedStations,
+    permissions,
+  };
+
+  return {
+    token: signAdminToken(claims),
+    refreshToken,
+    isMaster,
+    fullName: account.fullName,
+    allowedStations,
+    permissions,
+  };
+}
+
+export async function createAdminSession(account: AdminAccount): Promise<AdminAuthResult> {
+  const refreshToken = createRefreshToken();
+  await db.insert(adminSessionsTable).values({
+    adminId: account.id,
+    refreshTokenHash: hashRefreshToken(refreshToken),
+    expiresAt: expiresInTenYears(),
+    lastUsedAt: new Date(),
+    isRevoked: false,
+  });
+  return makeAuthResult(account, refreshToken);
+}
+
+/**
+ * Rotates a refresh token and reloads current account permissions before
+ * issuing a new short-lived access token. The conditional update prevents
+ * the same refresh token from being accepted twice.
+ */
+export async function rotateAdminSession(rawToken: string): Promise<AdminAuthResult | null> {
+  const oldHash = hashRefreshToken(rawToken);
+  const [session] = await db
+    .select()
+    .from(adminSessionsTable)
+    .where(eq(adminSessionsTable.refreshTokenHash, oldHash))
+    .limit(1);
+
+  const now = new Date();
+  if (!session || session.isRevoked || session.expiresAt <= now) return null;
+
+  const [account] = await db
+    .select()
+    .from(adminSubaccountsTable)
+    .where(eq(adminSubaccountsTable.id, session.adminId))
+    .limit(1);
+
+  if (!account || !account.isActive) {
+    await db
+      .update(adminSessionsTable)
+      .set({ isRevoked: true })
+      .where(eq(adminSessionsTable.id, session.id));
+    return null;
+  }
+
+  const refreshToken = createRefreshToken();
+  const updated = await db
+    .update(adminSessionsTable)
+    .set({
+      refreshTokenHash: hashRefreshToken(refreshToken),
+      expiresAt: expiresInTenYears(now),
+      lastUsedAt: now,
+    })
+    .where(
+      and(
+        eq(adminSessionsTable.id, session.id),
+        eq(adminSessionsTable.refreshTokenHash, oldHash),
+        eq(adminSessionsTable.isRevoked, false),
+      ),
+    )
+    .returning({ id: adminSessionsTable.id });
+
+  if (!updated[0]) return null;
+  return makeAuthResult(account, refreshToken);
+}
+
+export async function revokeAdminSession(rawToken: string): Promise<void> {
+  await db
+    .update(adminSessionsTable)
+    .set({ isRevoked: true })
+    .where(eq(adminSessionsTable.refreshTokenHash, hashRefreshToken(rawToken)));
+}
+
+export async function revokeAdminSessions(adminId: number): Promise<void> {
+  await db
+    .update(adminSessionsTable)
+    .set({ isRevoked: true })
+    .where(eq(adminSessionsTable.adminId, adminId));
+}
