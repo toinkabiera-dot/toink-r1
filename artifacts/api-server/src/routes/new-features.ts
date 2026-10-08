@@ -16,7 +16,7 @@ import {
 import { logger } from "../lib/logger";
 import bcrypt from "bcryptjs";
 import { verifyMasterPassword } from "../lib/seed-admin";
-import { signAdminToken } from "../lib/jwt";
+import { createAdminSession, revokeAdminSessions } from "../lib/admin-sessions";
 
 const router = Router();
 
@@ -397,6 +397,9 @@ router.put("/admin/subaccounts/:id", async (req, res) => {
     .where(eq(adminSubaccountsTable.id, id))
     .returning();
   if (!updated) return res.status(404).json({ error: "Account not found" });
+  if (accountPassword !== undefined || isActive === false) {
+    await revokeAdminSessions(id);
+  }
   const { password: _pw, passwordHash: _ph, ...safe } = updated;
   return res.json(safe);
 });
@@ -406,6 +409,7 @@ router.delete("/admin/subaccounts/:id", async (req, res) => {
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
   const { password } = req.body as { password?: string };
   if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
+  await revokeAdminSessions(id);
   const [deleted] = await db.delete(adminSubaccountsTable).where(eq(adminSubaccountsTable.id, id)).returning();
   if (!deleted) return res.status(404).json({ error: "Account not found" });
   return res.json({ deleted: true });
@@ -428,28 +432,7 @@ router.post("/auth/subaccount-login", async (req, res) => {
     : account.password === password;
   if (!pwOk) return res.status(401).json({ error: "Invalid credentials" });
 
-  let allowedStations: number[] = [];
-  let permissions: Record<string, boolean> = {};
-  try { allowedStations = JSON.parse(account.allowedStations || "[]"); } catch {}
-  try { permissions = JSON.parse(account.permissionsJson || "{}"); } catch {}
-
-  const isMaster = account.accountType === "master";
-  const token = signAdminToken({
-    adminId: account.id,
-    username: account.username,
-    accountType: isMaster ? "master" : "sub",
-    fullName: account.fullName,
-    allowedStations: isMaster ? [] : allowedStations,
-    permissions: isMaster ? {} : permissions,
-  });
-
-  return res.json({
-    token,
-    isMaster,
-    fullName: account.fullName,
-    allowedStations: isMaster ? [] : allowedStations,
-    permissions: isMaster ? {} : permissions,
-  });
+  return res.json(await createAdminSession(account));
 });
 
 // ── Public endpoints (Customer Web) ──────────────────────────────────────

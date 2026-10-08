@@ -1,36 +1,14 @@
 ---
-name: Persistent station sessions / refresh-token flow
-description: How the R1 Loyalty station PWA handles login persistence and force-logout
+name: Persistent sessions / refresh-token flow
+description: User-approved 10-year remembered login for admin and station web apps, with short-lived revocable access tokens
 ---
 
 # Persistent sessions — refresh-token flow
 
-## Architecture
+Both admin and station web sessions use short-lived 60-minute access JWTs and rotating refresh tokens with a rolling 10-year expiry. Refresh token values are stored client-side; the server stores only SHA-256 hashes. Refreshing rotates the token and extends its expiry. The clients refresh on app open, foregrounding, and a 45-minute cadence.
 
-- **Access token** (JWT, 60 min) signed with SESSION_SECRET — stored as `session.token` in localStorage key `stationSession`
-- **Refresh token** (96-char hex, 1 year, rotating) — raw token stored in localStorage as `session.refreshToken`; SHA-256 digest stored in DB table `station_sessions`
-- `station_sessions` columns: `id, stationId, deviceId, refreshTokenHash (unique), expiresAt, lastUsedAt, createdAt, isRevoked`
+Station sessions are tied to a station/device and support server-side revocation, including the existing device force-logout flow. Admin sessions can be revoked on logout and when an admin account is password-reset, deactivated, or deleted. A lost browser/device can remain signed in until its session is revoked or its stored browser data is cleared.
 
-## API routes (all in `artifacts/api-server/src/routes/auth.ts`)
-- `POST /api/auth/station-login` — creates session row, returns `{ station, accessToken, refreshToken }`
-- `POST /api/auth/station-refresh` — validates hash, rotates token (extends 1 yr), returns new `{ accessToken, refreshToken }`
-- `POST /api/auth/station-logout` — marks session `isRevoked = true`
+**Why:** The user explicitly requested long-lasting login for both admin and station web apps. Short-lived access JWTs preserve that convenience while keeping the remembered session revocable.
 
-## Mobile flow (`artifacts/mobile/src/components/Layout.tsx`)
-- On every mount: if `session.refreshToken` exists, calls `tryRefreshSession()` (in `lib/session.ts`)
-- Shows splash screen during init to prevent flash
-- If refresh returns 401/403 → clears localStorage → redirects to /login (force-logout works)
-- Old sessions without `refreshToken` field trusted as-is until natural expiry
-
-## Admin force-logout (`artifacts/api-server/src/routes/new-features.ts`)
-- `POST /api/admin/devices/force-logout` now also sets `isRevoked = true` in `station_sessions`
-- GET `/api/admin/devices` enriched with `hasActiveSession` and `sessionLastUsed` per device
-
-## Mobile Settings page
-- Route: `/settings` — accessed via gear icon in dashboard top bar
-- Contains: station info card, device ID, About section, Log Out button (with confirmation dialog)
-- Logout calls `POST /api/auth/station-logout` then clears localStorage
-
-**Why:** Without server-side session revocation, force-logout only prevented re-login but couldn't kick an active JWT. The refresh-token system adds server-side revocation that takes effect on the next app open.
-
-**How to apply:** Any new protected route in the mobile app should call `logoutStation()` from `lib/session.ts` for logout (not just `clearStationSession()`).
+**How to apply:** Keep access JWTs short-lived, rotate and extend refresh tokens on successful use, refresh clients before access-token expiry, and revoke server-side sessions on logout or account-security changes.

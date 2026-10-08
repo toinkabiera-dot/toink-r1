@@ -1,4 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
+import { useEffect, useState } from "react";
 import { Switch, Route, Router as WouterRouter, Redirect } from "wouter";
 import { QueryClient, QueryClientProvider, QueryCache, MutationCache } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -18,10 +19,24 @@ import Rewards from "@/pages/rewards/index";
 import Devices from "@/pages/devices/index";
 import Subaccounts from "@/pages/subaccounts/index";
 import FuelLevelDashboard from "@/pages/fuel-level/index";
-import { getAdminToken, removeAdminToken } from "@/lib/auth";
+import {
+  getAdminAccessToken,
+  getAdminRefreshToken,
+  getAdminToken,
+  removeAdminToken,
+  tryRefreshAdminSession,
+} from "@/lib/auth";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
 
-setAuthTokenGetter(() => getAdminToken());
+setAuthTokenGetter(() => getAdminAccessToken());
+
+let authRecoveryInFlight: Promise<void> | null = null;
+
+function adminLoginUrl() {
+  return import.meta.env.BASE_URL
+    ? `${import.meta.env.BASE_URL.replace(/\/$/, "")}/login`
+    : "/admin/login";
+}
 
 /**
  * Global 401 handler — fires when any query or mutation receives an
@@ -36,13 +51,25 @@ function handleAuthError(error: unknown) {
     // Only act if there's actually a token stored (avoids redirect loops
     // on the login page itself where there is no token yet).
     if (getAdminToken()) {
+      if (getAdminRefreshToken()) {
+        if (!authRecoveryInFlight) {
+          authRecoveryInFlight = tryRefreshAdminSession()
+            .then((refreshed) => {
+              if (refreshed) {
+                void queryClient.invalidateQueries();
+                return;
+              }
+              if (!getAdminToken()) window.location.replace(adminLoginUrl());
+            })
+            .finally(() => {
+              authRecoveryInFlight = null;
+            });
+        }
+        return;
+      }
       removeAdminToken();
       // Hard redirect so React state is fully reset.
-      window.location.replace(
-        import.meta.env.BASE_URL
-          ? `${import.meta.env.BASE_URL.replace(/\/$/, "")}/login`
-          : "/admin/login",
-      );
+      window.location.replace(adminLoginUrl());
     }
   }
 }
@@ -87,12 +114,54 @@ function Router() {
 }
 
 function App() {
+  const [sessionReady, setSessionReady] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function initializeSession() {
+      const hadRefreshToken = Boolean(getAdminRefreshToken());
+      if (hadRefreshToken) {
+        await tryRefreshAdminSession();
+        if (!getAdminToken() && !getAdminRefreshToken()) {
+          window.location.replace(adminLoginUrl());
+        }
+      }
+      if (!cancelled) setSessionReady(true);
+    }
+
+    const refreshIfDue = () => {
+      if (document.visibilityState === "visible") {
+        void getAdminAccessToken();
+      }
+    };
+    void initializeSession();
+    const timer = window.setInterval(refreshIfDue, 45 * 60 * 1000);
+    document.addEventListener("visibilitychange", refreshIfDue);
+    window.addEventListener("pageshow", refreshIfDue);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", refreshIfDue);
+      window.removeEventListener("pageshow", refreshIfDue);
+    };
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
-          <Router />
-          <NotificationCenter />
+          {sessionReady ? (
+            <>
+              <Router />
+              <NotificationCenter />
+            </>
+          ) : (
+            <div className="min-h-screen flex items-center justify-center bg-background text-sm text-muted-foreground">
+              Checking admin session…
+            </div>
+          )}
         </WouterRouter>
         <Toaster />
       </TooltipProvider>

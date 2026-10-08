@@ -6,9 +6,10 @@ export interface StationSession {
   stationName: string;
   /** Short-lived access JWT (60 min). Used as Bearer token on API calls. */
   token: string;
-  /** Long-lived opaque refresh token (1 year, auto-renewed). Stored in localStorage. */
+  /** Long-lived opaque refresh token (10 years, auto-renewed). Stored in localStorage. */
   refreshToken?: string;
   deviceId?: string;
+  lastRefreshedAt?: number;
 }
 
 export interface StaffSession {
@@ -28,7 +29,10 @@ export const getStationSession = (): StationSession | null => {
 };
 
 export const setStationSession = (session: StationSession) => {
-  localStorage.setItem('stationSession', JSON.stringify(session));
+  const next = session.refreshToken && !session.lastRefreshedAt
+    ? { ...session, lastRefreshedAt: Date.now() }
+    : session;
+  localStorage.setItem('stationSession', JSON.stringify(next));
 };
 
 export const clearStationSession = () => {
@@ -40,40 +44,79 @@ export const clearStationSession = () => {
 // a fresh access JWT. If the session was force-loggedout, the server returns 401
 // and we clear the session so the user lands on the login screen.
 
+let refreshInFlight: Promise<boolean> | null = null;
+
 export async function tryRefreshSession(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+
   const session = getStationSession();
   if (!session?.refreshToken) return false;
 
-  try {
-    const res = await fetch('/api/auth/station-refresh', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        refreshToken: session.refreshToken,
-        deviceId: session.deviceId,
-      }),
-    });
+  const request = (async () => {
+    try {
+      const res = await fetch('/api/auth/station-refresh', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          refreshToken: session.refreshToken,
+          deviceId: session.deviceId,
+        }),
+      });
 
-    if (!res.ok) {
-      // Only clear the session when the server explicitly rejected the token
-      // (revoked / expired). Transient server errors (5xx) must NOT log out.
-      if (res.status === 401 || res.status === 403) {
-        clearStationSession();
+      if (!res.ok) {
+        // Only clear the session when the server explicitly rejected the token
+        // (revoked / expired). Transient server errors (5xx) must NOT log out.
+        if (res.status === 401 || res.status === 403) {
+          clearStationSession();
+        }
+        return false;
       }
+
+      const data = await res.json() as { accessToken: string; refreshToken: string };
+      setStationSession({
+        ...session,
+        token: data.accessToken,
+        refreshToken: data.refreshToken,
+        lastRefreshedAt: Date.now(),
+      });
+      return true;
+    } catch {
+      // Network error — keep existing session (might still work offline)
       return false;
     }
+  })();
 
-    const data = await res.json() as { accessToken: string; refreshToken: string };
-    setStationSession({
-      ...session,
-      token: data.accessToken,
-      refreshToken: data.refreshToken,
-    });
-    return true;
-  } catch {
-    // Network error — keep existing session (might still work offline)
-    return false;
+  refreshInFlight = request;
+  try {
+    return await request;
+  } finally {
+    if (refreshInFlight === request) refreshInFlight = null;
   }
+}
+
+function accessTokenExpiresSoon(token: string): boolean {
+  try {
+    const encodedPayload = token.split('.')[1];
+    const payload = JSON.parse(atob(encodedPayload.replace(/-/g, '+').replace(/_/g, '/')));
+    return typeof payload.exp !== 'number' || payload.exp * 1000 <= Date.now() + 5 * 60 * 1000;
+  } catch {
+    return true;
+  }
+}
+
+/** Return a current station access token, refreshing before it expires when possible. */
+export async function getStationAccessToken(): Promise<string | null> {
+  const session = getStationSession();
+  if (!session) return null;
+
+  const refreshDue = Boolean(session.refreshToken) && (
+    !session.lastRefreshedAt ||
+    Date.now() - session.lastRefreshedAt >= 45 * 60 * 1000 ||
+    accessTokenExpiresSoon(session.token)
+  );
+  if (refreshDue) await tryRefreshSession();
+
+  return getStationSession()?.token ?? null;
 }
 
 // ── Server-side logout ────────────────────────────────────────────────────────

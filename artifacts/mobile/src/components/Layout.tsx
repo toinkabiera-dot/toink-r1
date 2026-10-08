@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { RefreshCw } from 'lucide-react';
-import { getStationSession, tryRefreshSession, clearStationSession } from '@/lib/session';
+import { getStationAccessToken, getStationSession, tryRefreshSession, clearStationSession } from '@/lib/session';
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
@@ -51,6 +51,23 @@ export function Layout({ children }: { children: React.ReactNode }) {
     init();
     return () => { cancelled = true; };
   }, []); // Run once on mount
+
+  // Keep an open PWA session fresh as well as refreshing on app launch.
+  useEffect(() => {
+    const refreshIfDue = () => {
+      if (document.visibilityState === 'visible') {
+        void getStationAccessToken();
+      }
+    };
+    const timer = window.setInterval(refreshIfDue, 45 * 60 * 1000);
+    document.addEventListener('visibilitychange', refreshIfDue);
+    window.addEventListener('pageshow', refreshIfDue);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', refreshIfDue);
+      window.removeEventListener('pageshow', refreshIfDue);
+    };
+  }, []);
 
   // After init, keep routing consistent when the user navigates
   useEffect(() => {

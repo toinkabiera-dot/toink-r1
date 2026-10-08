@@ -15,7 +15,7 @@ import bcrypt from "bcryptjs";
 import { eq, asc, desc, isNull, or } from "drizzle-orm";
 import { db, adminSubaccountsTable, stationsTable, customersTable, auditLogTable, deletedCustomersTable } from "@workspace/db";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
-import { signAdminToken } from "../lib/jwt";
+import { revokeAdminSessions } from "../lib/admin-sessions";
 import { logger } from "../lib/logger";
 
 const router = Router();
@@ -108,6 +108,9 @@ router.put("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, async (
     .where(eq(adminSubaccountsTable.id, id))
     .returning();
   if (!updated) return res.status(404).json({ error: "Account not found" });
+  if (accountPassword !== undefined || isActive === false) {
+    await revokeAdminSessions(id);
+  }
   return res.json(safeAccount(updated));
 });
 
@@ -124,6 +127,7 @@ router.delete("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, asyn
   if (!target) return res.status(404).json({ error: "Account not found" });
   if (target.accountType === "master") return res.status(400).json({ error: "Cannot delete the master admin account" });
 
+  await revokeAdminSessions(id);
   const [deleted] = await db.select({ username: adminSubaccountsTable.username, fullName: adminSubaccountsTable.fullName })
     .from(adminSubaccountsTable).where(eq(adminSubaccountsTable.id, id)).limit(1);
   await db.delete(adminSubaccountsTable).where(eq(adminSubaccountsTable.id, id));
@@ -165,6 +169,7 @@ router.post(
       .update(adminSubaccountsTable)
       .set({ passwordHash, password: "" })
       .where(eq(adminSubaccountsTable.id, id));
+    await revokeAdminSessions(id);
 
     logger.info({ adminId: req.admin?.adminId, targetId: id }, "Admin password reset");
     return res.json({ success: true });

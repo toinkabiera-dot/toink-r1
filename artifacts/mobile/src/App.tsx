@@ -6,7 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/Layout";
 import NotFound from "@/pages/not-found";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
-import { getStationSession } from "@/lib/session";
+import { getStationAccessToken } from "@/lib/session";
 
 import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
@@ -23,7 +23,7 @@ import Settings from "@/pages/settings";
 // Wire up the API client to send the station JWT on every request.
 // The token is read fresh from localStorage on each call so it stays
 // current after login/logout without requiring a page reload.
-setAuthTokenGetter(() => getStationSession()?.token ?? null);
+setAuthTokenGetter(() => getStationAccessToken());
 
 const queryClient = new QueryClient({
   defaultOptions: {
