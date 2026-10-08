@@ -49,17 +49,33 @@ export function TradingPerformanceChart({ data }: { data: PerformancePoint[] }) 
   const tooltipRef = useRef<HTMLDivElement>(null);
 
   const cumulativeData = useMemo<CumulativePoint[]>(() => {
-    let runningTotal = 0;
-    return data.map(point => {
+    // Lightweight Charts requires one strictly ordered point per calendar day.
+    // Normalize first, then add same-day changes in integer thousandths so the
+    // existing three-decimal truncation rule is preserved without float drift.
+    const changesByDate = new Map<string, number>();
+    data.forEach(point => {
+      const period = toChartDate(point.period);
       const change = truncatePoints(Number(point.totalPointsIssued) || 0);
-      runningTotal = truncatePoints(runningTotal + change);
-      return {
-        time: toChartDate(point.period) as Time,
-        period: point.period,
-        change,
-        value: runningTotal,
-      };
+      const changeInThousandths = Math.round(change * 1000);
+      changesByDate.set(
+        period,
+        (changesByDate.get(period) ?? 0) + changeInThousandths,
+      );
     });
+
+    let runningTotal = 0;
+    return [...changesByDate.entries()]
+      .sort(([left], [right]) => left.localeCompare(right))
+      .map(([period, changeInThousandths]) => {
+        const change = changeInThousandths / 1000;
+        runningTotal = truncatePoints(runningTotal + change);
+        return {
+          time: period as Time,
+          period,
+          change,
+          value: runningTotal,
+        };
+      });
   }, [data]);
 
   useEffect(() => {
