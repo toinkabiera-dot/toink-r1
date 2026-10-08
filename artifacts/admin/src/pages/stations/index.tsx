@@ -178,8 +178,8 @@ export default function Stations() {
   return (
     <Layout>
       <div className="flex flex-col gap-8">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <div>
+        <div className="flex flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
+          <div className="min-w-0">
             <h1 className="text-3xl font-bold text-foreground">Stations</h1>
             <p className="text-muted-foreground mt-1">Manage network locations</p>
           </div>
@@ -192,7 +192,7 @@ export default function Stations() {
               data-testid="button-add-station"
               aria-label="Add station"
               title="Add Station"
-              className="h-12 w-12 shrink-0 self-end rounded-2xl bg-primary p-0 font-bold text-white shadow-[0_4px_10px_rgba(245,56,56,0.3)] hover:bg-primary/90 sm:w-auto sm:self-auto sm:px-6"
+              className="h-12 w-12 shrink-0 rounded-2xl bg-primary p-0 font-bold text-white shadow-[0_4px_10px_rgba(245,56,56,0.3)] hover:bg-primary/90 sm:w-auto sm:px-6"
             >
               <Plus className="h-5 w-5 sm:mr-2" />
               <span className="hidden sm:inline">Add Station</span>
