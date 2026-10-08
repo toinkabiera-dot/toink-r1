@@ -931,7 +931,7 @@ export default function Dashboard() {
         </div>
 
         {/* ── Fuel Sales KPI cards with date + station filter ──────── */}
-        <div className="flex flex-col gap-3">
+        <div className={`flex flex-col gap-3 ${fuelPresetMenuOpen ? "fuel-sales-period-section--menu-open" : ""}`}>
           {/* Row 1: section header */}
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>

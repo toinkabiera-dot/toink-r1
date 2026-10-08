@@ -133,6 +133,10 @@
   box-shadow: var(--shadow-md), var(--bevel);
   transition: box-shadow .28s var(--ease-butter), transform .28s var(--ease-butter), background-color .2s ease;
 }
+.fuel-sales-period-section--menu-open {
+  position: relative;
+  z-index: 1002;
+}
 .fuel-sales-period-row--menu-open {
   position: relative;
   z-index: 1000;
