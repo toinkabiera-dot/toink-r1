@@ -30,10 +30,12 @@ export default function Settings() {
       <div className="sticky top-0 z-10 px-4 pt-4 pb-3 bg-background neumorphic"
            style={{ borderRadius: 0 }}>
         <div className="flex items-center gap-3">
-          <Link href="/dashboard">
-            <button className="w-9 h-9 rounded-xl neumorphic flex items-center justify-center active:neumorphic-inset transition-all">
-              <ArrowLeft className="w-4 h-4 text-foreground" />
-            </button>
+          <Link
+            href="/dashboard"
+            aria-label="Back to dashboard"
+            className="w-12 h-12 rounded-2xl neumorphic flex items-center justify-center active:neumorphic-inset transition-all shrink-0"
+          >
+            <ArrowLeft className="w-5 h-5 text-foreground" />
           </Link>
           <h1 className="text-lg font-black text-foreground">Settings</h1>
         </div>
