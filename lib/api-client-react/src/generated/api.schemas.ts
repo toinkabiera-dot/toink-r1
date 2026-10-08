@@ -137,6 +137,10 @@ export interface AdminPointsAdjust {
   delta: number;
 }
 
+/**
+ * @nullable
+ */
+export type AdminTransactionCorrectionFuelType = typeof AdminTransactionCorrectionFuelType[keyof typeof AdminTransactionCorrectionFuelType] | null;
 export interface AnalyticsSummary {
   totalSales: number;
   /** Net points for the selected scope and period (earned minus all redemptions plus signed admin adjustments) */
@@ -488,3 +492,32 @@ stationId?: number;
 limit?: number;
 };
 
+
+export interface AdminTransactionCorrection {
+  /** @minimum 1 */
+  stationId: number;
+  /** Philippines calendar date; the server stores the transaction at noon in that timezone. */
+  transactionDate: string;
+  /** @nullable */
+  fuelType: AdminTransactionCorrectionFuelType;
+  /**
+     * @minimum 0
+     * @nullable
+     */
+  amount: number | null;
+  /** Signed ledger points; earn values are non-negative and redemption values are non-positive. Values are truncated to three decimal places. */
+  pointsEarned: number;
+}
+
+export interface AdminTransactionCorrectionResult {
+  transactionId: number;
+  customerId: number;
+  pointsAdjustment: number;
+  newBalance: number;
+}
+
+export const AdminTransactionCorrectionFuelType = {
+  unleaded: 'unleaded',
+  diesel: 'diesel',
+  premium: 'premium',
+} as const;

@@ -6,15 +6,40 @@ import { scopeStations, isStationScoped, allowedStationIds } from "@/lib/station
 import { 
   useGetAdminDashboard, 
   getGetAdminDashboardQueryKey,
+  getGetAdminAnalyticsQueryKey,
+  getGetAdminCustomerTransactionsQueryKey,
+  getListAdminCustomersQueryKey,
   useGetStationsSummary,
   getGetStationsSummaryQueryKey,
   useListStations,
+  useCorrectAdminTransaction,
 } from "@workspace/api-client-react";
+import type { AdminTransactionCorrection } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { z } from "zod";
 import { Layout } from "@/components/layout";
 import { TradingSalesChart } from "@/components/TradingSalesChart";
 import { Skeleton } from "@/components/ui/skeleton";
+import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
+import {
+  Form,
+  FormControl,
+  FormField,
+  FormItem,
+  FormLabel,
+  FormMessage,
+} from "@/components/ui/form";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -28,7 +53,7 @@ import {
 import {
   Users, Store, Activity, Droplets, AlertTriangle,
   TrendingUp, TrendingDown, User, Fuel, MapPin, Clock,
-  Calendar, ChevronDown, Filter, Flame, Zap, Gauge, Trash2,
+  Calendar, ChevronDown, Filter, Flame, Zap, Gauge, Trash2, Pencil,
 } from "lucide-react";
 
 // ─── Animated integer span (for inline use) ───────────────────────────────────
@@ -65,7 +90,7 @@ function toYMD(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-type DatePreset = "today" | "yesterday" | "7d" | "30d" | "all";
+type DatePreset = "today" | "yesterday" | "7d" | "30d" | "all" | "custom";
 
 function presetRange(p: DatePreset): { dateFrom?: string; dateTo?: string } {
   const now = new Date();
@@ -93,7 +118,40 @@ const DATE_PRESETS: { key: DatePreset; label: string }[] = [
   { key: "7d",        label: "7 Days" },
   { key: "30d",       label: "30 Days" },
   { key: "all",       label: "All Time" },
+  { key: "custom",    label: "Custom" },
 ];
+
+const correctionFormSchema = z.object({
+  stationId: z.string().min(1, "Choose a station").refine(
+    value => Number.isInteger(Number(value)) && Number(value) > 0,
+    "Choose a valid station",
+  ),
+  transactionDate: z.string().refine(value => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+  }, "Enter a valid date"),
+  fuelType: z.enum(["", "unleaded", "diesel", "premium"]),
+  amount: z.string().refine(
+    value => value.trim() === "" || (Number.isFinite(Number(value)) && Number(value) >= 0),
+    "Amount cannot be negative",
+  ),
+  points: z.string().refine(
+    value => /^\d+(\.\d{1,3})?$/.test(value) && Number.isFinite(Number(value)),
+    "Enter a non-negative point amount with up to 3 decimals",
+  ),
+});
+
+type CorrectionFormValues = z.infer<typeof correctionFormSchema>;
+
+function philippinesDateInputValue(value: string | Date): string {
+  const date = value instanceof Date ? value : new Date(value);
+  return new Date(date.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+}
+
+function pointInputValue(value: number): string {
+  return String(Math.trunc(Math.abs(value) * 1000) / 1000);
+}
 
 // ─── API fetch helpers ────────────────────────────────────────────────────────
 async function fetchFeed(params: Record<string, string>) {
@@ -189,24 +247,42 @@ function LiveFeed() {
   const [stationDropOpen, setStationDropOpen] = useState(false);
   const [feedStationId, setFeedStationId]     = useState<number | undefined>(undefined);
   const [datePreset, setDatePreset]           = useState<DatePreset>("today");
+  const [customDateFrom, setCustomDateFrom]   = useState("");
+  const [customDateTo, setCustomDateTo]       = useState("");
   const [deleteTarget, setDeleteTarget]       = useState<any | null>(null);
+  const [correctionTarget, setCorrectionTarget] = useState<any | null>(null);
   const [isDeleting, setIsDeleting]           = useState(false);
   const { isMaster, token } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const correctionMutation = useCorrectAdminTransaction({
+    request: { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+  });
+  const correctionForm = useForm<CorrectionFormValues>({
+    resolver: zodResolver(correctionFormSchema),
+    defaultValues: {
+      stationId: "",
+      transactionDate: "",
+      fuelType: "",
+      amount: "",
+      points: "",
+    },
+  });
 
   const { data: allStationsFeed = [] } = useListStations();
   const stations = scopeStations(allStationsFeed);
   const selectedStation = stations.find(s => s.id === feedStationId);
 
   const queryParams = useMemo(() => {
-    const p: Record<string, string> = { limit: "50" };
+    const p: Record<string, string> = { limit: datePreset === "custom" ? "200" : "50" };
     if (feedStationId !== undefined) p.stationId = String(feedStationId);
-    const range = presetRange(datePreset);
+    const range = datePreset === "custom"
+      ? { dateFrom: customDateFrom || undefined, dateTo: customDateTo || undefined }
+      : presetRange(datePreset);
     if (range.dateFrom) p.dateFrom = range.dateFrom;
     if (range.dateTo)   p.dateTo   = range.dateTo;
     return p;
-  }, [feedStationId, datePreset]);
+  }, [feedStationId, datePreset, customDateFrom, customDateTo]);
 
   const { data: rawFeed = [], isLoading } = useQuery<any[]>({
     queryKey: ["admin-feed", queryParams],
@@ -236,6 +312,10 @@ function LiveFeed() {
         queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetStationsSummaryQueryKey() }),
         queryClient.invalidateQueries({ queryKey: ["admin-fuel-stats"] }),
+        queryClient.invalidateQueries({ queryKey: getGetAdminAnalyticsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: ["admin-fuel-points-calendar"] }),
+        queryClient.invalidateQueries({ queryKey: getListAdminCustomersQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetAdminCustomerTransactionsQueryKey(body.customerId) }),
       ]);
 
       toast({
@@ -251,6 +331,57 @@ function LiveFeed() {
       });
     } finally {
       setIsDeleting(false);
+    }
+  }
+
+  function openCorrection(tx: any) {
+    correctionForm.reset({
+      stationId: String(tx.stationId),
+      transactionDate: philippinesDateInputValue(tx.createdAt),
+      fuelType: tx.fuelType === "unleaded" || tx.fuelType === "diesel" || tx.fuelType === "premium" ? tx.fuelType : "",
+      amount: tx.amount === null || tx.amount === undefined ? "" : String(tx.amount),
+      points: pointInputValue(Number(tx.pointsEarned ?? 0)),
+    });
+    setCorrectionTarget(tx);
+  }
+
+  async function handleCorrectTransaction(values: CorrectionFormValues) {
+    if (!correctionTarget) return;
+    const isEarn = correctionTarget.type === "earn";
+    const data: AdminTransactionCorrection = {
+      stationId: Number(values.stationId),
+      transactionDate: values.transactionDate,
+      fuelType: isEarn ? values.fuelType || null : null,
+      amount: isEarn && values.amount.trim() !== "" ? Number(values.amount) : null,
+      pointsEarned: (isEarn ? 1 : -1) * Number(values.points),
+    };
+
+    try {
+      const result = await correctionMutation.mutateAsync({
+        id: correctionTarget.id,
+        data,
+      });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["admin-feed"] }),
+        queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetStationsSummaryQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: ["admin-fuel-stats"] }),
+        queryClient.invalidateQueries({ queryKey: getGetAdminAnalyticsQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: ["admin-fuel-points-calendar"] }),
+        queryClient.invalidateQueries({ queryKey: getListAdminCustomersQueryKey() }),
+        queryClient.invalidateQueries({ queryKey: getGetAdminCustomerTransactionsQueryKey(result.customerId) }),
+      ]);
+      toast({
+        title: "Transaction corrected",
+        description: `Customer balance adjusted by ${result.pointsAdjustment > 0 ? "+" : ""}${result.pointsAdjustment} points.`,
+      });
+      setCorrectionTarget(null);
+    } catch (error) {
+      toast({
+        title: "Correction failed",
+        description: error instanceof Error ? error.message : "Transaction could not be corrected",
+        variant: "destructive",
+      });
     }
   }
 
@@ -315,11 +446,43 @@ function LiveFeed() {
           </div>
         </div>
 
+        {datePreset === "custom" && (
+          <div className="flex flex-wrap items-end gap-2">
+            <div className="flex flex-col gap-1">
+              <label htmlFor="feed-date-from" className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">From</label>
+              <Input
+                id="feed-date-from"
+                type="date"
+                value={customDateFrom}
+                max={customDateTo || undefined}
+                onChange={event => setCustomDateFrom(event.target.value)}
+                data-testid="input-feed-date-from"
+                className="h-9 w-[150px]"
+              />
+            </div>
+            <div className="flex flex-col gap-1">
+              <label htmlFor="feed-date-to" className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">To</label>
+              <Input
+                id="feed-date-to"
+                type="date"
+                value={customDateTo}
+                min={customDateFrom || undefined}
+                onChange={event => setCustomDateTo(event.target.value)}
+                data-testid="input-feed-date-to"
+                className="h-9 w-[150px]"
+              />
+            </div>
+          </div>
+        )}
+
         {!isLoading && (
           <div className="ml-auto self-end pb-0.5">
             <span className="text-[10px] text-muted-foreground font-medium">
               {feed.length} transaction{feed.length !== 1 ? "s" : ""}
             </span>
+            {datePreset === "custom" && feed.length === 200 && (
+              <p className="text-[10px] text-muted-foreground">Showing up to 200; narrow the date range for older results.</p>
+            )}
           </div>
         )}
       </div>
@@ -392,18 +555,28 @@ function LiveFeed() {
                     Bal: <span className="font-medium text-foreground">{tx.balanceAfter} pts</span>
                   </span>
                 </div>
-                {isMaster && (
-                  <div className="mt-2.5 pt-2 border-t border-current/10 flex justify-end">
+                <div className="mt-2.5 pt-2 border-t border-current/10 flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => openCorrection(tx)}
+                    data-testid={`button-correct-transaction-${tx.id}`}
+                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-primary hover:bg-primary/10 transition-colors"
+                  >
+                    <Pencil size={12} />
+                    Correct
+                  </button>
+                  {isMaster && (
                     <button
                       type="button"
                       onClick={() => setDeleteTarget(tx)}
+                      data-testid={`button-delete-transaction-${tx.id}`}
                       className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-red-600 hover:bg-red-100/80 transition-colors"
                     >
                       <Trash2 size={12} />
                       Delete
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             );
           })
@@ -415,6 +588,151 @@ function LiveFeed() {
           </div>
         )}
       </div>
+
+      <Dialog
+        open={!!correctionTarget}
+        onOpenChange={open => {
+          if (!open && !correctionMutation.isPending) setCorrectionTarget(null);
+        }}
+      >
+        <DialogContent className="neumorphic border-none sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>Correct transaction</DialogTitle>
+            <DialogDescription>
+              Update its Philippines calendar date, station, and ledger values. The current customer balance is adjusted by the point difference; the original balance snapshot is retained.
+            </DialogDescription>
+          </DialogHeader>
+          <Form {...correctionForm}>
+            <form
+              onSubmit={correctionForm.handleSubmit(handleCorrectTransaction)}
+              className="space-y-4"
+            >
+              <FormField
+                control={correctionForm.control}
+                name="stationId"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Station</FormLabel>
+                    <FormControl>
+                      <select
+                        {...field}
+                        data-testid="select-correction-station"
+                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+                      >
+                        <option value="">Select a station</option>
+                        {stations.map(station => (
+                          <option key={station.id} value={String(station.id)}>{station.name}</option>
+                        ))}
+                      </select>
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <FormField
+                control={correctionForm.control}
+                name="transactionDate"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Transaction date (Philippines)</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        type="date"
+                        data-testid="input-correction-date"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              {correctionTarget?.type === "earn" && (
+                <>
+                  <FormField
+                    control={correctionForm.control}
+                    name="fuelType"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Fuel type</FormLabel>
+                        <FormControl>
+                          <select
+                            {...field}
+                            data-testid="select-correction-fuel-type"
+                            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
+                          >
+                            <option value="">Not set</option>
+                            <option value="unleaded">Unleaded</option>
+                            <option value="diesel">Diesel</option>
+                            <option value="premium">Premium</option>
+                          </select>
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={correctionForm.control}
+                    name="amount"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Amount (liters)</FormLabel>
+                        <FormControl>
+                          <Input
+                            {...field}
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            data-testid="input-correction-amount"
+                          />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                </>
+              )}
+              <FormField
+                control={correctionForm.control}
+                name="points"
+                render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Points (max 3 decimals)</FormLabel>
+                    <FormControl>
+                      <Input
+                        {...field}
+                        type="number"
+                        min="0"
+                        step="0.001"
+                        data-testid="input-correction-points"
+                      />
+                    </FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )}
+              />
+              <DialogFooter>
+                <button
+                  type="button"
+                  onClick={() => setCorrectionTarget(null)}
+                  disabled={correctionMutation.isPending}
+                  data-testid="button-cancel-transaction-correction"
+                  className="h-9 px-4 rounded-md border border-border text-sm font-medium disabled:opacity-50"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={correctionMutation.isPending || stations.length === 0}
+                  data-testid="button-submit-transaction-correction"
+                  className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50"
+                >
+                  {correctionMutation.isPending ? "Saving…" : "Save correction"}
+                </button>
+              </DialogFooter>
+            </form>
+          </Form>
+        </DialogContent>
+      </Dialog>
 
       <AlertDialog
         open={!!deleteTarget}

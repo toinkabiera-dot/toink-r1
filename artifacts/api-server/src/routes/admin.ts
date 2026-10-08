@@ -21,6 +21,8 @@ import {
   ListAdminCustomerNameEditsResponse,
   GetAdminFuelPointsCalendarQueryParams,
   GetAdminFuelPointsCalendarResponse,
+  CorrectAdminTransactionBody,
+  CorrectAdminTransactionParams,
 } from "@workspace/api-zod";
 import { logger } from "../lib/logger";
 import { verifyMasterPassword } from "../lib/seed-admin";
@@ -713,6 +715,10 @@ router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
 
   const conditions: ReturnType<typeof eq>[] = [];
   if (stationId && !isNaN(stationId)) conditions.push(eq(transactionsTable.stationId, stationId));
+  const allowedStations = req.admin?.allowedStations ?? [];
+  if (req.admin?.accountType !== "master" && allowedStations.length > 0) {
+    conditions.push(inArray(transactionsTable.stationId, allowedStations));
+  }
   // Date strings are treated as PH business-day calendar dates, not midnight UTC.
   if (dateFrom) {
     conditions.push(gte(transactionsTable.createdAt, businessDayBounds(dateFrom).start) as any);
@@ -747,6 +753,213 @@ router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
     .limit(limit);
 
   return res.json(rows);
+});
+
+// ── Audited historical transaction correction ────────────────────────────────
+router.patch("/admin/transactions/:id", requireAdminAuth, async (req, res): Promise<void> => {
+  const parsedParams = CorrectAdminTransactionParams.safeParse(req.params);
+  if (!parsedParams.success) {
+    res.status(400).json({ error: "A valid transaction ID is required" });
+    return;
+  }
+  const parsedBody = CorrectAdminTransactionBody.safeParse(req.body);
+  if (!parsedBody.success) {
+    res.status(400).json({ error: parsedBody.error.message });
+    return;
+  }
+
+  const { id: transactionId } = parsedParams.data;
+  const { stationId, fuelType, amount } = parsedBody.data;
+  const normalizedPoints = truncatePoints(parsedBody.data.pointsEarned);
+  const requestedDate = typeof req.body?.transactionDate === "string"
+    ? req.body.transactionDate
+    : parsedBody.data.transactionDate.toISOString().slice(0, 10);
+  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(requestedDate);
+  if (!dateMatch) {
+    res.status(400).json({ error: "Transaction date must use YYYY-MM-DD" });
+    return;
+  }
+  const year = Number(dateMatch[1]);
+  const month = Number(dateMatch[2]);
+  const day = Number(dateMatch[3]);
+  const dateCheck = new Date(Date.UTC(year, month - 1, day));
+  if (
+    year < 1900 ||
+    dateCheck.getUTCFullYear() !== year ||
+    dateCheck.getUTCMonth() !== month - 1 ||
+    dateCheck.getUTCDate() !== day
+  ) {
+    res.status(400).json({ error: "Transaction date is not a valid calendar date" });
+    return;
+  }
+  // Analytics calendar dates are Philippines calendar dates; store edits at noon
+  // in that timezone so timezone conversions cannot move them to an adjacent day.
+  const correctedDate = new Date(`${requestedDate}T12:00:00+08:00`);
+  if (!Number.isFinite(correctedDate.getTime())) {
+    res.status(400).json({ error: "Transaction date is invalid" });
+    return;
+  }
+  if (!Number.isFinite(normalizedPoints)) {
+    res.status(400).json({ error: "Points must be finite after three-decimal truncation" });
+    return;
+  }
+
+  const allowedStations = req.admin?.allowedStations ?? [];
+  const isScopedAdmin = req.admin?.accountType !== "master" && allowedStations.length > 0;
+  if (isScopedAdmin && !allowedStations.includes(stationId)) {
+    res.status(403).json({ error: "This admin account cannot access the destination station" });
+    return;
+  }
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      // Lock the ledger row first, matching the delete flow's lock order so a
+      // simultaneous correction and deletion cannot apply a stale point delta.
+      const [transactionRow] = await tx
+        .select()
+        .from(transactionsTable)
+        .where(eq(transactionsTable.id, transactionId))
+        .for("update")
+        .limit(1);
+
+      if (!transactionRow) return { kind: "not_found" as const };
+      if (
+        isScopedAdmin &&
+        (!allowedStations.includes(transactionRow.stationId) ||
+          !allowedStations.includes(stationId))
+      ) {
+        return { kind: "forbidden" as const };
+      }
+
+      const [destinationStation] = await tx
+        .select({ id: stationsTable.id })
+        .from(stationsTable)
+        .where(eq(stationsTable.id, stationId))
+        .limit(1);
+      if (!destinationStation) return { kind: "station_not_found" as const };
+
+      if (transactionRow.type === "earn") {
+        if ((amount !== null && amount < 0) || normalizedPoints < 0) {
+          return { kind: "invalid_earn" as const };
+        }
+      } else if (normalizedPoints > 0) {
+        return { kind: "invalid_redeem" as const };
+      }
+      const correctedFuelType = transactionRow.type === "earn" ? fuelType : transactionRow.fuelType;
+      const correctedAmount = transactionRow.type === "earn" ? amount : transactionRow.amount;
+
+      const [customer] = await tx
+        .select({
+          id: customersTable.id,
+          fullName: customersTable.fullName,
+          points: customersTable.points,
+        })
+        .from(customersTable)
+        .where(eq(customersTable.id, transactionRow.customerId))
+        .for("update")
+        .limit(1);
+      if (!customer) return { kind: "customer_not_found" as const };
+
+      const oldPoints = truncatePoints(Number(transactionRow.pointsEarned));
+      const pointsAdjustment =
+        (Math.trunc(normalizedPoints * 1000) - Math.trunc(oldPoints * 1000)) / 1000;
+      const [updatedCustomer] = await tx
+        .update(customersTable)
+        .set({
+          points: sql`trunc((${customersTable.points} + ${pointsAdjustment})::numeric, 3)::real`,
+          lastUpdatedDate: new Date(),
+        })
+        .where(eq(customersTable.id, customer.id))
+        .returning({ points: customersTable.points });
+      if (!updatedCustomer) throw new Error("Customer point balance could not be updated");
+
+      const [correctedTransaction] = await tx
+        .update(transactionsTable)
+        .set({
+          stationId,
+          createdAt: correctedDate,
+          fuelType: correctedFuelType,
+          amount: correctedAmount,
+          pointsEarned: normalizedPoints,
+        })
+        .where(eq(transactionsTable.id, transactionRow.id))
+        .returning();
+      if (!correctedTransaction) throw new Error("Transaction could not be updated");
+
+      await tx.insert(auditLogTable).values({
+        accountId: req.admin!.adminId,
+        accountUsername: req.admin!.username,
+        action: "correct_transaction",
+        entityType: "transaction",
+        entityIds: JSON.stringify([transactionRow.id]),
+        details: JSON.stringify({
+          customerId: customer.id,
+          customerName: customer.fullName,
+          before: {
+            stationId: transactionRow.stationId,
+            fuelType: transactionRow.fuelType,
+            amount: transactionRow.amount,
+            pointsEarned: transactionRow.pointsEarned,
+            createdAt: transactionRow.createdAt,
+            balanceAfter: transactionRow.balanceAfter,
+          },
+          after: {
+            stationId: correctedTransaction.stationId,
+            fuelType: correctedTransaction.fuelType,
+            amount: correctedTransaction.amount,
+            pointsEarned: correctedTransaction.pointsEarned,
+            createdAt: correctedTransaction.createdAt,
+            balanceAfter: correctedTransaction.balanceAfter,
+          },
+          pointsAdjustment,
+          previousBalance: customer.points,
+          newBalance: updatedCustomer.points,
+        }),
+      });
+
+      return {
+        kind: "corrected" as const,
+        customerId: customer.id,
+        pointsAdjustment,
+        newBalance: updatedCustomer.points,
+      };
+    });
+
+    if (result.kind === "not_found") {
+      res.status(404).json({ error: "Transaction not found" });
+      return;
+    }
+    if (result.kind === "forbidden") {
+      res.status(403).json({ error: "This admin account cannot access the transaction's current or destination station" });
+      return;
+    }
+    if (result.kind === "station_not_found") {
+      res.status(404).json({ error: "Destination station not found" });
+      return;
+    }
+    if (result.kind === "customer_not_found") {
+      res.status(409).json({ error: "The transaction's customer no longer exists" });
+      return;
+    }
+    if (result.kind === "invalid_earn") {
+      res.status(400).json({ error: "Earn transaction amount and points cannot be negative" });
+      return;
+    }
+    if (result.kind === "invalid_redeem") {
+      res.status(400).json({ error: "Redemption points cannot be positive" });
+      return;
+    }
+
+    res.json({
+      transactionId,
+      customerId: result.customerId,
+      pointsAdjustment: result.pointsAdjustment,
+      newBalance: result.newBalance,
+    });
+  } catch (error) {
+    logger.error({ err: error, transactionId }, "Failed to correct transaction");
+    res.status(500).json({ error: "Transaction could not be corrected. No changes were made." });
+  }
 });
 
 // ── Authenticated customer transaction history ──────────────────────────────
@@ -809,6 +1022,7 @@ router.delete("/admin/transactions/:id", requireAdminAuth, requireMasterAdmin, a
         })
         .from(transactionsTable)
         .where(eq(transactionsTable.id, transactionId))
+        .for("update")
         .limit(1);
 
       if (!transactionRow) return { kind: "not_found" as const };

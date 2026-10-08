@@ -56,7 +56,6 @@ export const verifyPinBodyPinMin = 4;
 export const verifyPinBodyPinMax = 4;
 
 
-
 export const VerifyPinBody = zod.object({
   "stationId": zod.number(),
   "pin": zod.string().min(verifyPinBodyPinMin).max(verifyPinBodyPinMax)
@@ -181,7 +180,6 @@ export const createStaffBodyPinCodeMin = 4;
 export const createStaffBodyPinCodeMax = 4;
 
 
-
 export const CreateStaffBody = zod.object({
   "fullName": zod.string(),
   "pinCode": zod.string().min(createStaffBodyPinCodeMin).max(createStaffBodyPinCodeMax)
@@ -205,7 +203,6 @@ export const UpdateStaffParams = zod.object({
 
 export const updateStaffBodyPinCodeMin = 4;
 export const updateStaffBodyPinCodeMax = 4;
-
 
 
 export const UpdateStaffBody = zod.object({
@@ -338,8 +335,6 @@ export const DeleteCustomerResponse = zod.void()
 export const UpdateCustomerNameParams = zod.object({
   "id": zod.coerce.number()
 })
-
-
 
 
 export const UpdateCustomerNameBody = zod.object({
@@ -598,7 +593,9 @@ export const GetAdminDashboardResponse = zod.object({
 })).optional()
 })
 
-
+export const CorrectAdminTransactionParams = zod.object({
+  "id": zod.coerce.number().min(1)
+})
 /**
  * @summary Per-station summary for wall dashboard
  */
@@ -806,7 +803,6 @@ export const AdminBatchAdjustPointsResponse = zod.object({
 export const adminImportCustomersBodyRowsMax = 100;
 
 
-
 export const AdminImportCustomersBody = zod.object({
   "stationId": zod.number(),
   "rows": zod.array(zod.object({
@@ -848,7 +844,6 @@ export const AdminExportCustomersResponse = zod.array(AdminExportCustomersRespon
 export const listAdminCustomerNameEditsQueryLimitMax = 200;
 
 
-
 export const ListAdminCustomerNameEditsQueryParams = zod.object({
   "stationId": zod.coerce.number().optional(),
   "limit": zod.coerce.number().min(1).max(listAdminCustomerNameEditsQueryLimitMax).optional()
@@ -868,3 +863,19 @@ export const ListAdminCustomerNameEditsResponseItem = zod.object({
 export const ListAdminCustomerNameEditsResponse = zod.array(ListAdminCustomerNameEditsResponseItem)
 
 
+export const CorrectAdminTransactionResponse = zod.object({
+  "transactionId": zod.number(),
+  "customerId": zod.number(),
+  "pointsAdjustment": zod.number(),
+  "newBalance": zod.number()
+})
+
+export const correctAdminTransactionBodyAmountMin = 0;
+
+export const CorrectAdminTransactionBody = zod.object({
+  "stationId": zod.number().min(1),
+  "transactionDate": zod.coerce.date().describe('Philippines calendar date; the server stores the transaction at noon in that timezone.'),
+  "fuelType": zod.union([zod.literal('unleaded'),zod.literal('diesel'),zod.literal('premium'),zod.literal(null)]).nullable(),
+  "amount": zod.number().min(correctAdminTransactionBodyAmountMin).nullable(),
+  "pointsEarned": zod.number().describe('Signed ledger points; earn values are non-negative and redemption values are non-positive. Values are truncated to three decimal places.')
+})

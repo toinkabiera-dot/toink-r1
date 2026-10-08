@@ -701,6 +701,68 @@ paths:
               schema:
                 $ref: "#/components/schemas/DashboardSummary"
 
+  /admin/transactions/{id}:
+    patch:
+      operationId: correctAdminTransaction
+      tags: [admin, transactions]
+      summary: Correct a historical transaction and reconcile customer points
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AdminTransactionCorrection"
+      responses:
+        "200":
+          description: Corrected transaction and reconciled customer balance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminTransactionCorrectionResult"
+        "400":
+          description: Invalid correction
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Admin cannot access the transaction's current or destination station
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Transaction or destination station not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: The transaction's customer no longer exists
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "500":
+          description: Correction failed and all changes were rolled back
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /admin/stations/summary:
     get:
       operationId: getStationsSummary
@@ -1206,6 +1268,40 @@ components:
       required: [delta]
       properties:
         delta:
+          type: number
+
+    AdminTransactionCorrection:
+      type: object
+      required: [stationId, transactionDate, fuelType, amount, pointsEarned]
+      properties:
+        stationId:
+          type: integer
+          minimum: 1
+        transactionDate:
+          type: string
+          format: date
+          description: Philippines calendar date; the server stores the transaction at noon in that timezone.
+        fuelType:
+          type: ["string", "null"]
+          enum: [unleaded, diesel, premium, null]
+        amount:
+          type: ["number", "null"]
+          minimum: 0
+        pointsEarned:
+          type: number
+          description: Signed ledger points; earn values are non-negative and redemption values are non-positive. Values are truncated to three decimal places.
+
+    AdminTransactionCorrectionResult:
+      type: object
+      required: [transactionId, customerId, pointsAdjustment, newBalance]
+      properties:
+        transactionId:
+          type: integer
+        customerId:
+          type: integer
+        pointsAdjustment:
+          type: number
+        newBalance:
           type: number
 
     AnalyticsSummary:
