@@ -798,19 +798,73 @@ export default function Dashboard() {
   const [fuelPresetMenuOpen, setFuelPresetMenuOpen] = useState(false);
   const fuelPresetMenuRef = useRef<HTMLDivElement>(null);
   const fuelPresetTriggerRef = useRef<HTMLButtonElement>(null);
+  const fuelPresetMobileMenuRef = useRef<HTMLDivElement>(null);
+  const fuelPresetMobileTriggerRef = useRef<HTMLButtonElement>(null);
+
+  const focusVisibleFuelPresetTrigger = () => {
+    const visibleTrigger = [
+      fuelPresetMobileTriggerRef.current,
+      fuelPresetTriggerRef.current,
+    ].find(trigger => trigger && trigger.getClientRects().length > 0);
+    visibleTrigger?.focus();
+  };
+
+  const selectFuelPreset = (preset: DatePreset) => {
+    setFuelPreset(preset);
+    setFuelPresetMenuOpen(false);
+    focusVisibleFuelPresetTrigger();
+  };
+
+  const renderFuelPresetMenu = (menuId: string, isMobile = false) => (
+    fuelPresetMenuOpen ? (
+      <div
+        id={menuId}
+        role="group"
+        aria-label="Fuel sales period options"
+        className={`neumorphic fuel-sales-period-menu border-none p-1.5 ${
+          isMobile ? "fuel-sales-period-menu--mobile" : ""
+        }`}
+      >
+        <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+          Fuel sales period
+        </p>
+        {DATE_PRESETS.map(p => (
+          <button
+            key={p.key}
+            type="button"
+            aria-pressed={fuelPreset === p.key}
+            onClick={() => selectFuelPreset(p.key)}
+            className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+              fuelPreset === p.key
+                ? "bg-primary/10 text-primary"
+                : "text-foreground hover:bg-muted"
+            }`}
+          >
+            {p.label}
+            {fuelPreset === p.key && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+          </button>
+        ))}
+      </div>
+    ) : null
+  );
 
   useEffect(() => {
     if (!fuelPresetMenuOpen) return;
 
     const handlePointerDown = (event: PointerEvent) => {
-      if (!fuelPresetMenuRef.current?.contains(event.target as Node)) {
+      const target = event.target;
+      if (
+        target instanceof Node
+        && !fuelPresetMenuRef.current?.contains(target)
+        && !fuelPresetMobileMenuRef.current?.contains(target)
+      ) {
         setFuelPresetMenuOpen(false);
       }
     };
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setFuelPresetMenuOpen(false);
-        fuelPresetTriggerRef.current?.focus();
+        focusVisibleFuelPresetTrigger();
       }
     };
 
@@ -880,19 +934,19 @@ export default function Dashboard() {
 
         {/* ── Fuel Sales KPI cards with date + station filter ──────── */}
         <div className="flex flex-col gap-3">
-          {/* Row 1: section header + date pills */}
+          {/* Row 1: section header + desktop date menu */}
           <div className={`flex items-center justify-between gap-3 flex-wrap ${fuelPresetMenuOpen ? "fuel-sales-period-row--menu-open" : ""}`}>
             <div>
               <h2 className="text-xl font-bold text-foreground">Fuel Sales</h2>
               <p className="text-xs text-muted-foreground mt-0.5">Liters sold by fuel type</p>
             </div>
-            <div className="relative" ref={fuelPresetMenuRef}>
+            <div className="relative hidden md:block" ref={fuelPresetMenuRef}>
               <button
                 ref={fuelPresetTriggerRef}
                 type="button"
-                aria-label="Filter fuel sales by date range"
+                aria-label={`Fuel sales date range: ${DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}`}
                 aria-expanded={fuelPresetMenuOpen}
-                aria-controls="fuel-sales-period-options"
+                aria-controls="fuel-sales-period-options-desktop"
                 onClick={() => setFuelPresetMenuOpen(open => !open)}
                 className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl neumorphic px-3 text-xs font-bold text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 data-testid="fuel-sales-period-menu-trigger"
@@ -901,47 +955,32 @@ export default function Dashboard() {
                 <span className="shrink-0 whitespace-nowrap">{DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}</span>
                 <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               </button>
-              {fuelPresetMenuOpen && (
-                <div
-                  id="fuel-sales-period-options"
-                  role="group"
-                  aria-label="Fuel sales period options"
-                  className="neumorphic fuel-sales-period-menu border-none p-1.5"
-                >
-                  <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                    Fuel sales period
-                  </p>
-                  {DATE_PRESETS.map(p => (
-                    <button
-                      key={p.key}
-                      type="button"
-                      aria-pressed={fuelPreset === p.key}
-                      onClick={() => {
-                        setFuelPreset(p.key);
-                        setFuelPresetMenuOpen(false);
-                        fuelPresetTriggerRef.current?.focus();
-                      }}
-                      className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                        fuelPreset === p.key
-                          ? "bg-primary/10 text-primary"
-                          : "text-foreground hover:bg-muted"
-                      }`}
-                    >
-                      {p.label}
-                      {fuelPreset === p.key && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
-                    </button>
-                  ))}
-                </div>
-              )}
+              {renderFuelPresetMenu("fuel-sales-period-options-desktop")}
             </div>
           </div>
 
-          {/* Row 2: station multi-select filter */}
+          {/* Row 2: station filters + mobile date menu */}
           {stations.length > 0 && (
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className={`flex items-center gap-2 flex-wrap ${fuelPresetMenuOpen ? "fuel-sales-period-mobile-row--menu-open" : ""}`}>
               <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider shrink-0">
                 Stations:
               </span>
+              <div className="relative md:hidden" ref={fuelPresetMobileMenuRef}>
+                <button
+                  ref={fuelPresetMobileTriggerRef}
+                  type="button"
+                  aria-label={`Fuel sales date range: ${DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}`}
+                  aria-expanded={fuelPresetMenuOpen}
+                  aria-controls="fuel-sales-period-options-mobile"
+                  title={DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}
+                  onClick={() => setFuelPresetMenuOpen(open => !open)}
+                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl neumorphic text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                  data-testid="fuel-sales-period-menu-trigger-mobile"
+                >
+                  <Menu className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                </button>
+                {renderFuelPresetMenu("fuel-sales-period-options-mobile", true)}
+              </div>
               {/* All Stations pill */}
               <button
                 onClick={selectAll}

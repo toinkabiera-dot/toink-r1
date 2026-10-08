@@ -149,6 +149,16 @@
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
 }
+@media (max-width: 767px) {
+  .fuel-sales-period-mobile-row--menu-open {
+    position: relative;
+    z-index: 1000;
+  }
+  .neumorphic.fuel-sales-period-menu--mobile {
+    right: auto;
+    left: 0;
+  }
+}
 .r1-surface {
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-sm), var(--bevel);
