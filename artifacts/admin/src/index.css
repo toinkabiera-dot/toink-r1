@@ -133,13 +133,21 @@
   box-shadow: var(--shadow-md), var(--bevel);
   transition: box-shadow .28s var(--ease-butter), transform .28s var(--ease-butter), background-color .2s ease;
 }
+.fuel-sales-period-row--menu-open {
+  position: relative;
+  z-index: 1000;
+}
 .neumorphic.fuel-sales-period-menu {
   position: absolute;
-  top: calc(100% + 0.5rem);
+  top: 100%;
   right: 0;
-  z-index: 100;
+  z-index: 1001;
+  margin-top: 0.625rem;
   width: 12rem;
   max-width: calc(100vw - 2rem);
+  max-height: calc(100vh - 2rem);
+  max-height: calc(100dvh - 2rem);
+  overflow-y: auto;
 }
 .r1-surface {
   border-radius: var(--radius-xl);
