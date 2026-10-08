@@ -148,7 +148,7 @@ export function Layout({ children }: LayoutProps) {
       {/* ══════════════════════════════════════════════════════════════════════
           MOBILE — fixed top bar (unchanged)
           ══════════════════════════════════════════════════════════════════ */}
-      <header className="md:hidden fixed top-0 left-0 right-0 z-40 h-14 bg-card border-b border-border/50 shadow-sm flex items-center px-4 gap-3">
+      <header className="r1-mobile-header md:hidden fixed top-0 left-0 right-0 z-40 h-14 bg-card border-b border-border/50 shadow-sm flex items-center px-4 gap-3">
         <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
         <h1 className="text-base font-bold text-foreground flex-1">HQ Admin</h1>
         <button
@@ -166,7 +166,7 @@ export function Layout({ children }: LayoutProps) {
       <aside
         className={`
           hidden md:flex flex-col z-20
-          bg-white border-r border-border/30
+          r1-sidebar bg-card border-r border-border/40
           h-screen sticky top-0
           transition-[width] duration-300 ease-in-out
           overflow-hidden
@@ -174,7 +174,7 @@ export function Layout({ children }: LayoutProps) {
         `}
       >
         {/* ── Header ───────────────────────────────────────────────────────── */}
-        <div className="h-[68px] shrink-0 border-b border-border/30 flex items-center px-3 gap-2">
+        <div className="h-[68px] shrink-0 border-b border-border/40 flex items-center px-3 gap-2">
           {/* Hamburger / toggle — always visible, leftmost */}
           <button
             onClick={toggleSidebar}
@@ -370,7 +370,7 @@ export function Layout({ children }: LayoutProps) {
       {/* ══════════════════════════════════════════════════════════════════════
           Main content
           ══════════════════════════════════════════════════════════════════ */}
-      <main className="flex-1 min-w-0 p-6 md:p-10 max-w-7xl mx-auto w-full pt-20 md:pt-10 pb-28 md:pb-10">
+      <main className="r1-main flex-1 min-w-0 p-5 md:p-8 xl:p-9 max-w-[1560px] mx-auto w-full pt-20 md:pt-8 pb-28 md:pb-8">
         {children}
         <LegalFooter />
       </main>
@@ -378,7 +378,7 @@ export function Layout({ children }: LayoutProps) {
       {/* ══════════════════════════════════════════════════════════════════════
           MOBILE — fixed bottom nav (unchanged)
           ══════════════════════════════════════════════════════════════════ */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card border-t border-border/50 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
+      <nav className="r1-bottom-nav md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card border-t border-border/50 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
         <div className="flex items-stretch h-16">
           {(
             [
