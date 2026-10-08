@@ -229,6 +229,17 @@
   box-shadow: var(--shadow-md);
 }
 
+/* Keep raised dialogs, popovers, and sticky surfaces in their requested layout position. */
+.neumorphic.fixed {
+  position: fixed;
+}
+.neumorphic.absolute {
+  position: absolute;
+}
+.neumorphic.sticky {
+  position: sticky;
+}
+
 .neumorphic-inset {
   position: relative;
   isolation: isolate;
