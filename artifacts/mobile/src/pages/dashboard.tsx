@@ -143,17 +143,17 @@ export default function Dashboard() {
   );
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-background">
+    <div className="dashboard-page min-h-[100dvh] flex flex-col bg-background">
 
       {/* ── Sticky top bar (Facebook-style) ── */}
-      <div className="sticky top-0 z-10 px-4 pt-4 pb-3 flex items-center justify-between bg-background neumorphic rounded-none" style={{ borderRadius: 0 }}>
+      <div className="dashboard-topbar sticky top-0 z-10 px-4 pt-4 pb-3 flex items-center justify-between bg-background rounded-b-[26px]">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Station</p>
-          <p className="text-xl font-black text-foreground leading-tight">{station?.stationName || 'Loading...'}</p>
+          <p className="dashboard-section-label text-[10px] font-extrabold uppercase tracking-[0.2em] text-primary">Station</p>
+          <p className="text-[21px] font-black text-foreground leading-tight mt-0.5">{station?.stationName || 'Loading...'}</p>
         </div>
         <div className="flex items-center gap-2">
           <div
-            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors duration-500 ${
+            className={`w-10 h-10 rounded-2xl flex items-center justify-center border border-white/40 transition-colors duration-500 shadow-[inset_2px_2px_3px_rgba(255,255,255,0.35),3px_4px_8px_rgba(66,73,84,0.2)] ${
               netStatus === 'offline' ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]'
               : netStatus === 'poor'  ? 'bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.6)]'
               :                         'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]'
@@ -163,39 +163,34 @@ export default function Dashboard() {
             <Zap className="w-4 h-4 text-white" />
           </div>
           <div
-            className="neumorphic w-10 h-10 rounded-full flex items-center justify-center overflow-hidden cursor-pointer select-none"
+            className="neumorphic w-12 h-12 rounded-full flex items-center justify-center overflow-hidden cursor-pointer select-none border border-white/80"
             onClick={handleLogoTap}
+            role="button"
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' || event.key === ' ') {
+                event.preventDefault();
+                handleLogoTap();
+              }
+            }}
           >
-            <img src="/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
+            <img src="/r1-logo.png" alt="R1 Loyalty" className="w-9 h-9 object-contain drop-shadow-sm" />
           </div>
         </div>
       </div>
 
       {/* ── Hero: Find / Scan card ── */}
-      <div className="px-4 pt-4 pb-3">
-        <div className="neumorphic rounded-3xl p-5 flex flex-col items-center gap-3">
-          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Main Action</p>
-          <Link href="/scan">
-            {/* Raised neumorphic circle — same surface as background, lifted by dual shadows */}
+      <div className="px-4 pt-5 pb-4">
+        <div className="dashboard-main-action rounded-[28px] p-5 flex flex-col items-center gap-3.5">
+          <p className="dashboard-section-label text-[10px] font-extrabold uppercase tracking-[0.18em] text-muted-foreground">Main Action</p>
+          <Link href="/scan" className="dashboard-scan-link focus-visible:outline-primary">
             <div
-              className="w-32 h-32 rounded-full flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
-              style={{
-                background: 'var(--background)',
-                boxShadow:
-                  '-6px -6px 14px rgba(255,255,255,0.9), 6px 6px 14px rgba(0,0,0,0.13)',
-              }}
+              className="dashboard-scan-orb rounded-full flex flex-col items-center justify-center gap-1.5 transition-transform cursor-pointer"
             >
               <QrCode
-                className="w-12 h-12 text-primary"
-                style={{
-                  filter:
-                    'drop-shadow(-1.5px -1.5px 2px rgba(255,255,255,0.95)) drop-shadow(1.5px 2px 3px rgba(0,0,0,0.25))',
-                }}
+                className="dashboard-scan-icon w-12 h-12 text-primary"
               />
-              <span
-                className="text-sm font-black tracking-wide"
-                style={{ color: 'var(--muted-foreground)', opacity: 0.45 }}
-              >
+              <span className="text-sm font-extrabold tracking-wide text-foreground">
                 Find / Scan
               </span>
             </div>
@@ -204,8 +199,8 @@ export default function Dashboard() {
       </div>
 
       {/* ── Shortcuts card (4 actions) — pure neumorphic / soft UI icons ── */}
-      <div className="px-4 pb-3">
-        <div className="neumorphic rounded-3xl px-2 py-3 grid grid-cols-4">
+      <div className="px-4 pb-4">
+        <div className="dashboard-shortcuts rounded-[26px] px-2 py-3 grid grid-cols-4 gap-1">
           {([
             {
               href: '/customers/new',
@@ -213,7 +208,7 @@ export default function Dashboard() {
                 className="w-5 h-5"
                 style={{
                   color: 'var(--muted-foreground)',
-                  opacity: 0.45,
+                  opacity: 0.78,
                   filter:
                     'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
                 }}
@@ -226,7 +221,7 @@ export default function Dashboard() {
                 className="w-5 h-5"
                 style={{
                   color: 'var(--muted-foreground)',
-                  opacity: 0.45,
+                  opacity: 0.78,
                   filter:
                     'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
                 }}
@@ -239,7 +234,7 @@ export default function Dashboard() {
                 className="w-5 h-5"
                 style={{
                   color: 'var(--muted-foreground)',
-                  opacity: 0.45,
+                  opacity: 0.78,
                   filter:
                     'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
                 }}
@@ -252,7 +247,7 @@ export default function Dashboard() {
                 className="w-5 h-5"
                 style={{
                   color: 'var(--muted-foreground)',
-                  opacity: 0.45,
+                  opacity: 0.78,
                   filter:
                     'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
                 }}
@@ -261,19 +256,12 @@ export default function Dashboard() {
             },
           ]).map((item) => (
             <Link key={item.href} href={item.href}>
-              <div className="flex flex-col items-center gap-1.5 py-1.5 px-1 active:opacity-60 transition-opacity cursor-pointer">
+              <div className="dashboard-shortcut flex flex-col items-center justify-center gap-1.5 py-2 px-1 active:opacity-80 transition-opacity cursor-pointer">
                 {/* Raised neumorphic pad — same surface as background, lifted by dual shadows */}
-                <div
-                  className="w-11 h-11 rounded-2xl flex items-center justify-center"
-                  style={{
-                    background: 'var(--background)',
-                    boxShadow:
-                      '-3px -3px 7px rgba(255,255,255,0.85), 3px 3px 7px rgba(0,0,0,0.12)',
-                  }}
-                >
+                <div className="dashboard-shortcut-pad rounded-[17px] flex items-center justify-center">
                   {item.icon}
                 </div>
-                <span className="text-[10px] font-bold text-foreground text-center leading-tight whitespace-pre-line">
+                <span className="text-[10px] font-extrabold text-foreground text-center leading-tight whitespace-pre-line">
                   {item.label}
                 </span>
               </div>
@@ -286,20 +274,20 @@ export default function Dashboard() {
       <div className="mx-4 mb-3 h-px bg-gradient-to-r from-transparent via-border to-transparent" />
 
       {/* ── Search bar ── */}
-      <div className="px-4 pb-2 relative">
-        <Search className="absolute left-8 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+      <div className="dashboard-search-wrap px-4 pb-3 relative">
+        <Search className="absolute left-8 top-1/2 -translate-y-1/2 w-5 h-5 text-primary z-[1]" />
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="w-full h-11 pl-10 pr-4 rounded-full neumorphic-inset border-none bg-background text-sm placeholder:text-muted-foreground/50"
+          className="dashboard-search-input w-full h-[52px] pl-12 pr-4 rounded-full neumorphic-inset border-none bg-background text-sm font-semibold placeholder:text-muted-foreground/70"
           placeholder="Search name or phone..."
         />
       </div>
 
       {/* ── Customers section ── */}
       <div className="flex-1 flex flex-col px-4">
-        <div className="flex justify-between items-center py-2">
-          <h3 className="font-black text-base text-foreground">Customers</h3>
+        <div className="flex justify-between items-center py-2.5">
+          <h3 className="font-black text-lg text-foreground">Customers</h3>
           <Button
             variant="ghost"
             size="sm"
@@ -321,10 +309,10 @@ export default function Dashboard() {
           ) : (
             customers?.map((c: any) => (
               <Link key={c.id} href={`/customers/${c.id}`}>
-                <div className="neumorphic rounded-2xl px-4 py-3.5 flex items-center justify-between active:neumorphic-inset transition-all cursor-pointer">
+                <div className="dashboard-customer-row rounded-[21px] px-4 py-3.5 flex items-center justify-between active:neumorphic-inset transition-all cursor-pointer">
                   <div className="flex items-center gap-3">
                     {/* Avatar with gradient circle */}
-                    <div className="w-11 h-11 rounded-full bg-primary flex items-center justify-center shrink-0 primary-glow">
+                    <div className="dashboard-customer-avatar w-12 h-12 rounded-full bg-primary flex items-center justify-center shrink-0 primary-glow">
                       <span className="text-primary-foreground font-black text-base">
                         {(c.fullName?.[0] ?? '?').toUpperCase()}
                       </span>
@@ -335,7 +323,7 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <div className="text-right">
+                      <div className="dashboard-points-well text-right">
                       <div className="font-black text-primary text-base leading-tight"><AnimatedPoints pts={Number(c.points)} /></div>
                       <div className="text-[9px] font-bold text-muted-foreground uppercase tracking-widest">pts</div>
                     </div>
