@@ -168,9 +168,12 @@ export default function RewardsPage() {
           <Button
             onClick={openAdd}
             data-testid="button-add-reward"
-            className="h-11 w-full shrink-0 whitespace-nowrap rounded-2xl bg-primary px-4 font-bold sm:w-auto"
+            aria-label="Add reward"
+            title="Add Reward"
+            className="h-11 w-11 shrink-0 self-end rounded-2xl bg-primary p-0 font-bold sm:w-auto sm:self-auto sm:px-4"
           >
-            <Plus className="w-4 h-4 mr-2" /> Add Reward
+            <Plus className="h-4 w-4 sm:mr-2" />
+            <span className="hidden sm:inline">Add Reward</span>
           </Button>
         </div>
 
