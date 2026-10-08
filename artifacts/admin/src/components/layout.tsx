@@ -6,6 +6,7 @@ import {
   Smartphone, UserCog, Gauge, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { LegalFooter } from "@/components/LegalFooter";
 
 const SIDEBAR_KEY = "r1-sidebar-expanded";
 
@@ -371,6 +372,7 @@ export function Layout({ children }: LayoutProps) {
           ══════════════════════════════════════════════════════════════════ */}
       <main className="flex-1 min-w-0 p-6 md:p-10 max-w-7xl mx-auto w-full pt-20 md:pt-10 pb-28 md:pb-10">
         {children}
+        <LegalFooter />
       </main>
 
       {/* ══════════════════════════════════════════════════════════════════════

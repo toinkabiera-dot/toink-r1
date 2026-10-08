@@ -3,9 +3,11 @@ import { useState, useEffect, useRef } from 'react';
 import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import QRCode from 'qrcode';
-import { Home, Gift, Info, UserPlus, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Home, Gift, Info, UserPlus, RefreshCw } from 'lucide-react';
 import './index.css';
 import MessengerBanner from '@/components/MessengerBanner';
+import { LegalFooter } from '@/components/LegalFooter';
+import { isPublicInfoPageId, LegalInfoPage, type PublicInfoPageId } from '@/components/LegalInfoPage';
 // ── Types ─────────────────────────────────────────────────────────────────
 
 interface Customer {
@@ -971,10 +973,64 @@ const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
 export default function App() {
   const [tab, setTab] = useState<TabId>('home');
   const [refreshSpinning, setRefreshSpinning] = useState(false);
+  const [infoPage, setInfoPage] = useState<PublicInfoPageId | null>(() => {
+    const requestedPage = new URLSearchParams(window.location.search).get('info');
+    return isPublicInfoPageId(requestedPage) ? requestedPage : null;
+  });
 
   function handleRefresh() {
     setRefreshSpinning(true);
     setTimeout(() => window.location.reload(), 300);
+  }
+
+  useEffect(() => {
+    const syncInfoPage = () => {
+      const requestedPage = new URLSearchParams(window.location.search).get('info');
+      setInfoPage(isPublicInfoPageId(requestedPage) ? requestedPage : null);
+    };
+    window.addEventListener('popstate', syncInfoPage);
+    return () => window.removeEventListener('popstate', syncInfoPage);
+  }, []);
+
+  function openInfoPage(page: PublicInfoPageId) {
+    const url = new URL(window.location.href);
+    url.searchParams.set('info', page);
+    window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    setInfoPage(page);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function closeInfoPage() {
+    const url = new URL(window.location.href);
+    url.searchParams.delete('info');
+    window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
+    setInfoPage(null);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  if (infoPage) {
+    return (
+      <div className="min-h-[100dvh] flex flex-col bg-background max-w-md mx-auto relative">
+        <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10">
+          <button
+            type="button"
+            onClick={closeInfoPage}
+            aria-label="Back to customer portal"
+            className="w-9 h-9 flex items-center justify-center rounded-xl bg-background shadow-neumorphic text-muted-foreground hover:text-primary"
+          >
+            <ArrowLeft className="w-4 h-4" />
+          </button>
+          <div className="flex-1">
+            <p className="text-base font-bold text-foreground leading-tight">R1 Loyalty</p>
+            <p className="text-xs text-muted-foreground leading-tight">Customer Portal</p>
+          </div>
+        </header>
+        <main className="flex-1 overflow-y-auto px-4 py-4">
+          <LegalInfoPage page={infoPage} />
+          <LegalFooter onNavigate={openInfoPage} />
+        </main>
+      </div>
+    );
   }
 
   return (
@@ -1004,6 +1060,7 @@ export default function App() {
         {tab === 'rewards' && <RewardsTab />}
         {tab === 'mechanics' && <MechanicsTab />}
         {tab === 'register' && <RegisterTab />}
+        <LegalFooter onNavigate={openInfoPage} />
       </main>
 
       {/* Bottom nav */}

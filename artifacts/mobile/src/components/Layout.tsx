@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { RefreshCw } from 'lucide-react';
 import { getStationAccessToken, getStationSession, tryRefreshSession, clearStationSession } from '@/lib/session';
+import { LegalFooter } from '@/components/LegalFooter';
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
@@ -103,6 +104,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-[100dvh] w-full bg-background text-foreground pb-safe">
       {children}
+      {location !== '/login' && location !== '/' && <LegalFooter />}
 
       {/* Small refresh button — bottom-right corner */}
       <button
