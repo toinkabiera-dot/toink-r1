@@ -1,14 +1,16 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRoute, useLocation } from 'wouter';
+import { useQuery } from '@tanstack/react-query';
 import { getStationSession, getStaffSession } from '@/lib/session';
 import { useGetCustomer, getGetCustomerQueryKey } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
+import { RewardCarousel, type RewardCarouselItem } from '@/components/RewardCarousel';
 import { useToast } from '@/hooks/use-toast';
 import { ArrowLeft, Loader2, MessageSquare, ShieldCheck, Clock, RefreshCw } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
-import { formatPoints } from '@/lib/points';
+import { formatPoints, truncatePoints } from '@/lib/points';
 
 type SmsStep = 'idle' | 'sending' | 'awaiting_code' | 'verifying' | 'done' | 'expired';
 
@@ -70,6 +72,7 @@ export default function RedeemPoints() {
   const [showPin, setShowPin] = useState(!getStaffSession());
 
   const [points, setPoints] = useState('');
+  const [selectedRewardIds, setSelectedRewardIds] = useState<number[]>([]);
   const [smsStep, setSmsStep] = useState<SmsStep>('idle');
   const [smsCode, setSmsCode] = useState('');
 
@@ -86,6 +89,54 @@ export default function RedeemPoints() {
   const { data: customer } = useGetCustomer(customerId, {
     query: { enabled: !!customerId, queryKey: getGetCustomerQueryKey(customerId) },
   });
+
+  const {
+    data: activeRewards = [],
+    isLoading: rewardsLoading,
+    isError: rewardsFailed,
+    error: rewardsError,
+    refetch: refetchRewards,
+  } = useQuery<RewardCarouselItem[]>({
+    queryKey: ['mobile-active-rewards'],
+    queryFn: async ({ signal }) => {
+      const response = await fetch(`${API_ROOT}/rewards/active`, { signal });
+      if (!response.ok) throw new Error(`Request failed (${response.status})`);
+      const result: unknown = await response.json();
+      if (!Array.isArray(result)) throw new Error('The rewards response was not a list.');
+      return result as RewardCarouselItem[];
+    },
+    staleTime: 0,
+    refetchOnMount: true,
+    refetchOnWindowFocus: true,
+    retry: 1,
+  });
+
+  useEffect(() => {
+    if (selectedRewardIds.length === 0) return;
+
+    const validIds = selectedRewardIds.filter((id) => activeRewards.some((reward) => reward.id === id));
+    const total = activeRewards
+      .filter((reward) => validIds.includes(reward.id))
+      .reduce((sum, reward) => sum + Number(reward.pointsRequired), 0);
+
+    if (validIds.length !== selectedRewardIds.length) setSelectedRewardIds(validIds);
+    setPoints((current) => {
+      const next = formatPoints(truncatePoints(total));
+      return current === next ? current : next;
+    });
+  }, [activeRewards, selectedRewardIds]);
+
+  const handleRewardToggle = (reward: RewardCarouselItem) => {
+    if (codeActive || isPending) return;
+    const nextIds = selectedRewardIds.includes(reward.id)
+      ? selectedRewardIds.filter((id) => id !== reward.id)
+      : [...selectedRewardIds, reward.id];
+    setSelectedRewardIds(nextIds);
+    const total = activeRewards
+      .filter((item) => nextIds.includes(item.id))
+      .reduce((sum, item) => sum + Number(item.pointsRequired), 0);
+    setPoints(formatPoints(truncatePoints(total)));
+  };
 
   // ── Restore active session from sessionStorage on mount ─────────────────────
   useEffect(() => {
@@ -257,14 +308,25 @@ export default function RedeemPoints() {
               value={points}
               onChange={(e) => {
                 setPoints(e.target.value);
+                setSelectedRewardIds([]);
                 // Only reset to idle if no active/expired code session
                 if (smsStep === 'idle') { setSmsCode(''); }
               }}
               disabled={codeActive || isPending}
+              step="any"
               className="h-20 rounded-3xl neumorphic-inset border-none bg-background px-8 text-3xl font-bold placeholder:text-muted-foreground/30 focus-visible:ring-primary text-center"
               placeholder="0"
             />
           </div>
+          <RewardCarousel
+            rewards={activeRewards}
+            selectedIds={selectedRewardIds}
+            onToggle={handleRewardToggle}
+            disabled={codeActive || isPending}
+            loading={rewardsLoading}
+            error={rewardsFailed ? (rewardsError instanceof Error ? rewardsError.message : 'Please try again.') : null}
+            onRetry={() => { void refetchRewards(); }}
+          />
         </div>
 
         {/* Step 2 — SMS code input */}
