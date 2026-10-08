@@ -183,7 +183,12 @@ export default function RewardsPage() {
             {rewards.map((reward) => (
               <div key={reward.id} className={`neumorphic p-5 rounded-3xl flex flex-col gap-3 ${!reward.isActive ? "opacity-50" : ""}`}>
                 {reward.imageUrl && (
-                  <img src={reward.imageUrl} alt={reward.name} className="w-full h-36 object-cover rounded-2xl" />
+                  <img
+                    src={reward.imageUrl}
+                    alt={reward.name}
+                    data-testid={`img-reward-${reward.id}`}
+                    className="block w-full h-auto max-h-60 object-contain rounded-2xl"
+                  />
                 )}
                 <div>
                   <div className="flex items-center justify-between">
