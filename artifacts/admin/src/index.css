@@ -1,3 +1,4 @@
+/*Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera*/
 /* R1 Loyalty — Operations console theme */
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap');
 @import "./modal-perf.css";
@@ -33,14 +34,14 @@
   --radius-sm: calc(var(--radius) - 6px);
   --radius-md: calc(var(--radius) - 4px);
   --radius-lg: calc(var(--radius) - 2px);
-  --radius-xl: var(--radius);
+  --radius-xl: 1.25rem;
   --shadow-neumorphic: var(--shadow-md);
   --shadow-neumorphic-inset: var(--shadow-inset);
 }
 
 :root {
   color-scheme: light;
-  --background: 210 18% 92%;
+  --background: 210 22% 93%; /* #e9edf1 */
   --foreground: 219 24% 17%;
   --card: 220 32% 96%;
   --card-foreground: 219 24% 17%;
@@ -121,17 +122,24 @@
 
 .neumorphic,
 .neumorphic-inset,
+.r1-surface,
 [data-radix-dialog-content],
 [role="dialog"] {
   position: relative;
   isolation: isolate;
 }
 .neumorphic {
-  @apply bg-card rounded-3xl border border-transparent;
+  @apply bg-card rounded-xl border border-transparent;
   box-shadow: var(--shadow-md), var(--bevel);
   transition: box-shadow .28s var(--ease-butter), transform .28s var(--ease-butter), background-color .2s ease;
 }
+.r1-surface {
+  border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-sm), var(--bevel);
+  transition: box-shadow .28s var(--ease-butter), transform .28s var(--ease-butter), background-color .2s ease;
+}
 .neumorphic::before,
+.r1-surface::before,
 header::before,
 aside::before,
 nav.fixed::before,
@@ -146,6 +154,7 @@ nav.fixed::before,
   pointer-events: none;
 }
 .neumorphic > :not(.absolute):not(.fixed),
+.r1-surface > :not(.absolute):not(.fixed),
 [data-radix-dialog-content] > :not(.absolute):not(.fixed),
 [role="dialog"] > :not(.absolute):not(.fixed) { position: relative; z-index: 1; }
 .neumorphic-inset {
@@ -156,12 +165,16 @@ main .neumorphic:hover { transform: translateY(-2px); box-shadow: var(--shadow-l
 main .neumorphic[style*="transform: none"]:hover { transform: none; }
 
 /* Shared surfaces keep the admin's tactile light source consistent. */
+.shadow { box-shadow: var(--shadow-md), var(--bevel) !important; }
+.shadow-2xs,
 .shadow-xs { box-shadow: var(--shadow-xs), var(--bevel) !important; }
 .shadow-sm { box-shadow: var(--shadow-sm), var(--bevel) !important; }
 .shadow-md { box-shadow: var(--shadow-md), var(--bevel) !important; }
-.shadow-lg, .shadow-xl, .shadow-2xl { box-shadow: var(--shadow-lg), var(--bevel) !important; }
+.shadow-lg { box-shadow: var(--shadow-lg), var(--bevel) !important; }
+.shadow-xl, .shadow-2xl { box-shadow: var(--shadow-xl), var(--bevel) !important; }
+.shadow-inner { box-shadow: var(--shadow-inset), var(--bevel) !important; }
 [class*="shadow-["] { box-shadow: var(--shadow-md), var(--bevel) !important; }
-button, a, input, select, textarea { transition-timing-function: var(--ease-butter); }
+  :where(*, *::before, *::after) { transition-timing-function: var(--ease-butter); }
 button:not(:disabled) { transition-duration: .2s; }
 button:not(:disabled):active { transform: translateY(1px); }
 input, select, textarea {
@@ -181,16 +194,16 @@ tbody tr:hover { background: hsl(var(--accent) / .62); }
 td, th { border-color: hsl(var(--border) / .78); }
 
 .r1-sidebar {
-  box-shadow: 5px 0 12px rgba(var(--shadow-tint), .22), inset -1px 0 rgba(255,255,255,.62);
+  box-shadow: var(--shadow-sm), var(--bevel);
 }
 .r1-sidebar > *,
 .r1-mobile-header > *,
 .r1-bottom-nav > * { position: relative; z-index: 1; }
 .r1-mobile-header {
-  box-shadow: 0 4px 11px rgba(var(--shadow-tint), .32), inset 0 1px rgba(255,255,255,.68);
+  box-shadow: var(--shadow-sm), var(--bevel);
 }
 .r1-bottom-nav {
-  box-shadow: 0 -5px 12px rgba(var(--shadow-tint), .32), inset 0 1px rgba(255,255,255,.68) !important;
+  box-shadow: var(--shadow-sm), var(--bevel) !important;
 }
 .r1-bottom-nav::before {
   content: "";

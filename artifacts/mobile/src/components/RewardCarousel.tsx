@@ -394,20 +394,27 @@ export function RewardCarousel({
             </div>
           </div>
           {count > 1 && (
-            <div className="flex items-center justify-center gap-1.5 px-2 pb-1 pt-3" role="group" aria-label="Reward slides">
+            <div className="flex flex-wrap items-center justify-center gap-1 px-2 pb-1 pt-3" role="group" aria-label="Reward slides">
               {rewards.map((reward, dotIndex) => (
                 <button
                   key={reward.id}
                   type="button"
-                  className={`h-1.5 rounded-full transition-all duration-300 ${
-                    dotIndex === index ? "w-4 bg-primary" : "w-1.5 bg-muted-foreground/40"
-                  }`}
+                  className="group grid h-8 w-8 shrink-0 place-items-center rounded-full transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2 disabled:opacity-50"
                   data-testid={`button-reward-slide-${dotIndex + 1}`}
                   aria-label={`Show reward ${dotIndex + 1}: ${reward.name}`}
                   aria-current={dotIndex === index ? "true" : undefined}
                   disabled={disabled}
                   onClick={() => goToSlide(dotIndex)}
-                />
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`block rounded-full transition-all duration-300 ${
+                      dotIndex === index
+                        ? "h-2.5 w-2.5 bg-primary ring-4 ring-primary/15"
+                        : "h-2 w-2 bg-muted-foreground/40 group-hover:bg-primary/70 group-active:scale-90"
+                    }`}
+                  />
+                </button>
               ))}
             </div>
           )}
