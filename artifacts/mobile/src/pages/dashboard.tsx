@@ -67,19 +67,28 @@ function CustomerSkeleton() {
 }
 
 // ── Network status hook ──────────────────────────────────────────────────────
-type NetStatus = 'online' | 'poor' | 'offline';
+type NetStatus = 'bad' | 'good' | 'veryGood';
 
 function useNetworkStatus(): NetStatus {
   const getStatus = (): NetStatus => {
-    if (!navigator.onLine) return 'offline';
+    if (!navigator.onLine) return 'bad';
     // Network Information API (Chrome/Android; graceful no-op on Safari)
     const conn = (navigator as any).connection ?? (navigator as any).mozConnection ?? (navigator as any).webkitConnection;
     if (conn) {
-      const poor2g = conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g';
-      const highRtt = typeof conn.rtt === 'number' && conn.rtt > 400;
-      if (poor2g || highRtt) return 'poor';
+      const rtt = typeof conn.rtt === 'number' ? conn.rtt : undefined;
+      const downlink = typeof conn.downlink === 'number' ? conn.downlink : undefined;
+      const poorNetworkType = conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g';
+      const highLatency = rtt !== undefined && rtt >= 400;
+      const veryLowBandwidth = downlink !== undefined && downlink < 0.5;
+      if (poorNetworkType || highLatency || veryLowBandwidth) return 'bad';
+
+      const fastNetworkType = conn.effectiveType === '4g';
+      const lowLatency = rtt === undefined || rtt <= 150;
+      const highBandwidth = downlink === undefined || downlink >= 5;
+      if (fastNetworkType && lowLatency && highBandwidth) return 'veryGood';
     }
-    return 'online';
+    // Online browsers without speed information are shown as good, not assumed very good.
+    return 'good';
   };
 
   const [status, setStatus] = useState<NetStatus>(getStatus);
@@ -105,7 +114,7 @@ import { formatPoints } from '@/lib/points';
 import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCustomersQueryKey } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, Gauge, BarChart3, Zap } from 'lucide-react';
+import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, Gauge, BarChart3, Wifi } from 'lucide-react';
 
 export default function Dashboard() {
   const station = getStationSession();
@@ -153,14 +162,29 @@ export default function Dashboard() {
         </div>
         <div className="flex items-center gap-2">
           <div
-            className={`dashboard-network-indicator w-10 h-10 rounded-2xl flex items-center justify-center border border-white/40 transition-colors duration-500 shadow-xs ${
-              netStatus === 'offline' ? 'bg-red-500'
-              : netStatus === 'poor'  ? 'bg-yellow-400'
-              :                         'bg-emerald-500'
-            }`}
-            title={netStatus === 'offline' ? 'No internet connection' : netStatus === 'poor' ? 'Poor connection' : 'Connected'}
+            className="dashboard-network-indicator w-10 h-10 rounded-2xl flex items-center justify-center border border-white/40 bg-card transition-colors duration-500 shadow-xs"
+            role="status"
+            aria-label={
+              netStatus === 'bad'
+                ? navigator.onLine ? 'Bad internet connection' : 'No internet connection'
+                : netStatus === 'good' ? 'Good internet connection' : 'Very good internet connection'
+            }
+            title={
+              netStatus === 'bad'
+                ? navigator.onLine ? 'Bad internet connection' : 'No internet connection'
+                : netStatus === 'good' ? 'Good internet connection' : 'Very good internet connection'
+            }
           >
-            <Zap className="w-4 h-4 text-white" />
+            <Wifi
+              className={`w-5 h-5 ${
+                netStatus === 'bad'
+                  ? 'text-red-600'
+                  : netStatus === 'good'
+                    ? 'text-yellow-600'
+                    : 'text-emerald-600'
+              }`}
+              aria-hidden="true"
+            />
           </div>
           <div
             className="neumorphic w-12 h-12 rounded-full flex items-center justify-center overflow-hidden cursor-pointer select-none border border-white/80"
