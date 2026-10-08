@@ -15,3 +15,4 @@
 - [Point decimal truncation](point-decimal-truncation.md) — loyalty points keep three decimals by truncation, never rounding the fourth digit upward.
 - [Historical transaction corrections](historical-transaction-corrections.md) — reconcile current balances by signed point delta, preserve original balance snapshots, and audit before/after values.
 - [Analytics earned-points card](analytics-earned-points-card.md) — summary card is gross earnings; the performance chart and station breakdowns remain net.
+- [Checkerboard logo backgrounds](checkerboard-logo-backgrounds.md) — inspect alpha first; remove only border-connected background to preserve enclosed white logo details.
