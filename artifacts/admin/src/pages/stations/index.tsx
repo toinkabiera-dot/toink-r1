@@ -189,9 +189,13 @@ export default function Stations() {
                 setFormData({ name: "", username: "", password: "" });
                 setIsCreateOpen(true);
               }}
-              className="h-12 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold px-6 shadow-[0_4px_10px_rgba(245,56,56,0.3)]"
+              data-testid="button-add-station"
+              aria-label="Add station"
+              title="Add Station"
+              className="h-12 w-12 shrink-0 self-end rounded-2xl bg-primary p-0 font-bold text-white shadow-[0_4px_10px_rgba(245,56,56,0.3)] hover:bg-primary/90 sm:w-auto sm:self-auto sm:px-6"
             >
-              <Plus className="mr-2 h-5 w-5" /> Add Station
+              <Plus className="h-5 w-5 sm:mr-2" />
+              <span className="hidden sm:inline">Add Station</span>
             </Button>
           )}
         </div>
