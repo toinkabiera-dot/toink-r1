@@ -145,12 +145,17 @@
   position: relative;
   z-index: 1002;
 }
+.analytics-period-filter--menu-open {
+  position: relative;
+  z-index: 1002;
+}
 .fuel-sales-period-row--menu-open {
   position: relative;
   z-index: 1000;
 }
 .neumorphic.fuel-sales-period-menu,
-.neumorphic.live-feed-period-menu {
+.neumorphic.live-feed-period-menu,
+.neumorphic.analytics-period-menu {
   position: absolute;
   top: 100%;
   right: auto;

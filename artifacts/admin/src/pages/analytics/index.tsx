@@ -8,7 +8,7 @@ import { useGetAdminAnalytics, useGetAdminFuelPointsCalendar } from "@workspace/
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
 import { formatPoints } from "@/lib/points";
 import * as XLSX from "xlsx";
-import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check, ChevronLeft, ChevronRight, CalendarDays, FileSpreadsheet } from "lucide-react";
+import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check, ChevronLeft, ChevronRight, CalendarDays, FileSpreadsheet, Menu } from "lucide-react";
 import { formatDate, philippinesToday, resolvePeriod, shiftDate, type PeriodFilter } from "./periods";
 
 // ─── Color palette for stations ───────────────────────────────────────────────
@@ -92,8 +92,11 @@ export default function Analytics() {
   const [, setLocation] = useLocation();
   const [selectedStationId, setSelectedStationId] = useState<number | undefined>(undefined);
   const [stationDropOpen, setStationDropOpen] = useState(false);
+  const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const stationTriggerRef = useRef<HTMLButtonElement>(null);
   const stationMenuRef = useRef<HTMLDivElement>(null);
+  const periodMenuRef = useRef<HTMLDivElement>(null);
+  const periodTriggerRef = useRef<HTMLButtonElement>(null);
   const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 220 });
 
   const openStationDropdown = () => {
@@ -119,6 +122,27 @@ export default function Analytics() {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [stationDropOpen]);
+
+  useEffect(() => {
+    if (!periodMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !periodMenuRef.current?.contains(event.target)) {
+        setPeriodMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPeriodMenuOpen(false);
+        periodTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [periodMenuOpen]);
   const today = philippinesToday();
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("today");
   const [periodOffset, setPeriodOffset] = useState(0);
@@ -330,6 +354,8 @@ export default function Analytics() {
   const selectPeriodFilter = (next: PeriodFilter) => {
     setPeriodFilter(next);
     setPeriodOffset(0);
+    setPeriodMenuOpen(false);
+    periodTriggerRef.current?.focus();
   };
 
   return (
@@ -342,7 +368,7 @@ export default function Analytics() {
         </div>
 
         {/* ── Filters ──────────────────────────────────────────────────── */}
-        <div className="neumorphic p-5 flex flex-wrap gap-4 items-end" style={{ transform: 'none' }}>
+        <div className={`neumorphic p-5 flex flex-wrap gap-4 items-end ${periodMenuOpen ? "analytics-period-filter--menu-open" : ""}`} style={{ transform: 'none' }}>
           {/* Station dropdown */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Station</label>
@@ -423,18 +449,49 @@ export default function Analytics() {
           {/* Time presets */}
           <div className="flex flex-col gap-1 sm:gap-1.5">
             <label className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider">Period</label>
-            <div className="flex gap-0.5 sm:gap-1 neumorphic-inset rounded-xl sm:rounded-2xl p-0.5 sm:p-1">
-              {PRESETS.map(p => (
-                <button
-                  key={p.key}
-                  onClick={() => selectPeriodFilter(p.key)}
-                  className={`px-1.5 py-1 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold transition-all ${
-                    periodFilter === p.key
-                      ? "bg-primary text-white shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >{p.label}</button>
-              ))}
+            <div className="relative" ref={periodMenuRef}>
+              <button
+                ref={periodTriggerRef}
+                type="button"
+                aria-label={`Analytics period: ${PRESETS.find(preset => preset.key === periodFilter)?.label ?? "Period"}`}
+                aria-expanded={periodMenuOpen}
+                aria-controls="analytics-period-options"
+                onClick={() => setPeriodMenuOpen(open => !open)}
+                className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-2xl neumorphic px-3 sm:px-4 text-sm font-semibold text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                data-testid="analytics-period-menu-trigger"
+              >
+                <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="max-w-[170px] truncate">{PRESETS.find(preset => preset.key === periodFilter)?.label ?? "Period"}</span>
+                <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${periodMenuOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+              </button>
+              {periodMenuOpen && (
+                <div
+                  id="analytics-period-options"
+                  role="group"
+                  aria-label="Analytics period options"
+                  className="neumorphic analytics-period-menu border-none p-1.5"
+                >
+                  <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Analytics period
+                  </p>
+                  {PRESETS.map(preset => (
+                    <button
+                      key={preset.key}
+                      type="button"
+                      aria-pressed={periodFilter === preset.key}
+                      onClick={() => selectPeriodFilter(preset.key)}
+                      className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                        periodFilter === preset.key
+                          ? "bg-primary/10 text-primary"
+                          : "text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      <span className="truncate">{preset.label}</span>
+                      {periodFilter === preset.key && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
