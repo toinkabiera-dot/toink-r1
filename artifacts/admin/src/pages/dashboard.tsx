@@ -857,6 +857,12 @@ export default function Dashboard() {
 
   // ── Fuel-cards date + station filter ─────────────────────────────────
   const [fuelPreset, setFuelPreset] = useState<DatePreset>("all");
+  const selectedFuelStationLabel = allSelected
+    ? "All Stations"
+    : selectedStationIds.size === 1
+      ? stations.find(station => selectedStationIds.has(station.id))?.name ?? "1 Station"
+      : `${selectedStationIds.size} Stations`;
+  const selectedFuelPresetLabel = DATE_PRESETS.find(preset => preset.key === fuelPreset)?.label ?? "Date range";
   const [fuelPresetMenuOpen, setFuelPresetMenuOpen] = useState(false);
   const fuelPresetMenuRef = useRef<HTMLDivElement>(null);
   const fuelPresetTriggerRef = useRef<HTMLButtonElement>(null);
@@ -873,8 +879,6 @@ export default function Dashboard() {
 
   const selectFuelPreset = (preset: DatePreset) => {
     setFuelPreset(preset);
-    setFuelPresetMenuOpen(false);
-    focusVisibleFuelPresetTrigger();
   };
 
   const renderFuelPresetMenu = (menuId: string) => (
@@ -882,11 +886,11 @@ export default function Dashboard() {
       <div
         id={menuId}
         role="group"
-        aria-label="Fuel sales period options"
+        aria-label="Fuel sales date and station options"
         className="neumorphic fuel-sales-period-menu border-none p-1.5"
       >
         <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-          Fuel sales period
+          Date range
         </p>
         {DATE_PRESETS.map(p => (
           <button
@@ -904,6 +908,38 @@ export default function Dashboard() {
             {fuelPreset === p.key && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
           </button>
         ))}
+        <div className="mx-2 my-1 border-t border-border/60" />
+        <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+          Stations
+        </p>
+        <button
+          type="button"
+          aria-pressed={allSelected}
+          onClick={selectAll}
+          className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+            allSelected ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted"
+          }`}
+        >
+          <span className="truncate">All Stations</span>
+          {allSelected && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+        </button>
+        {stations.map(station => {
+          const selected = selectedStationIds.has(station.id);
+          return (
+            <button
+              key={station.id}
+              type="button"
+              aria-pressed={selected}
+              onClick={() => toggleStation(station.id)}
+              className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                selected ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted"
+              }`}
+            >
+              <span className="truncate">{station.name}</span>
+              {selected && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+            </button>
+          );
+        })}
       </div>
     ) : null
   );
@@ -1002,17 +1038,13 @@ export default function Dashboard() {
             </div>
           </div>
 
-          {/* Row 2: station filters + date menu */}
-          {stations.length > 0 && (
-            <div className={`flex items-center gap-2 flex-wrap ${fuelPresetMenuOpen ? "fuel-sales-period-row--menu-open" : ""}`}>
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider shrink-0">
-                Stations:
-              </span>
+          {/* Row 2: combined date and station filters */}
+          <div className={`flex items-center gap-2 flex-wrap ${fuelPresetMenuOpen ? "fuel-sales-period-row--menu-open" : ""}`}>
               <div className="relative hidden md:block" ref={fuelPresetMenuRef}>
                 <button
                   ref={fuelPresetTriggerRef}
                   type="button"
-                  aria-label={`Fuel sales date range: ${DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}`}
+                  aria-label={`Fuel sales filters: ${selectedFuelPresetLabel}, ${selectedFuelStationLabel}`}
                   aria-expanded={fuelPresetMenuOpen}
                   aria-controls="fuel-sales-period-options-desktop"
                   onClick={() => setFuelPresetMenuOpen(open => !open)}
@@ -1020,7 +1052,9 @@ export default function Dashboard() {
                   data-testid="fuel-sales-period-menu-trigger"
                 >
                   <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="shrink-0 whitespace-nowrap">{DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}</span>
+                  <span className="shrink-0 whitespace-nowrap">{selectedFuelPresetLabel}</span>
+                  <span className="text-muted-foreground/70" aria-hidden="true">·</span>
+                  <span className="max-w-[140px] truncate text-muted-foreground">{selectedFuelStationLabel}</span>
                   <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 </button>
                 {renderFuelPresetMenu("fuel-sales-period-options-desktop")}
@@ -1029,10 +1063,10 @@ export default function Dashboard() {
                 <button
                   ref={fuelPresetMobileTriggerRef}
                   type="button"
-                  aria-label={`Fuel sales date range: ${DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}`}
+                  aria-label={`Fuel sales filters: ${selectedFuelPresetLabel}, ${selectedFuelStationLabel}`}
                   aria-expanded={fuelPresetMenuOpen}
                   aria-controls="fuel-sales-period-options-mobile"
-                  title={DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}
+                  title={`${selectedFuelPresetLabel} · ${selectedFuelStationLabel}`}
                   onClick={() => setFuelPresetMenuOpen(open => !open)}
                   className="grid h-9 w-9 shrink-0 place-items-center rounded-xl neumorphic text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                   data-testid="fuel-sales-period-menu-trigger-mobile"
@@ -1041,50 +1075,7 @@ export default function Dashboard() {
                 </button>
                 {renderFuelPresetMenu("fuel-sales-period-options-mobile")}
               </div>
-              {/* All Stations pill */}
-              <button
-                onClick={selectAll}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
-                  allSelected
-                    ? "bg-primary text-white border-primary"
-                    : "bg-transparent text-muted-foreground border-border hover:border-primary hover:text-primary"
-                }`}
-              >
-                <span className={`w-3 h-3 rounded-sm border flex items-center justify-center shrink-0 ${
-                  allSelected ? "bg-white border-white" : "border-current"
-                }`}>
-                  {allSelected && <span className="w-1.5 h-1.5 bg-primary rounded-sm block" />}
-                </span>
-                All Stations
-              </button>
-              {/* Individual station pills */}
-              {stations.map(st => {
-                const checked = selectedStationIds.has(st.id);
-                return (
-                  <button
-                    key={st.id}
-                    onClick={() => toggleStation(st.id)}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
-                      checked
-                        ? "bg-primary/10 text-primary border-primary"
-                        : "bg-transparent text-muted-foreground border-border hover:border-primary hover:text-primary"
-                    }`}
-                  >
-                    <span className={`w-3 h-3 rounded-sm border flex items-center justify-center shrink-0 ${
-                      checked ? "bg-primary border-primary" : "border-current"
-                    }`}>
-                      {checked && (
-                        <svg className="w-2 h-2 text-white" viewBox="0 0 8 8" fill="none">
-                          <path d="M1.5 4L3.5 6L6.5 2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-                        </svg>
-                      )}
-                    </span>
-                    {st.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          </div>
 
           {/* 3 cards */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
