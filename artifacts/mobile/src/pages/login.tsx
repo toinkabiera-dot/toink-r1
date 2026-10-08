@@ -157,7 +157,7 @@ export default function Login() {
           <img
             src="/r1-logo.png"
             alt="R1 Fuel/Oil Logo"
-            className="w-24 h-24 mx-auto mb-4 object-contain drop-shadow-lg"
+            className="soft-icon-shadow w-24 h-24 mx-auto mb-4 object-contain"
           />
           <h1 className="text-2xl font-bold text-foreground">Station Login</h1>
           <p className="text-muted-foreground text-sm mt-2">Loyalty System Portal</p>

@@ -105,7 +105,7 @@ export default function Settings() {
             <img
               src="/r1-logo.png"
               alt="R1 Loyalty"
-              className="w-12 h-12 object-contain drop-shadow-md shrink-0"
+              className="soft-icon-shadow w-12 h-12 object-contain shrink-0"
             />
             <div>
               <p className="font-black text-foreground text-base">R1 Loyalty</p>

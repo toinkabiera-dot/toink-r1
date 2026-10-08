@@ -153,10 +153,10 @@ export default function Dashboard() {
         </div>
         <div className="flex items-center gap-2">
           <div
-            className={`w-10 h-10 rounded-2xl flex items-center justify-center border border-white/40 transition-colors duration-500 shadow-[inset_2px_2px_3px_rgba(255,255,255,0.35),3px_4px_8px_rgba(66,73,84,0.2)] ${
-              netStatus === 'offline' ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]'
-              : netStatus === 'poor'  ? 'bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.6)]'
-              :                         'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]'
+            className={`dashboard-network-indicator w-10 h-10 rounded-2xl flex items-center justify-center border border-white/40 transition-colors duration-500 shadow-xs ${
+              netStatus === 'offline' ? 'bg-red-500'
+              : netStatus === 'poor'  ? 'bg-yellow-400'
+              :                         'bg-emerald-500'
             }`}
             title={netStatus === 'offline' ? 'No internet connection' : netStatus === 'poor' ? 'Poor connection' : 'Connected'}
           >
@@ -174,7 +174,7 @@ export default function Dashboard() {
               }
             }}
           >
-            <img src="/r1-logo.png" alt="R1 Loyalty" className="w-9 h-9 object-contain drop-shadow-sm" />
+              <img src="/r1-logo.png" alt="R1 Loyalty" className="soft-icon-shadow w-9 h-9 object-contain" />
           </div>
         </div>
       </div>
@@ -205,52 +205,32 @@ export default function Dashboard() {
             {
               href: '/customers/new',
               icon: <UserPlus
-                className="w-5 h-5"
-                style={{
-                  color: 'var(--muted-foreground)',
-                  opacity: 0.78,
-                  filter:
-                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
-                }}
+                className="soft-icon-shadow w-5 h-5"
+                style={{ color: 'var(--muted-foreground)', opacity: 0.78 }}
               />,
               label: 'Add\nCustomer',
             },
             {
               href: '/transactions',
               icon: <History
-                className="w-5 h-5"
-                style={{
-                  color: 'var(--muted-foreground)',
-                  opacity: 0.78,
-                  filter:
-                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
-                }}
+                className="soft-icon-shadow w-5 h-5"
+                style={{ color: 'var(--muted-foreground)', opacity: 0.78 }}
               />,
               label: 'History',
             },
             {
               href: '/fuel-level',
               icon: <Gauge
-                className="w-5 h-5"
-                style={{
-                  color: 'var(--muted-foreground)',
-                  opacity: 0.78,
-                  filter:
-                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
-                }}
+                className="soft-icon-shadow w-5 h-5"
+                style={{ color: 'var(--muted-foreground)', opacity: 0.78 }}
               />,
               label: 'Fuel\nLevel',
             },
             {
               href: '/performance',
               icon: <BarChart3
-                className="w-5 h-5"
-                style={{
-                  color: 'var(--muted-foreground)',
-                  opacity: 0.78,
-                  filter:
-                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
-                }}
+                className="soft-icon-shadow w-5 h-5"
+                style={{ color: 'var(--muted-foreground)', opacity: 0.78 }}
               />,
               label: 'Performance',
             },

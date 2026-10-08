@@ -110,7 +110,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
       <button
         onClick={handleRefresh}
         aria-label="Refresh app"
-        className="fixed bottom-24 right-4 z-50 w-12 h-12 flex items-center justify-center bg-card rounded-2xl shadow-neumorphic text-muted-foreground hover:text-primary transition-colors"
+        className="mobile-refresh-fab fixed bottom-24 right-4 z-50 w-12 h-12 flex items-center justify-center bg-card rounded-2xl shadow-neumorphic text-muted-foreground hover:text-primary transition-colors"
       >
         <RefreshCw className={`w-4 h-4 ${spinning ? 'animate-spin' : ''}`} />
       </button>

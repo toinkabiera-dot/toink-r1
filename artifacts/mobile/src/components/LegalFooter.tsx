@@ -8,7 +8,7 @@ const links = [
 export function LegalFooter() {
   return (
     <footer className="mx-auto w-full max-w-xl border-t border-border/50 px-4 py-5">
-      <nav aria-label="Privacy, cookie, FAQ, and terms links" className="flex flex-wrap justify-center gap-x-5 gap-y-2">
+      <nav aria-label="Privacy, cookie, FAQ, and terms links" className="neumorphic mx-auto w-fit max-w-full flex flex-wrap justify-center gap-x-5 gap-y-2 px-4 py-2">
         {links.map(({ info, label }) => (
           <a
             key={info}

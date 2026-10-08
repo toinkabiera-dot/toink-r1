@@ -62,49 +62,49 @@
   --font-serif: var(--app-font-serif);
   --font-mono: var(--app-font-mono);
 
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --radius-sm: 0.75rem;
+  --radius-md: 0.875rem;
+  --radius-lg: 1.125rem;
+  --radius-xl: 1.25rem;
 }
 
 :root {
-  --background: 220 18% 93%;
+  --background: 210 22% 93%;
   --foreground: 222 18% 20%;
-  --border: 220 14% 86%;
+  --border: 216 20% 84%;
   
-  --card: 220 20% 94%;
+  --card: 220 32% 96%;
   --card-foreground: 222 18% 20%;
-  --card-border: 220 14% 86%;
+  --card-border: 216 20% 84%;
 
-  --popover: 220 20% 94%;
+  --popover: 220 32% 96%;
   --popover-foreground: 222 18% 20%;
-  --popover-border: 220 14% 86%;
+  --popover-border: 216 20% 84%;
 
   --primary: 358 78% 48%;
   --primary-foreground: 0 0% 100%;
   
-  --secondary: 220 18% 91%;
+  --secondary: 218 26% 92%;
   --secondary-foreground: 222 18% 20%;
   
-  --muted: 220 18% 90%;
+  --muted: 218 24% 91%;
   --muted-foreground: 220 10% 42%;
   
-  --accent: 220 20% 94%;
+  --accent: 220 32% 96%;
   --accent-foreground: 222 18% 20%;
   
   --destructive: 0 84% 60%;
   --destructive-foreground: 0 0% 100%;
   
-  --input: 220 14% 86%;
+  --input: 216 20% 84%;
   --ring: 358 78% 48%;
   
-  --sidebar: 220 20% 94%;
+  --sidebar: 220 32% 96%;
   --sidebar-foreground: 222 18% 20%;
-  --sidebar-border: 220 14% 86%;
+  --sidebar-border: 216 20% 84%;
   --sidebar-primary: 358 78% 48%;
   --sidebar-primary-foreground: 0 0% 100%;
-  --sidebar-accent: 220 18% 90%;
+  --sidebar-accent: 218 24% 91%;
   --sidebar-accent-foreground: 222 18% 20%;
   --sidebar-ring: 358 78% 48%;
 
@@ -117,16 +117,26 @@
   --app-font-sans: 'DM Sans', sans-serif;
   --app-font-serif: 'Outfit', sans-serif;
   --app-font-mono: 'SFMono-Regular', Consolas, monospace;
-  --radius: 22px;
-  
-  --shadow-2xs: 3px 3px 7px #c5cbd3, -3px -3px 7px #ffffff;
-  --shadow-xs: 4px 4px 9px #c5cbd3, -4px -4px 9px #ffffff;
-  --shadow-sm: 6px 6px 13px #c5cbd3, -6px -6px 13px #ffffff;
-  --shadow: 8px 8px 18px #c3c9d1, -8px -8px 18px #ffffff;
-  --shadow-md: 10px 10px 22px #c3c9d1, -10px -10px 22px #ffffff;
-  --shadow-lg: 14px 14px 28px #c3c9d1, -14px -14px 28px #ffffff;
-  --shadow-xl: 18px 18px 36px #c3c9d1, -18px -18px 36px #ffffff;
-  --shadow-2xl: 22px 22px 44px #c3c9d1, -22px -22px 44px #ffffff;
+  --app-canvas: #e9edf1;
+  --radius: 1.125rem;
+  --neo-shadow-dark: rgba(163, 177, 198, 0.42);
+  --neo-shadow-light: rgba(255, 255, 255, 0.92);
+  --neo-bevel-light: rgba(255, 255, 255, 0.7);
+  --neo-bevel-dark: rgba(150, 165, 190, 0.45);
+  --neo-sheen: linear-gradient(145deg, rgba(255, 255, 255, 0.55), transparent 42%);
+  --neo-easing: cubic-bezier(0.22, 1, 0.36, 1);
+  --neo-inset-xs: inset 2px 2px 3px var(--neo-shadow-dark), inset -2px -2px 3px var(--neo-shadow-light);
+  --neo-inset-sm: inset 3px 3px 5px var(--neo-shadow-dark), inset -3px -3px 5px var(--neo-shadow-light);
+  --neo-inset-md: inset 5px 5px 7px var(--neo-shadow-dark), inset -5px -5px 7px var(--neo-shadow-light);
+
+  --shadow-2xs: 1px 1px 2px var(--neo-shadow-dark), -1px -1px 2px var(--neo-shadow-light);
+  --shadow-xs: 2px 2px 3px var(--neo-shadow-dark), -2px -2px 3px var(--neo-shadow-light);
+  --shadow-sm: 3px 3px 5px var(--neo-shadow-dark), -3px -3px 5px var(--neo-shadow-light);
+  --shadow: 4px 4px 6px var(--neo-shadow-dark), -4px -4px 6px var(--neo-shadow-light);
+  --shadow-md: 5px 5px 7px var(--neo-shadow-dark), -5px -5px 7px var(--neo-shadow-light);
+  --shadow-lg: 6px 6px 8px var(--neo-shadow-dark), -6px -6px 8px var(--neo-shadow-light);
+  --shadow-xl: 8px 8px 10px var(--neo-shadow-dark), -8px -8px 10px var(--neo-shadow-light);
+  --shadow-2xl: 10px 10px 12px var(--neo-shadow-dark), -10px -10px 12px var(--neo-shadow-light);
 }
 
 .dark {
@@ -134,11 +144,11 @@
   --foreground: 220 18% 91%;
   --border: 224 12% 24%;
   
-  --card: 224 14% 18%;
+  --card: 224 16% 19%;
   --card-foreground: 220 18% 91%;
   --card-border: 224 12% 24%;
 
-  --popover: 224 14% 18%;
+  --popover: 224 16% 19%;
   --popover-foreground: 220 18% 91%;
   --popover-border: 224 12% 24%;
 
@@ -151,7 +161,7 @@
   --muted: 224 14% 18%;
   --muted-foreground: 220 10% 68%;
   
-  --accent: 224 12% 23%;
+  --accent: 224 14% 23%;
   --accent-foreground: 220 18% 91%;
   
   --destructive: 0 62% 30%;
@@ -160,7 +170,7 @@
   --input: 224 12% 24%;
   --ring: 358 78% 58%;
   
-  --sidebar: 224 14% 18%;
+  --sidebar: 224 16% 19%;
   --sidebar-foreground: 220 18% 91%;
   --sidebar-border: 224 12% 24%;
   --sidebar-primary: 358 78% 58%;
@@ -175,14 +185,24 @@
   --chart-4: 43 74% 66%;
   --chart-5: 27 87% 67%;
 
-  --shadow-2xs: 3px 3px 7px #111820, -3px -3px 7px #29313b;
-  --shadow-xs: 4px 4px 9px #111820, -4px -4px 9px #29313b;
-  --shadow-sm: 6px 6px 13px #111820, -6px -6px 13px #29313b;
-  --shadow: 8px 8px 18px #111820, -8px -8px 18px #29313b;
-  --shadow-md: 10px 10px 22px #111820, -10px -10px 22px #29313b;
-  --shadow-lg: 14px 14px 28px #111820, -14px -14px 28px #29313b;
-  --shadow-xl: 18px 18px 36px #111820, -18px -18px 36px #29313b;
-  --shadow-2xl: 22px 22px 44px #111820, -22px -22px 44px #29313b;
+  --app-canvas: #20252d;
+  --neo-shadow-dark: rgba(7, 11, 17, 0.76);
+  --neo-shadow-light: rgba(101, 117, 139, 0.25);
+  --neo-bevel-light: rgba(255, 255, 255, 0.12);
+  --neo-bevel-dark: rgba(0, 0, 0, 0.5);
+  --neo-sheen: linear-gradient(145deg, rgba(255, 255, 255, 0.15), transparent 42%);
+
+  --shadow-2xs: 1px 1px 2px var(--neo-shadow-dark), -1px -1px 2px var(--neo-shadow-light);
+  --shadow-xs: 2px 2px 3px var(--neo-shadow-dark), -2px -2px 3px var(--neo-shadow-light);
+  --shadow-sm: 3px 3px 5px var(--neo-shadow-dark), -3px -3px 5px var(--neo-shadow-light);
+  --shadow: 4px 4px 6px var(--neo-shadow-dark), -4px -4px 6px var(--neo-shadow-light);
+  --shadow-md: 5px 5px 7px var(--neo-shadow-dark), -5px -5px 7px var(--neo-shadow-light);
+  --shadow-lg: 6px 6px 8px var(--neo-shadow-dark), -6px -6px 8px var(--neo-shadow-light);
+  --shadow-xl: 8px 8px 10px var(--neo-shadow-dark), -8px -8px 10px var(--neo-shadow-light);
+  --shadow-2xl: 10px 10px 12px var(--neo-shadow-dark), -10px -10px 12px var(--neo-shadow-light);
+  --neo-inset-xs: inset 2px 2px 3px var(--neo-shadow-dark), inset -2px -2px 3px var(--neo-shadow-light);
+  --neo-inset-sm: inset 3px 3px 5px var(--neo-shadow-dark), inset -3px -3px 5px var(--neo-shadow-light);
+  --neo-inset-md: inset 5px 5px 7px var(--neo-shadow-dark), inset -5px -5px 7px var(--neo-shadow-light);
 }
 
 @layer base {
@@ -192,7 +212,8 @@
   body {
     @apply font-sans antialiased bg-background text-foreground;
     min-width: 320px;
-    background-image: radial-gradient(ellipse at 50% -12%, hsl(0 0% 100% / .72), transparent 54%);
+    background-color: var(--app-canvas);
+    background-image: radial-gradient(ellipse at 50% -12%, hsl(0 0% 100% / .65), transparent 54%);
     background-attachment: fixed;
     letter-spacing: -0.012em;
   }
@@ -200,33 +221,61 @@
 
 .neumorphic {
   background:
-    linear-gradient(145deg, hsl(var(--card) / .98), hsl(var(--background) / .92));
-  border-radius: var(--radius);
-  border: 1px solid hsl(0 0% 100% / .72);
-  box-shadow:
-    11px 13px 24px hsl(218 20% 58% / .42),
-    -9px -9px 20px hsl(0 0% 100% / .94),
-    inset 1px 1px 0 hsl(0 0% 100% / .92),
-    inset -1px -1px 0 hsl(218 16% 75% / .22);
+    linear-gradient(145deg, hsl(var(--card) / .98), var(--app-canvas));
+  position: relative;
+  isolation: isolate;
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--neo-shadow-light);
+  box-shadow: var(--shadow-md);
 }
 
 .neumorphic-inset {
-  background: linear-gradient(145deg, hsl(var(--background)), hsl(var(--card) / .75));
-  border-radius: var(--radius);
-  border: 1px solid hsl(218 18% 79% / .72);
-  box-shadow:
-    inset 7px 8px 14px hsl(218 20% 59% / .33),
-    inset -6px -6px 13px hsl(0 0% 100% / .94),
-    inset 1px 1px 2px hsl(218 20% 60% / .13);
+  position: relative;
+  isolation: isolate;
+  background-color: hsl(var(--card) / .82);
+  background-image: var(--neo-sheen);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--neo-shadow-light);
+  box-shadow: var(--neo-inset-md);
 }
 
-.dark .neumorphic-inset {
-  border-color: hsl(224 12% 13%);
-  box-shadow: inset 7px 8px 14px hsl(222 24% 7% / .82), inset -6px -6px 13px hsl(220 14% 29% / .85);
+/* This single line separates "flat card" from "moulded plastic." */
+.neumorphic::before,
+.neumorphic-inset::before,
+.soft-raised::before,
+.soft-inset::before,
+.dashboard-topbar::before,
+.dashboard-shortcuts::before,
+.dashboard-shortcut-pad::before,
+.dashboard-customer-avatar::before,
+.dashboard-network-indicator::before,
+button::before,
+[role="button"]::before {
+  position: absolute;
+  inset: 1px;
+  z-index: -1;
+  border-radius: inherit;
+  content: "";
+  pointer-events: none;
+  background: var(--neo-sheen);
+  box-shadow: inset 1px 1px 0 var(--neo-bevel-light), inset -1px -1px 0 var(--neo-bevel-dark);
 }
 
 .primary-glow {
-  box-shadow: 0 5px 12px hsl(358 65% 35% / .23), inset 1px 1px 0 hsl(0 0% 100% / .24), inset -1px -2px 0 hsl(0 0% 15% / .12);
+  box-shadow: var(--shadow-sm);
+}
+
+.mobile-refresh-fab {
+  isolation: isolate;
+  border: 1px solid var(--neo-shadow-light);
+  border-radius: var(--radius-xl);
+  background-color: hsl(var(--card));
+  background-image: var(--neo-sheen);
+  box-shadow: var(--shadow-md);
+}
+
+.soft-icon-shadow {
+  filter: drop-shadow(-1px -1px 1px var(--neo-shadow-light)) drop-shadow(1px 1px 2px var(--neo-shadow-dark));
 }
 
 /* Tactile controls and consistent keyboard affordances across every route. */
@@ -235,7 +284,12 @@ button, a, input, select, textarea {
 }
 button, a, [role="button"] {
   -webkit-tap-highlight-color: transparent;
-  transition: transform 160ms ease, box-shadow 160ms ease, background-color 160ms ease, color 160ms ease;
+  transition: transform 160ms var(--neo-easing), box-shadow 160ms var(--neo-easing), background-color 160ms var(--neo-easing), color 160ms var(--neo-easing);
+}
+button:not(.fixed):not(.absolute):not(.sticky),
+[role="button"]:not(.fixed):not(.absolute):not(.sticky) {
+  position: relative;
+  isolation: isolate;
 }
 button:not(:disabled):active, [role="button"]:active {
   transform: translateY(1px) scale(.985);
@@ -246,6 +300,15 @@ button:focus-visible, a:focus-visible, [role="button"]:focus-visible, input:focu
 }
 input, select, textarea {
   color: hsl(var(--foreground));
+  transition-timing-function: var(--neo-easing) !important;
+}
+input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+select,
+textarea {
+  border-radius: var(--radius-lg);
+  background-color: hsl(var(--card));
+  background-image: var(--neo-sheen);
+  box-shadow: var(--neo-inset-sm);
 }
 input::placeholder, textarea::placeholder {
   color: hsl(var(--muted-foreground) / .78);
@@ -255,12 +318,33 @@ h1, h2, h3, h4 {
   letter-spacing: -.035em;
 }
 .dark .neumorphic {
-  border-color: hsl(220 14% 28% / .9);
-  background: linear-gradient(145deg, hsl(224 14% 20%), hsl(224 14% 16%));
-  box-shadow: 11px 13px 24px hsl(222 24% 7% / .82), -9px -9px 20px hsl(220 14% 29% / .72), inset 1px 1px 0 hsl(0 0% 100% / .055);
+  border-color: var(--neo-shadow-light);
+  background: linear-gradient(145deg, hsl(var(--card)), hsl(var(--background)));
+  box-shadow: var(--shadow-md);
 }
 .dark body {
-  background-image: radial-gradient(ellipse at 50% -12%, hsl(220 14% 28% / .35), transparent 54%);
+  background-image: radial-gradient(ellipse at 50% -12%, hsl(220 14% 35% / .24), transparent 54%);
+}
+.dark .neumorphic-inset {
+  border-color: var(--neo-shadow-light);
+  box-shadow: var(--neo-inset-md);
+}
+
+button,
+[role="button"],
+input,
+select,
+textarea,
+a {
+  transition-timing-function: var(--neo-easing) !important;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  *,
+  *::before,
+  *::after {
+    transition-timing-function: var(--neo-easing) !important;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
@@ -278,15 +362,18 @@ h1, h2, h3, h4 {
     hsl(var(--background));
 }
 .dashboard-topbar {
+  isolation: isolate;
   border-bottom: 1px solid hsl(0 0% 100% / .88);
-  box-shadow: 0 8px 18px hsl(218 20% 58% / .2), 0 2px 0 hsl(0 0% 100% / .8);
+  box-shadow: var(--shadow-sm);
 }
 .dashboard-main-action {
   position: relative;
+  isolation: isolate;
   overflow: hidden;
   border: 1px solid hsl(0 0% 100% / .86);
-  background: linear-gradient(150deg, hsl(220 20% 96%), hsl(220 18% 91%));
-  box-shadow: 11px 13px 24px hsl(218 20% 58% / .32), -8px -8px 18px hsl(0 0% 100% / .86), inset 1px 1px 0 hsl(0 0% 100% / .96);
+  background-color: var(--app-canvas);
+  background-image: var(--neo-sheen), linear-gradient(145deg, hsl(220 32% 96%), var(--app-canvas));
+  box-shadow: var(--shadow-md), inset 1px 1px 0 var(--neo-bevel-light), inset -1px -1px 0 var(--neo-bevel-dark);
 }
 .dashboard-main-action::before {
   position: absolute;
@@ -296,7 +383,7 @@ h1, h2, h3, h4 {
   height: 100%;
   content: "";
   background: linear-gradient(180deg, hsl(var(--primary) / .95), hsl(var(--primary) / .45));
-  box-shadow: 2px 0 8px hsl(var(--primary) / .18);
+  box-shadow: 1px 2px 3px var(--neo-shadow-dark);
 }
 .dashboard-section-label {
   letter-spacing: .16em;
@@ -307,27 +394,28 @@ h1, h2, h3, h4 {
 }
 .dashboard-scan-link:active .dashboard-scan-orb {
   transform: scale(.965);
-  box-shadow: inset 7px 8px 14px hsl(218 20% 59% / .32), inset -6px -6px 13px hsl(0 0% 100% / .9);
+  box-shadow: var(--neo-inset-md);
 }
 .dashboard-shortcut:active .dashboard-shortcut-pad {
   transform: translateY(1px);
-  box-shadow: inset 4px 5px 8px hsl(218 18% 59% / .26), inset -3px -3px 7px hsl(0 0% 100% / .86);
+  box-shadow: var(--neo-inset-sm);
 }
 .dashboard-customer-row:active {
   transform: translateY(1px) scale(.992);
-  box-shadow: inset 5px 6px 11px hsl(218 20% 59% / .26), inset -4px -4px 9px hsl(0 0% 100% / .85);
+  box-shadow: var(--neo-inset-md);
 }
 .dashboard-scan-orb {
   position: relative;
+  isolation: isolate;
   width: 136px;
   height: 136px;
   border: 1px solid hsl(0 0% 100% / .96);
-  background: linear-gradient(145deg, hsl(220 21% 97%), hsl(220 17% 89%));
+  background-color: hsl(220 24% 90%);
+  background-image: var(--neo-sheen), linear-gradient(145deg, hsl(220 32% 97%), hsl(220 24% 90%));
   box-shadow:
-    12px 14px 23px hsl(218 20% 56% / .42),
-    -10px -10px 22px hsl(0 0% 100% / .98),
-    inset 2px 2px 3px hsl(0 0% 100% / .98),
-    inset -2px -2px 4px hsl(218 18% 76% / .42);
+    var(--shadow-md),
+    inset 1px 1px 0 var(--neo-bevel-light),
+    inset -1px -1px 0 var(--neo-bevel-dark);
 }
 .dashboard-scan-orb::before {
   position: absolute;
@@ -335,42 +423,50 @@ h1, h2, h3, h4 {
   border: 1px solid hsl(var(--primary) / .18);
   border-radius: inherit;
   content: "";
-  box-shadow: inset 2px 2px 5px hsl(218 20% 58% / .12), 1px 1px 0 hsl(0 0% 100% / .72);
+  background: var(--neo-sheen);
+  box-shadow: inset 1px 1px 0 var(--neo-bevel-light), inset -1px -1px 0 var(--neo-bevel-dark);
 }
 .dashboard-scan-icon {
-  filter: drop-shadow(2px 3px 1px hsl(358 52% 27% / .25));
+  filter: drop-shadow(-1px -1px 1px var(--neo-shadow-light)) drop-shadow(2px 2px 2px var(--neo-shadow-dark));
 }
 .dashboard-shortcuts {
+  position: relative;
+  isolation: isolate;
   border: 1px solid hsl(0 0% 100% / .88);
-  background: linear-gradient(145deg, hsl(220 20% 96%), hsl(220 18% 91%));
-  box-shadow: 10px 11px 22px hsl(218 20% 58% / .31), -8px -8px 18px hsl(0 0% 100% / .86), inset 1px 1px 0 hsl(0 0% 100% / .9);
+  background-color: var(--app-canvas);
+  background-image: var(--neo-sheen), linear-gradient(145deg, hsl(220 32% 96%), var(--app-canvas));
+  box-shadow: var(--shadow-md);
 }
 .dashboard-shortcut {
   min-height: 76px;
   border-radius: 18px;
 }
 .dashboard-shortcut-pad {
+  position: relative;
+  isolation: isolate;
   width: 48px;
   height: 48px;
   border: 1px solid hsl(0 0% 100% / .94);
-  background: linear-gradient(145deg, hsl(220 22% 97%), hsl(220 16% 89%));
-  box-shadow: 4px 5px 9px hsl(218 18% 59% / .3), -4px -4px 9px hsl(0 0% 100% / .95), inset 1px 1px 0 hsl(0 0% 100% / .9);
+  background-color: hsl(220 24% 90%);
+  background-image: var(--neo-sheen), linear-gradient(145deg, hsl(220 32% 97%), hsl(220 24% 90%));
+  box-shadow: var(--shadow-xs);
 }
 .dashboard-search-wrap {
-  filter: drop-shadow(3px 4px 4px hsl(218 20% 58% / .12));
+  filter: none;
 }
 .dashboard-search-input {
   min-height: 52px;
   border: 1px solid hsl(218 18% 81% / .78) !important;
-  box-shadow: inset 6px 7px 12px hsl(218 20% 60% / .3), inset -5px -5px 10px hsl(0 0% 100% / .92) !important;
+  box-shadow: var(--neo-inset-md) !important;
 }
 .dashboard-customer-row {
   position: relative;
   overflow: hidden;
   min-height: 76px;
   border: 1px solid hsl(0 0% 100% / .84);
-  background: linear-gradient(145deg, hsl(220 21% 96%), hsl(220 18% 91%));
-  box-shadow: 7px 8px 15px hsl(218 20% 58% / .31), -6px -6px 14px hsl(0 0% 100% / .9), inset 1px 1px 0 hsl(0 0% 100% / .92);
+  background-color: var(--app-canvas);
+  background-image: var(--neo-sheen), linear-gradient(145deg, hsl(220 32% 96%), var(--app-canvas));
+  box-shadow: var(--shadow-sm), inset 1px 1px 0 var(--neo-bevel-light), inset -1px -1px 0 var(--neo-bevel-dark);
 }
 .dashboard-customer-row::before {
   position: absolute;
@@ -384,32 +480,44 @@ h1, h2, h3, h4 {
 }
 .dashboard-customer-avatar {
   border: 1px solid hsl(0 0% 100% / .55);
-  box-shadow: 4px 5px 9px hsl(358 58% 31% / .32), inset 1px 1px 0 hsl(0 0% 100% / .38), inset -2px -2px 4px hsl(0 0% 20% / .15);
+  box-shadow: var(--shadow-xs), inset 1px 1px 0 var(--neo-bevel-light), inset -1px -1px 0 var(--neo-bevel-dark);
 }
 .dashboard-points-well {
   min-width: 62px;
   padding: 7px 9px;
   border-radius: 14px;
-  background: linear-gradient(145deg, hsl(220 18% 90%), hsl(220 20% 96%));
-  box-shadow: inset 3px 3px 6px hsl(218 18% 64% / .24), inset -3px -3px 6px hsl(0 0% 100% / .88);
+  background: linear-gradient(145deg, hsl(218 24% 90%), hsl(220 32% 96%));
+  box-shadow: var(--neo-inset-xs);
 }
 .dark .dashboard-page { background: hsl(var(--background)); }
 .dark .dashboard-main-action,
 .dark .dashboard-shortcuts,
 .dark .dashboard-customer-row {
   border-color: hsl(220 14% 27%);
-  background: linear-gradient(145deg, hsl(224 14% 20%), hsl(224 14% 16%));
-  box-shadow: 8px 9px 18px hsl(222 24% 7% / .8), -6px -6px 14px hsl(220 14% 28% / .64), inset 1px 1px 0 hsl(0 0% 100% / .05);
+  background-color: hsl(224 16% 16%);
+  background-image: var(--neo-sheen), linear-gradient(145deg, hsl(224 16% 20%), hsl(224 16% 16%));
+  box-shadow: var(--shadow-md), inset 1px 1px 0 var(--neo-bevel-light), inset -1px -1px 0 var(--neo-bevel-dark);
 }
 .dark .dashboard-scan-orb,
 .dark .dashboard-shortcut-pad {
   border-color: hsl(220 14% 29%);
-  background: linear-gradient(145deg, hsl(224 14% 23%), hsl(224 14% 17%));
-  box-shadow: 8px 9px 17px hsl(222 24% 7% / .78), -6px -6px 14px hsl(220 14% 28% / .7), inset 1px 1px 0 hsl(0 0% 100% / .06);
+  background-color: hsl(224 16% 17%);
+  background-image: var(--neo-sheen), linear-gradient(145deg, hsl(224 16% 23%), hsl(224 16% 17%));
+  box-shadow: var(--shadow-md), inset 1px 1px 0 var(--neo-bevel-light), inset -1px -1px 0 var(--neo-bevel-dark);
 }
 .dark .dashboard-points-well {
-  background: linear-gradient(145deg, hsl(224 14% 15%), hsl(224 14% 20%));
-  box-shadow: inset 3px 3px 7px hsl(222 24% 7% / .72), inset -3px -3px 7px hsl(220 14% 29% / .66);
+  background-color: hsl(224 16% 20%);
+  background-image: var(--neo-sheen), linear-gradient(145deg, hsl(224 16% 15%), hsl(224 16% 20%));
+  box-shadow: var(--neo-inset-xs);
+}
+.dashboard-network-indicator {
+  position: relative;
+  isolation: isolate;
+  box-shadow: var(--shadow-xs);
+}
+.dashboard-customer-avatar, .dashboard-network-indicator {
+  position: relative;
+  isolation: isolate;
 }
 @media (prefers-reduced-motion: reduce) {
   .dashboard-scan-orb, .dashboard-shortcut, .dashboard-customer-row {
