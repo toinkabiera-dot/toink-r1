@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties, PointerEvent as ReactPointerEvent } from "react";
+import type { CSSProperties } from "react";
 import { Check, Gift, Loader2, RefreshCw } from "lucide-react";
 
 export interface RewardCarouselItem {
@@ -25,9 +25,7 @@ const AUTOPLAY_MS = 3000;
 const WRAP_HOLD_MS = 1400;
 const RESUME_MS = 1400;
 const RESUME_LEAD_MS = 400;
-const SWIPE_THRESHOLD = 40;
-const SWIPE_VELOCITY = 0.35;
-const SWIPE_CLICK_GRACE_MS = 350;
+const SCROLL_SETTLE_MS = 140;
 
 function resolveRewardImage(imageUrl: string | null): string | null {
   const value = imageUrl?.trim();
@@ -111,7 +109,7 @@ function RewardCard({
   const surface = selected
     ? "neumorphic-inset ring-2 ring-emerald-500"
     : "neumorphic active:neumorphic-inset";
-  const className = `relative w-[44%] shrink-0 mr-1.5 rounded-2xl p-1.5 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${surface}`;
+  const className = `relative w-full rounded-2xl p-1.5 text-left transition-all duration-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${surface}`;
 
   if (sentinel) {
     return (
@@ -155,37 +153,13 @@ export function RewardCarousel({
 }: RewardCarouselProps) {
   const count = rewards.length;
   const [index, setIndex] = useState(0);
-  const [transitionEnabled, setTransitionEnabled] = useState(true);
-  const [isDragging, setIsDragging] = useState(false);
   const [resumeHold, setResumeHold] = useState(false);
-  const indexRef = useRef(0);
-  const trackRef = useRef<HTMLDivElement>(null);
-  const gestureRef = useRef<{ pointerId: number; startX: number; startedAt: number } | null>(null);
-  const swallowClickRef = useRef(false);
-  const clickTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const viewportRef = useRef<HTMLDivElement>(null);
+  const slideRefs = useRef<Array<HTMLDivElement | null>>([]);
+  const programmaticScrollRef = useRef(false);
+  const programmaticTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scrollSettleTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const resumeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  const setSlideIndex = useCallback((nextIndex: number) => {
-    indexRef.current = nextIndex;
-    setIndex(nextIndex);
-  }, []);
-
-  const stepSlide = useCallback((direction: -1 | 1) => {
-    if (count < 2) return;
-    const nextIndex = indexRef.current + direction;
-
-    if (nextIndex < 0 || nextIndex >= count) {
-      setTransitionEnabled(false);
-      setSlideIndex(nextIndex < 0 ? count - 1 : 0);
-      window.requestAnimationFrame(() => {
-        if (trackRef.current) void trackRef.current.offsetWidth;
-        window.requestAnimationFrame(() => setTransitionEnabled(true));
-      });
-      return;
-    }
-
-    setSlideIndex(nextIndex);
-  }, [count, setSlideIndex]);
 
   const pauseAutoplay = useCallback(() => {
     setResumeHold(true);
@@ -196,97 +170,134 @@ export function RewardCarousel({
     }, RESUME_MS + RESUME_LEAD_MS);
   }, []);
 
-  useEffect(() => {
-    const clamped = count === 0 ? 0 : Math.min(indexRef.current, count - 1);
-    if (clamped !== indexRef.current) setSlideIndex(clamped);
-  }, [count, setSlideIndex]);
+  const scrollToSlide = useCallback((targetIndex: number, smooth = true) => {
+    const viewport = viewportRef.current;
+    const target = slideRefs.current[targetIndex];
+    if (!viewport || !target) return;
 
-  useEffect(() => {
-    if (disabled || count < 2 || isDragging || resumeHold) return;
-    const delay = index === count - 1 ? AUTOPLAY_MS + WRAP_HOLD_MS : AUTOPLAY_MS;
-    const timer = setTimeout(() => stepSlide(1), delay);
-    return () => clearTimeout(timer);
-  }, [count, disabled, index, isDragging, resumeHold, stepSlide]);
+    const viewportLeft = viewport.getBoundingClientRect().left;
+    const targetLeft = viewport.scrollLeft + target.getBoundingClientRect().left - viewportLeft;
+    setIndex(targetIndex);
+    programmaticScrollRef.current = true;
+    if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current);
 
-  useEffect(() => () => {
-    if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
-    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    if (smooth) {
+      viewport.scrollTo({ left: targetLeft, behavior: "smooth" });
+    } else {
+      viewport.scrollLeft = targetLeft;
+    }
+
+    programmaticTimerRef.current = setTimeout(() => {
+      programmaticScrollRef.current = false;
+      programmaticTimerRef.current = null;
+    }, smooth ? 700 : 80);
   }, []);
 
-  const handlePointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (disabled || count < 2 || (event.pointerType === "mouse" && event.button !== 0)) return;
-    gestureRef.current = {
-      pointerId: event.pointerId,
-      startX: event.clientX,
-      startedAt: performance.now(),
-    };
-    setIsDragging(true);
-    try {
-      const target = event.target instanceof HTMLElement ? event.target : event.currentTarget;
-      const captureTarget = target.closest("button") ?? target;
-      captureTarget.setPointerCapture(event.pointerId);
-    } catch {
-      // Pointer capture is optional; swipes still work while the pointer stays over the strip.
+  const nearestSlide = useCallback((includeSentinel = false) => {
+    const viewport = viewportRef.current;
+    if (!viewport || count === 0) return 0;
+    const visibleLeft = viewport.getBoundingClientRect().left;
+    const lastIndex = includeSentinel && count > 1 ? count : count - 1;
+    let nearest = 0;
+    let nearestDistance = Number.POSITIVE_INFINITY;
+
+    for (let slideIndex = 0; slideIndex <= lastIndex; slideIndex += 1) {
+      const slide = slideRefs.current[slideIndex];
+      if (!slide) continue;
+      const distance = Math.abs(slide.getBoundingClientRect().left - visibleLeft);
+      if (distance < nearestDistance) {
+        nearestDistance = distance;
+        nearest = slideIndex;
+      }
     }
+    return nearest;
+  }, [count]);
+
+  const handleScroll = () => {
+    if (count === 0) return;
+
+    const closest = nearestSlide(true);
+    if (closest < count) {
+      setIndex((current) => current === closest ? current : closest);
+    } else {
+      setIndex((current) => current === count - 1 ? current : count - 1);
+    }
+
+    if (!programmaticScrollRef.current) pauseAutoplay();
+    if (scrollSettleTimerRef.current) clearTimeout(scrollSettleTimerRef.current);
+    scrollSettleTimerRef.current = setTimeout(() => {
+      scrollSettleTimerRef.current = null;
+      if (count > 1 && nearestSlide(true) === count) {
+        scrollToSlide(0, false);
+      } else {
+        const settledIndex = nearestSlide();
+        setIndex((current) => current === settledIndex ? current : settledIndex);
+      }
+    }, SCROLL_SETTLE_MS);
   };
 
-  const handlePointerUp = (event: ReactPointerEvent<HTMLDivElement>) => {
-    const gesture = gestureRef.current;
-    if (!gesture || gesture.pointerId !== event.pointerId) return;
-    gestureRef.current = null;
-    setIsDragging(false);
+  const handleUserInteraction = () => {
+    if (disabled) return;
+    programmaticScrollRef.current = false;
+    if (programmaticTimerRef.current) {
+      clearTimeout(programmaticTimerRef.current);
+      programmaticTimerRef.current = null;
+    }
     pauseAutoplay();
-
-    const distance = event.clientX - gesture.startX;
-    const elapsed = Math.max(1, performance.now() - gesture.startedAt);
-    const isSwipe = Math.abs(distance) >= SWIPE_THRESHOLD || Math.abs(distance) / elapsed >= SWIPE_VELOCITY;
-    if (!isSwipe) return;
-
-    swallowClickRef.current = true;
-    if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
-    clickTimerRef.current = setTimeout(() => {
-      swallowClickRef.current = false;
-      clickTimerRef.current = null;
-    }, SWIPE_CLICK_GRACE_MS);
-    stepSlide(distance < 0 ? 1 : -1);
   };
 
-  const handlePointerCancel = (event: ReactPointerEvent<HTMLDivElement>) => {
-    if (gestureRef.current?.pointerId !== event.pointerId) return;
-    gestureRef.current = null;
-    setIsDragging(false);
-    pauseAutoplay();
-  };
+  useEffect(() => {
+    slideRefs.current.length = count + (count > 1 ? 1 : 0);
+    const clamped = count === 0 ? 0 : Math.min(index, count - 1);
+    if (clamped !== index) {
+      setIndex(clamped);
+      if (count > 0) window.requestAnimationFrame(() => scrollToSlide(clamped, false));
+    }
+  }, [count, index, scrollToSlide]);
+
+  useEffect(() => {
+    if (disabled || count < 2 || resumeHold) return;
+    const delay = index === count - 1 ? AUTOPLAY_MS + WRAP_HOLD_MS : AUTOPLAY_MS;
+    const timer = setTimeout(() => {
+      const nextIndex = index === count - 1 ? 0 : index + 1;
+      scrollToSlide(nextIndex, nextIndex !== 0);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [count, disabled, index, resumeHold, scrollToSlide]);
+
+  useEffect(() => () => {
+    if (resumeTimerRef.current) clearTimeout(resumeTimerRef.current);
+    if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current);
+    if (scrollSettleTimerRef.current) clearTimeout(scrollSettleTimerRef.current);
+  }, []);
 
   const handleCardToggle = (reward: RewardCarouselItem) => {
-    if (disabled || swallowClickRef.current) {
-      swallowClickRef.current = false;
-      if (clickTimerRef.current) clearTimeout(clickTimerRef.current);
-      clickTimerRef.current = null;
-      return;
-    }
+    if (disabled) return;
     onToggle?.(reward);
   };
 
   const goToSlide = (nextIndex: number) => {
-    setSlideIndex(nextIndex);
+    scrollToSlide(nextIndex);
     pauseAutoplay();
   };
 
-  const trackStyle: CSSProperties = {
-    transform: `translateX(calc(-${index * 44}% - ${index * 6}px))`,
-    transition: transitionEnabled ? "transform 500ms var(--neo-easing)" : "none",
-    touchAction: "pan-y",
+  const viewportStyle: CSSProperties = {
+    scrollbarWidth: "none",
+    WebkitOverflowScrolling: "touch",
   };
 
   return (
-    <section className="space-y-2" aria-label="Available rewards" data-testid="reward-carousel">
+    <section
+      className={`space-y-2 ${disabled ? "opacity-55" : ""}`}
+      aria-label="Available rewards"
+      data-testid="reward-carousel"
+    >
       <div className="flex items-end justify-between gap-3 px-2">
         <div>
           <h2 className="text-sm font-bold text-foreground">Choose rewards</h2>
           {onToggle && (
             <p className="mt-0.5 text-xs text-muted-foreground">
-              Select rewards to total their points above.
+              Select rewards to total their points above. Swipe or scroll to browse.
             </p>
           )}
         </div>
@@ -297,92 +308,111 @@ export function RewardCarousel({
         )}
       </div>
 
-      <div
-        className={`neumorphic select-none rounded-3xl p-1.5 ${disabled ? "opacity-55" : ""}`}
-        style={{ touchAction: "pan-y" }}
-      >
-        {loading && rewards.length === 0 ? (
-          <div className="flex min-h-24 items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            Loading rewards…
-          </div>
-        ) : error && rewards.length === 0 ? (
-          <div className="flex min-h-24 flex-col items-center justify-center gap-2 px-3 text-center">
-            <p className="text-sm text-destructive">Rewards could not be loaded.</p>
-            <p className="text-xs text-muted-foreground">{error}</p>
-            {onRetry && (
-              <button
-                type="button"
-                className="flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10"
-                data-testid="button-retry-rewards"
-                onClick={onRetry}
-              >
-                <RefreshCw className="h-3 w-3" aria-hidden="true" />
-                Try again
-              </button>
-            )}
-          </div>
-        ) : rewards.length === 0 ? (
-          <p className="px-3 py-8 text-center text-sm text-muted-foreground">
-            No active rewards are available right now.
-          </p>
-        ) : (
-          <>
-            {error && (
-              <p className="px-3 pb-2 text-xs text-muted-foreground" role="status">
-                Could not refresh rewards. Showing the last loaded list.
-              </p>
-            )}
-            <div
-              className="overflow-hidden rounded-2xl"
-              role="group"
-              onPointerDown={handlePointerDown}
-              onPointerUp={handlePointerUp}
-              onPointerCancel={handlePointerCancel}
-              aria-label="Swipe or select a reward"
+      {loading && rewards.length === 0 ? (
+        <div className="flex min-h-24 items-center justify-center gap-2 text-sm text-muted-foreground" role="status">
+          <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+          Loading rewards…
+        </div>
+      ) : error && rewards.length === 0 ? (
+        <div className="flex min-h-24 flex-col items-center justify-center gap-2 px-3 text-center">
+          <p className="text-sm text-destructive">Rewards could not be loaded.</p>
+          <p className="text-xs text-muted-foreground">{error}</p>
+          {onRetry && (
+            <button
+              type="button"
+              className="flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-semibold text-primary hover:bg-primary/10"
+              data-testid="button-retry-rewards"
+              onClick={onRetry}
             >
-              <div ref={trackRef} className="flex w-full" style={trackStyle}>
-                {rewards.map((reward) => (
+              <RefreshCw className="h-3 w-3" aria-hidden="true" />
+              Try again
+            </button>
+          )}
+        </div>
+      ) : rewards.length === 0 ? (
+        <p className="px-3 py-8 text-center text-sm text-muted-foreground">
+          No active rewards are available right now.
+        </p>
+      ) : (
+        <>
+          {error && (
+            <div className="flex items-center justify-between gap-2 px-2 pb-2 text-xs text-muted-foreground" role="status">
+              <span>Could not refresh rewards. Showing the last loaded list.</span>
+              {onRetry && (
+                <button
+                  type="button"
+                  className="shrink-0 font-semibold text-primary"
+                  data-testid="button-retry-rewards"
+                  onClick={onRetry}
+                >
+                  Try again
+                </button>
+              )}
+            </div>
+          )}
+          <div
+            ref={viewportRef}
+            className={`snap-x snap-mandatory overscroll-x-contain rounded-2xl ${
+              disabled ? "overflow-hidden" : "overflow-x-auto"
+            }`}
+            style={viewportStyle}
+            role="group"
+            aria-label="Swipe or scroll and select a reward"
+            onScroll={handleScroll}
+            onPointerDown={handleUserInteraction}
+          >
+            <div className="flex w-full">
+              {rewards.map((reward, slideIndex) => (
+                <div
+                  key={reward.id}
+                  ref={(element) => { slideRefs.current[slideIndex] = element; }}
+                  className="w-[44%] shrink-0 snap-start mr-1.5"
+                >
                   <RewardCard
-                    key={reward.id}
                     reward={reward}
                     selected={selectedIds.includes(reward.id)}
                     disabled={disabled}
                     onToggle={onToggle ? handleCardToggle : undefined}
                   />
-                ))}
-                {count > 1 && (
+                </div>
+              ))}
+              {count > 1 && (
+                <div
+                  ref={(element) => { slideRefs.current[count] = element; }}
+                  className="w-[44%] shrink-0 snap-start mr-1.5"
+                  aria-hidden="true"
+                >
                   <RewardCard
-                    key={`sentinel-${rewards[0].id}`}
                     reward={rewards[0]}
                     selected={selectedIds.includes(rewards[0].id)}
                     disabled
                     sentinel
                   />
-                )}
-              </div>
+                </div>
+              )}
+              {count > 1 && <div className="w-[56%] shrink-0 snap-none" aria-hidden="true" />}
             </div>
-            {count > 1 && (
-              <div className="flex items-center justify-center gap-1.5 px-2 pb-1 pt-3" aria-label="Reward slides">
-                {rewards.map((reward, dotIndex) => (
-                  <button
-                    key={reward.id}
-                    type="button"
-                    className={`h-1.5 rounded-full transition-all duration-300 ${
-                      dotIndex === index ? "w-4 bg-primary" : "w-1.5 bg-muted-foreground/40"
-                    }`}
-                    data-testid={`button-reward-slide-${dotIndex + 1}`}
-                    aria-label={`Show reward ${dotIndex + 1}: ${reward.name}`}
-                    aria-current={dotIndex === index ? "true" : undefined}
-                    disabled={disabled}
-                    onClick={() => goToSlide(dotIndex)}
-                  />
-                ))}
-              </div>
-            )}
-          </>
-        )}
-      </div>
+          </div>
+          {count > 1 && (
+            <div className="flex items-center justify-center gap-1.5 px-2 pb-1 pt-3" role="group" aria-label="Reward slides">
+              {rewards.map((reward, dotIndex) => (
+                <button
+                  key={reward.id}
+                  type="button"
+                  className={`h-1.5 rounded-full transition-all duration-300 ${
+                    dotIndex === index ? "w-4 bg-primary" : "w-1.5 bg-muted-foreground/40"
+                  }`}
+                  data-testid={`button-reward-slide-${dotIndex + 1}`}
+                  aria-label={`Show reward ${dotIndex + 1}: ${reward.name}`}
+                  aria-current={dotIndex === index ? "true" : undefined}
+                  disabled={disabled}
+                  onClick={() => goToSlide(dotIndex)}
+                />
+              ))}
+            </div>
+          )}
+        </>
+      )}
     </section>
   );
 }
