@@ -894,11 +894,11 @@ export default function Dashboard() {
                 aria-expanded={fuelPresetMenuOpen}
                 aria-controls="fuel-sales-period-options"
                 onClick={() => setFuelPresetMenuOpen(open => !open)}
-                className="inline-flex h-10 items-center gap-2 rounded-xl neumorphic px-3 text-xs font-bold text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl neumorphic px-3 text-xs font-bold text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 data-testid="fuel-sales-period-menu-trigger"
               >
                 <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                <span>{DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}</span>
+                <span className="shrink-0 whitespace-nowrap">{DATE_PRESETS.find(p => p.key === fuelPreset)?.label ?? "Date range"}</span>
                 <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               </button>
               {fuelPresetMenuOpen && (
@@ -906,7 +906,7 @@ export default function Dashboard() {
                   id="fuel-sales-period-options"
                   role="group"
                   aria-label="Fuel sales period options"
-                  className="absolute right-0 top-full z-50 mt-2 w-48 rounded-2xl neumorphic border-none p-1.5"
+                  className="neumorphic fuel-sales-period-menu border-none p-1.5"
                 >
                   <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
                     Fuel sales period

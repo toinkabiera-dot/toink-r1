@@ -133,6 +133,14 @@
   box-shadow: var(--shadow-md), var(--bevel);
   transition: box-shadow .28s var(--ease-butter), transform .28s var(--ease-butter), background-color .2s ease;
 }
+.neumorphic.fuel-sales-period-menu {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  right: 0;
+  z-index: 100;
+  width: 12rem;
+  max-width: calc(100vw - 2rem);
+}
 .r1-surface {
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-sm), var(--bevel);
