@@ -32,18 +32,41 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
+    <script type="module">
       if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/mobile/sw.js', { scope: '/mobile/' })
-            .then(function (reg) {
-              // Check for a new deploy on every app open
-              reg.update();
-            })
-            .catch(function (err) {
-              console.warn('SW registration failed:', err);
-            });
-        });
+        if (import.meta.env.DEV) {
+          // Vite dev modules reuse stable URLs, so the PWA cache must not serve them.
+          const resetKey = 'r1-mobile-dev-sw-reset';
+          void (async () => {
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            const appRegistrations = registrations.filter((registration) =>
+              new URL(registration.scope).pathname.startsWith('/mobile/')
+            );
+            const appCaches = (await caches.keys()).filter((name) => name.startsWith('r1-loyalty-'));
+            const needsReset = appRegistrations.length > 0 || appCaches.length > 0;
+
+            await Promise.all(appRegistrations.map((registration) => registration.unregister()));
+            await Promise.all(appCaches.map((name) => caches.delete(name)));
+
+            if (needsReset && !sessionStorage.getItem(resetKey)) {
+              sessionStorage.setItem(resetKey, '1');
+              window.location.reload();
+            } else if (!needsReset) {
+              sessionStorage.removeItem(resetKey);
+            }
+          })().catch((error) => console.warn('Preview service worker cleanup failed:', error));
+        } else {
+          window.addEventListener('load', function () {
+            navigator.serviceWorker.register('/mobile/sw.js', { scope: '/mobile/' })
+              .then(function (reg) {
+                // Check for a new deploy on every app open
+                reg.update();
+              })
+              .catch(function (err) {
+                console.warn('SW registration failed:', err);
+              });
+          });
+        }
       }
     </script>
   </body>
