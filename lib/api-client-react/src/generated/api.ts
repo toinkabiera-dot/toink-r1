@@ -69,6 +69,7 @@ import type {
   SocialPostLikeInput,
   SocialPostLikeResult,
   SocialPostMediaDeleteInput,
+  SocialPostMediaUploadInput,
   SocialPostMediaUploadResult,
   Staff,
   StaffInput,
@@ -3430,16 +3431,16 @@ export const getAdminUploadPostMediaUrl = () => {
 }
 
 /**
- * @summary Upload an image or video for a post
+ * @summary Request a direct upload URL for post media
  */
-export const adminUploadPostMedia = async (adminUploadPostMediaBody: Blob, options?: RequestInit): Promise<SocialPostMediaUploadResult> => {
+export const adminUploadPostMedia = async (socialPostMediaUploadInput: SocialPostMediaUploadInput, options?: RequestInit): Promise<SocialPostMediaUploadResult> => {
 
   return customFetch<SocialPostMediaUploadResult>(getAdminUploadPostMediaUrl(),
   {
     ...options,
     method: 'POST',
-    headers: { 'Content-Type': 'image/jpeg', ...options?.headers },
-    body: adminUploadPostMediaBody
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(socialPostMediaUploadInput)
   }
 );}
 
@@ -3447,8 +3448,8 @@ export const adminUploadPostMedia = async (adminUploadPostMediaBody: Blob, optio
 
 
 export const getAdminUploadPostMediaMutationOptions = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminUploadPostMedia>>, TError,{data: BodyType<Blob>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof adminUploadPostMedia>>, TError,{data: BodyType<Blob>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminUploadPostMedia>>, TError,{data: BodyType<SocialPostMediaUploadInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminUploadPostMedia>>, TError,{data: BodyType<SocialPostMediaUploadInput>}, TContext> => {
 
 const mutationKey = ['adminUploadPostMedia'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -3460,7 +3461,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminUploadPostMedia>>, {data: BodyType<Blob>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminUploadPostMedia>>, {data: BodyType<SocialPostMediaUploadInput>}> = (props) => {
           const {data} = props ?? {};
 
           return  adminUploadPostMedia(data,requestOptions)
@@ -3474,18 +3475,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type AdminUploadPostMediaMutationResult = NonNullable<Awaited<ReturnType<typeof adminUploadPostMedia>>>
-    export type AdminUploadPostMediaMutationBody = BodyType<Blob>
+    export type AdminUploadPostMediaMutationBody = BodyType<SocialPostMediaUploadInput>
     export type AdminUploadPostMediaMutationError = ErrorType<ErrorResponse>
 
     /**
- * @summary Upload an image or video for a post
+ * @summary Request a direct upload URL for post media
  */
 export const useAdminUploadPostMedia = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminUploadPostMedia>>, TError,{data: BodyType<Blob>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminUploadPostMedia>>, TError,{data: BodyType<SocialPostMediaUploadInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof adminUploadPostMedia>>,
         TError,
-        {data: BodyType<Blob>},
+        {data: BodyType<SocialPostMediaUploadInput>},
         TContext
       > => {
       return useMutation(getAdminUploadPostMediaMutationOptions(options));

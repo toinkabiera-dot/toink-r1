@@ -1,12 +1,10 @@
 // R1 Loyalty customer social feed.
-import { randomUUID } from "node:crypto";
-import { Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
 import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Router } from "express";
 import {
   AdminCreatePostBody,
   AdminDeleteUnusedPostMediaBody,
+  AdminUploadPostMediaBody,
   AdminUpdatePostBody,
   PublicCreatePostCommentBody,
   PublicSetPostLikeBody,
@@ -18,6 +16,11 @@ import {
   socialPostsTable,
 } from "@workspace/db";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
+import {
+  createPostMediaUploadTicket,
+  getPostMediaFile,
+  isAppStorageMediaKey,
+} from "../lib/app-storage";
 import { getFirebaseStorageBucket } from "../lib/firebase-admin";
 import { logger } from "../lib/logger";
 
@@ -28,7 +31,8 @@ const MAX_COMMENTS_PER_POST = 100;
 const COMMENT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_COMMENTS_PER_WINDOW = 5;
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-const MEDIA_KEY_PATTERN = /^social-posts\/[0-9a-f-]{36}\.(jpg|png|webp|gif|mp4|webm|mov)$/i;
+const MEDIA_KEY_PATTERN =
+  /^(?:social-posts\/[0-9a-f-]{36}\.(?:jpg|png|webp|gif|mp4|webm|mov)|\/objects\/uploads\/[0-9a-f-]{36})$/i;
 
 const supportedMediaTypes: Record<string, { type: "image" | "video"; extension: string }> = {
   "image/jpeg": { type: "image", extension: "jpg" },
@@ -46,6 +50,13 @@ type PostInput = {
   mediaKey: string | null;
   mediaType: "image" | "video" | null;
 };
+
+function getMediaFile(mediaKey: string) {
+  if (isAppStorageMediaKey(mediaKey)) {
+    return getPostMediaFile(mediaKey);
+  }
+  return getFirebaseStorageBucket()?.file(mediaKey) ?? null;
+}
 
 function positiveId(raw: string): number | null {
   const id = Number(raw);
@@ -103,11 +114,13 @@ function validatePostContent(input: PostInput): string | null {
     return "The uploaded media reference is invalid.";
   }
   if (input.mediaKey && input.mediaType) {
-    const extension = input.mediaKey.split(".").at(-1)?.toLowerCase();
-    const isImage = ["jpg", "png", "webp", "gif"].includes(extension ?? "");
-    const isVideo = ["mp4", "webm", "mov"].includes(extension ?? "");
-    if ((input.mediaType === "image" && !isImage) || (input.mediaType === "video" && !isVideo)) {
-      return "The media type does not match the uploaded file.";
+    if (!isAppStorageMediaKey(input.mediaKey)) {
+      const extension = input.mediaKey.split(".").at(-1)?.toLowerCase();
+      const isImage = ["jpg", "png", "webp", "gif"].includes(extension ?? "");
+      const isVideo = ["mp4", "webm", "mov"].includes(extension ?? "");
+      if ((input.mediaType === "image" && !isImage) || (input.mediaType === "video" && !isVideo)) {
+        return "The media type does not match the uploaded file.";
+      }
     }
   }
   return null;
@@ -118,18 +131,25 @@ async function uploadedMediaIsAvailable(
   mediaType: "image" | "video" | null,
 ): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
   if (!mediaKey) return { ok: true };
-  const bucket = getFirebaseStorageBucket();
-  if (!bucket) {
-    return { ok: false, status: 503, error: "Firebase media storage is unavailable." };
-  }
 
   try {
-    const file = bucket.file(mediaKey);
+    const file = getMediaFile(mediaKey);
+    if (!file) {
+      return { ok: false, status: 503, error: "Post media storage is unavailable." };
+    }
     const [exists] = await file.exists();
     if (!exists) {
       return { ok: false, status: 400, error: "Upload the selected media again before publishing." };
     }
     const [metadata] = await file.getMetadata();
+    const size = Number(metadata.size ?? 0);
+    if (!Number.isSafeInteger(size) || size <= 0) {
+      return { ok: false, status: 400, error: "The uploaded media file is empty or unreadable." };
+    }
+    if (size > MAX_MEDIA_BYTES) {
+      await file.delete({ ignoreNotFound: true }).catch(() => {});
+      return { ok: false, status: 413, error: "Media files must be 100 MB or smaller." };
+    }
     const contentType = metadata.contentType ?? "";
     const storedAsImage = contentType.startsWith("image/");
     const storedAsVideo = contentType.startsWith("video/");
@@ -152,10 +172,10 @@ async function deleteMediaIfUnused(mediaKey: string | null) {
     .limit(1);
   if (references.length > 0) return;
 
-  const bucket = getFirebaseStorageBucket();
-  if (!bucket) return;
   try {
-    await bucket.file(mediaKey).delete({ ignoreNotFound: true });
+    const file = getMediaFile(mediaKey);
+    if (!file) return;
+    await file.delete({ ignoreNotFound: true });
   } catch (error) {
     logger.warn({ err: error, mediaKey }, "Unused social post media could not be removed");
   }
@@ -268,97 +288,30 @@ router.post(
   requireAdminAuth,
   requireMasterAdmin,
   async (req, res) => {
-    const mimeType = String(req.headers["content-type"] ?? "")
-      .split(";")[0]
-      .trim()
-      .toLowerCase();
-    const supported = supportedMediaTypes[mimeType];
-    if (!supported) {
+    const parsed = AdminUploadPostMediaBody.safeParse(req.body);
+    if (!parsed.success) {
       return res.status(415).json({ error: "Choose a JPG, PNG, WEBP, GIF, MP4, WEBM, or MOV file." });
     }
-
-    const declaredLength = Number(req.headers["content-length"] ?? 0);
-    if (declaredLength > MAX_MEDIA_BYTES) {
+    const { name, size, contentType } = parsed.data;
+    const supported = supportedMediaTypes[contentType];
+    if (!supported || !name.trim()) {
+      return res.status(415).json({ error: "Choose a supported image or video file." });
+    }
+    if (size > MAX_MEDIA_BYTES) {
       return res.status(413).json({ error: "Media files must be 100 MB or smaller." });
     }
 
-    const bucket = getFirebaseStorageBucket();
-    if (!bucket) {
-      return res.status(503).json({ error: "Firebase media storage is unavailable." });
-    }
     try {
-      const [bucketExists] = await bucket.exists();
-      if (!bucketExists) {
-        return res.status(503).json({
-          error:
-            "The configured Firebase Storage bucket was not found. Create a Storage bucket in this Firebase project, or set VITE_FIREBASE_STORAGE_BUCKET to the exact name of an existing bucket, then retry.",
-        });
-      }
-    } catch (error) {
-      logger.error({ err: error }, "Firebase Storage bucket preflight failed");
-      return res.status(503).json({
-        error:
-          "Firebase Storage could not access the configured bucket. Check that the bucket exists and the Firebase service account has Storage access.",
-      });
-    }
-
-    const mediaKey = `social-posts/${randomUUID()}.${supported.extension}`;
-    const file = bucket.file(mediaKey);
-    let bytesWritten = 0;
-    const sizeGuard = new Transform({
-      transform(chunk: Buffer, _encoding, callback) {
-        bytesWritten += chunk.length;
-        if (bytesWritten > MAX_MEDIA_BYTES) {
-          callback(new Error("POST_MEDIA_TOO_LARGE"));
-          return;
-        }
-        callback(null, chunk);
-      },
-    });
-
-    try {
-      await pipeline(
-        req,
-        sizeGuard,
-        file.createWriteStream({
-          resumable: false,
-          metadata: {
-            contentType: mimeType,
-            cacheControl: "public, max-age=31536000, immutable",
-          },
-        }),
-      );
-      if (bytesWritten === 0) {
-        await file.delete({ ignoreNotFound: true }).catch(() => {});
-        return res.status(400).json({ error: "The selected media file is empty." });
-      }
+      const ticket = await createPostMediaUploadTicket();
       return res.status(201).json({
-        mediaKey,
+        ...ticket,
         mediaType: supported.type,
       });
     } catch (error) {
-      await file.delete({ ignoreNotFound: true }).catch(() => {});
-      if (bytesWritten > MAX_MEDIA_BYTES) {
-        return res.status(413).json({ error: "Media files must be 100 MB or smaller." });
-      }
-      const errorCode =
-        error && typeof error === "object" && "code" in error
-          ? Number((error as { code?: unknown }).code)
-          : undefined;
-      if (errorCode === 404) {
-        return res.status(503).json({
-          error:
-            "The configured Firebase Storage bucket was not found. Create a Storage bucket in this Firebase project, or set VITE_FIREBASE_STORAGE_BUCKET to the exact name of an existing bucket, then retry.",
-        });
-      }
-      if (errorCode === 403) {
-        return res.status(503).json({
-          error:
-            "Firebase Storage denied this upload. Check that the Firebase service account has permission to write to the configured bucket.",
-        });
-      }
-      logger.error({ err: error }, "Social post media upload failed");
-      return res.status(500).json({ error: "Media upload failed. Please try again." });
+      logger.error({ err: error }, "App Storage upload URL generation failed");
+      return res.status(503).json({
+        error: "Replit App Storage is unavailable. Try again in a moment.",
+      });
     }
   },
 );
@@ -380,12 +333,12 @@ router.delete(
     if (reference) {
       return res.status(409).json({ error: "This media is attached to a published post." });
     }
-    const bucket = getFirebaseStorageBucket();
-    if (!bucket) {
-      return res.status(503).json({ error: "Firebase media storage is unavailable." });
-    }
     try {
-      await bucket.file(parsed.data.mediaKey).delete({ ignoreNotFound: true });
+      const file = getMediaFile(parsed.data.mediaKey);
+      if (!file) {
+        return res.status(503).json({ error: "Post media storage is unavailable." });
+      }
+      await file.delete({ ignoreNotFound: true });
       return res.json({ ok: true });
     } catch (error) {
       logger.error({ err: error }, "Unused social post media deletion failed");
@@ -453,10 +406,9 @@ router.get("/public/posts/:postId/media", async (req, res) => {
     return res.status(404).json({ error: "Post media not found." });
   }
 
-  const bucket = getFirebaseStorageBucket();
-  if (!bucket) return res.status(503).json({ error: "Media storage is unavailable." });
-  const file = bucket.file(post.mediaKey);
   try {
+    const file = getMediaFile(post.mediaKey);
+    if (!file) return res.status(503).json({ error: "Post media storage is unavailable." });
     const [metadata] = await file.getMetadata();
     const totalSize = Number(metadata.size ?? 0);
     if (!Number.isSafeInteger(totalSize) || totalSize <= 0) {

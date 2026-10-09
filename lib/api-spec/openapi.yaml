@@ -1134,49 +1134,36 @@ paths:
     post:
       operationId: adminUploadPostMedia
       tags: [posts]
-      summary: Upload an image or video for a post
+      summary: Request a direct upload URL for post media
       security:
         - bearerAuth: []
       requestBody:
         required: true
         content:
-          image/jpeg:
+          application/json:
             schema:
-              type: string
-              format: binary
-          image/png:
-            schema:
-              type: string
-              format: binary
-          image/webp:
-            schema:
-              type: string
-              format: binary
-          image/gif:
-            schema:
-              type: string
-              format: binary
-          video/mp4:
-            schema:
-              type: string
-              format: binary
-          video/webm:
-            schema:
-              type: string
-              format: binary
-          video/quicktime:
-            schema:
-              type: string
-              format: binary
+              $ref: "#/components/schemas/SocialPostMediaUploadInput"
       responses:
         "201":
-          description: Uploaded media
+          description: Signed upload URL and media reference
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/SocialPostMediaUploadResult"
+        "400":
+          description: Invalid media metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "413":
           description: Media exceeds the upload size limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: App Storage is unavailable
           content:
             application/json:
               schema:
@@ -2184,15 +2171,41 @@ components:
           type: [string, "null"]
           enum: [image, video, null]
 
+    SocialPostMediaUploadInput:
+      type: object
+      required: [name, size, contentType]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 255
+        size:
+          type: integer
+          minimum: 1
+          maximum: 104857600
+        contentType:
+          type: string
+          enum:
+            - image/jpeg
+            - image/png
+            - image/webp
+            - image/gif
+            - video/mp4
+            - video/webm
+            - video/quicktime
+
     SocialPostMediaUploadResult:
       type: object
-      required: [mediaKey, mediaType]
+      required: [mediaKey, mediaType, uploadUrl]
       properties:
         mediaKey:
           type: string
         mediaType:
           type: string
           enum: [image, video]
+        uploadUrl:
+          type: string
+          format: uri
 
     SocialPostMediaDeleteInput:
       type: object

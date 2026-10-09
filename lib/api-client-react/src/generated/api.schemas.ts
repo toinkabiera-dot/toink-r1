@@ -535,6 +535,33 @@ export interface SocialPostInput {
   mediaType: SocialPostInputMediaType;
 }
 
+export type SocialPostMediaUploadInputContentType = typeof SocialPostMediaUploadInputContentType[keyof typeof SocialPostMediaUploadInputContentType];
+
+
+export const SocialPostMediaUploadInputContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+  'image/gif': 'image/gif',
+  'video/mp4': 'video/mp4',
+  'video/webm': 'video/webm',
+  'video/quicktime': 'video/quicktime',
+} as const;
+
+export interface SocialPostMediaUploadInput {
+  /**
+     * @minLength 1
+     * @maxLength 255
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 104857600
+     */
+  size: number;
+  contentType: SocialPostMediaUploadInputContentType;
+}
+
 export type SocialPostMediaUploadResultMediaType = typeof SocialPostMediaUploadResultMediaType[keyof typeof SocialPostMediaUploadResultMediaType];
 
 
@@ -546,6 +573,7 @@ export const SocialPostMediaUploadResultMediaType = {
 export interface SocialPostMediaUploadResult {
   mediaKey: string;
   mediaType: SocialPostMediaUploadResultMediaType;
+  uploadUrl: string;
 }
 
 export interface SocialPostMediaDeleteInput {

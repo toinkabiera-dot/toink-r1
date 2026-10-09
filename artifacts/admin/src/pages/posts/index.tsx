@@ -188,12 +188,44 @@ export default function PostsPage() {
       method: "POST",
       headers: {
         Authorization: `Bearer ${token}`,
-        "Content-Type": file.type,
+        "Content-Type": "application/json",
       },
-      body: file,
+      body: JSON.stringify({
+        name: file.name,
+        size: file.size,
+        contentType: file.type,
+      }),
     });
     if (!response.ok) throw new Error(await getErrorMessage(response));
-    return response.json();
+    const ticket = (await response.json()) as UploadedMedia & { uploadUrl: string };
+    if (
+      typeof ticket.uploadUrl !== "string" ||
+      !ticket.uploadUrl ||
+      typeof ticket.mediaKey !== "string"
+    ) {
+      throw new Error("Storage returned an invalid upload link. Please try again.");
+    }
+
+    try {
+      const uploadResponse = await fetch(ticket.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": file.type },
+        body: file,
+      });
+      if (!uploadResponse.ok) {
+        throw new Error(`Storage rejected the upload (${uploadResponse.status}). Please try again.`);
+      }
+      return {
+        mediaKey: ticket.mediaKey,
+        mediaType: ticket.mediaType,
+      };
+    } catch (error) {
+      await discardUploadedMedia(ticket.mediaKey);
+      if (error instanceof TypeError) {
+        throw new Error("Could not connect to Replit App Storage. Check your connection and try again.");
+      }
+      throw error;
+    }
   }
 
   async function discardUploadedMedia(mediaKey: string) {

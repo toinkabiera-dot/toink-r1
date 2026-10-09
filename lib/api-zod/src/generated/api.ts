@@ -982,11 +982,24 @@ export const AdminCreatePostResponse = zod.object({
 
 
 /**
- * @summary Upload an image or video for a post
+ * @summary Request a direct upload URL for post media
  */
+export const adminUploadPostMediaBodyNameMax = 255;
+
+export const adminUploadPostMediaBodySizeMax = 104857600;
+
+
+
+export const AdminUploadPostMediaBody = zod.object({
+  "name": zod.string().min(1).max(adminUploadPostMediaBodyNameMax),
+  "size": zod.number().min(1).max(adminUploadPostMediaBodySizeMax),
+  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'video/mp4', 'video/webm', 'video/quicktime'])
+})
+
 export const AdminUploadPostMediaResponse = zod.object({
   "mediaKey": zod.string(),
-  "mediaType": zod.enum(['image', 'video'])
+  "mediaType": zod.enum(['image', 'video']),
+  "uploadUrl": zod.string().url()
 })
 
 
