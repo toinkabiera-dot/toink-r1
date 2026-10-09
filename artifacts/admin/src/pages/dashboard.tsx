@@ -1015,10 +1015,10 @@ export default function Dashboard() {
             <p className="text-muted-foreground mt-1 text-[12px]">Network performance overview</p>
           </div>
 
-          {/* ── Existing 4 KPI cards (unchanged) ─────────────────────── */}
+          {/* ── Dashboard KPI cards ──────────────────────────────────── */}
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-6">
             {loadingDashboard ? (
-              Array(4).fill(0).map((_, i) => (
+              Array(5).fill(0).map((_, i) => (
                 <Skeleton
                   key={i}
                   className="neumorphic rounded-3xl h-[100px] w-full max-w-[315px] mx-auto md:h-32 md:max-w-none md:mx-0"
@@ -1030,6 +1030,7 @@ export default function Dashboard() {
                 <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-green-500" compactOnMobile />
                 <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" compactOnMobile />
                 <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" compactOnMobile />
+                <KpiCard title="Redeem & Approve"      value="—"                                 icon={Check}    color="text-violet-500" compactOnMobile />
               </>
             ) : null}
           </div>
