@@ -16,6 +16,7 @@ import Redemptions from "@/pages/analytics/redemptions";
 import Settings from "@/pages/settings/index";
 import PointRates from "@/pages/point-rates/index";
 import Rewards from "@/pages/rewards/index";
+import NotificationsPage from "@/pages/notifications/index";
 import Devices from "@/pages/devices/index";
 import Subaccounts from "@/pages/subaccounts/index";
 import FuelLevelDashboard from "@/pages/fuel-level/index";
@@ -102,6 +103,7 @@ function Router() {
       <Route path="/customers" component={Customers} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/analytics/redemptions" component={Redemptions} />
+      <Route path="/notifications" component={NotificationsPage} />
       <Route path="/point-rates" component={PointRates} />
       <Route path="/rewards" component={Rewards} />
       <Route path="/devices" component={Devices} />

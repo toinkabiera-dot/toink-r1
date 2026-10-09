@@ -7,10 +7,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { LegalFooter } from "@/components/LegalFooter";
-import {
-  ADMIN_NOTIFICATION_COUNT_EVENT,
-  OPEN_ADMIN_NOTIFICATIONS_EVENT,
-} from "@/components/NotificationCenter";
+import { ADMIN_NOTIFICATION_COUNT_EVENT } from "@/lib/notifications";
 
 const SIDEBAR_KEY = "r1-sidebar-expanded";
 
@@ -416,7 +413,7 @@ export function Layout({ children }: LayoutProps) {
             const isActive = item.isAccount
               ? (accountSheetOpen || isOnAccountPage)
               : isNotification
-                ? false
+                ? location === "/notifications"
                 : (location === item.href || location.startsWith(`${item.href}/`));
 
             return item.isAccount ? (
@@ -434,24 +431,27 @@ export function Layout({ children }: LayoutProps) {
                 </span>
               </button>
             ) : isNotification ? (
-              <button
+              <Link
                 key="notifications-tab"
-                type="button"
-                onClick={() => window.dispatchEvent(new Event(OPEN_ADMIN_NOTIFICATIONS_EVENT))}
+                href="/notifications"
                 aria-label={notificationUnreadCount > 0 ? `Notifications, ${notificationUnreadCount} unread` : "Notifications"}
-                className="flex-1 flex flex-col items-center justify-center gap-0.5 relative"
-                data-notifications-nav-trigger
+                className="flex-1"
               >
-                <Icon className={`w-5 h-5 ${notificationUnreadCount > 0 ? "text-primary" : "text-muted-foreground"}`} />
-                {notificationUnreadCount > 0 && (
-                  <span className="absolute top-1.5 left-1/2 translate-x-2 min-w-4 h-4 px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-black flex items-center justify-center">
-                    {notificationUnreadCount > 9 ? "9+" : notificationUnreadCount}
+                <div className="flex h-full flex-col items-center justify-center gap-0.5 relative">
+                  {isActive && (
+                    <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-primary rounded-b-full" />
+                  )}
+                  <Icon className={`w-5 h-5 ${notificationUnreadCount > 0 || isActive ? "text-primary" : "text-muted-foreground"}`} />
+                  {notificationUnreadCount > 0 && (
+                    <span className="absolute top-1.5 left-1/2 translate-x-2 min-w-4 h-4 px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-black flex items-center justify-center">
+                      {notificationUnreadCount > 9 ? "9+" : notificationUnreadCount}
+                    </span>
+                  )}
+                  <span className={`text-[9px] font-semibold ${notificationUnreadCount > 0 || isActive ? "text-primary" : "text-muted-foreground"}`}>
+                    Notifications
                   </span>
-                )}
-                <span className={`text-[9px] font-semibold ${notificationUnreadCount > 0 ? "text-primary" : "text-muted-foreground"}`}>
-                  Notifications
-                </span>
-              </button>
+                </div>
+              </Link>
             ) : (
               <Link key={item.href} href={item.href} className="flex-1">
                 <div className="flex flex-col items-center justify-center gap-0.5 h-full relative">
