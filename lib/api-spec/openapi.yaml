@@ -23,6 +23,8 @@ tags:
     description: Loyalty transactions
   - name: admin
     description: Admin reports and dashboard
+  - name: posts
+    description: Customer social posts, media, likes, and comments
 
 paths:
   /healthz:
@@ -1086,7 +1088,305 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /admin/posts:
+    get:
+      operationId: adminListPosts
+      tags: [posts]
+      summary: List customer posts for administration
+      security:
+        - bearerAuth: []
+      responses:
+        "200":
+          description: Customer posts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SocialPost"
+    post:
+      operationId: adminCreatePost
+      tags: [posts]
+      summary: Publish a customer post or reminder
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SocialPostInput"
+      responses:
+        "201":
+          description: Published post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialPost"
+        "400":
+          description: Invalid post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/posts/media:
+    post:
+      operationId: adminUploadPostMedia
+      tags: [posts]
+      summary: Upload an image or video for a post
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+          image/png:
+            schema:
+              type: string
+              format: binary
+          image/webp:
+            schema:
+              type: string
+              format: binary
+          image/gif:
+            schema:
+              type: string
+              format: binary
+          video/mp4:
+            schema:
+              type: string
+              format: binary
+          video/webm:
+            schema:
+              type: string
+              format: binary
+          video/quicktime:
+            schema:
+              type: string
+              format: binary
+      responses:
+        "201":
+          description: Uploaded media
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialPostMediaUploadResult"
+        "413":
+          description: Media exceeds the upload size limit
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: adminDeleteUnusedPostMedia
+      tags: [posts]
+      summary: Delete an uploaded file that is not attached to a post
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SocialPostMediaDeleteInput"
+      responses:
+        "200":
+          description: Media removed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResult"
+
+  /admin/posts/{postId}:
+    patch:
+      operationId: adminUpdatePost
+      tags: [posts]
+      summary: Update a published customer post
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SocialPostInput"
+      responses:
+        "200":
+          description: Updated post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialPost"
+        "404":
+          description: Post not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      operationId: adminDeletePost
+      tags: [posts]
+      summary: Delete a post and its likes and comments
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Deleted post
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SuccessResult"
+        "404":
+          description: Post not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /public/posts:
+    get:
+      operationId: publicListPosts
+      tags: [posts]
+      summary: List recent published posts for the customer feed
+      parameters:
+        - name: visitorId
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: Customer feed
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SocialPostFeedItem"
+
+  /public/posts/{postId}/media:
+    get:
+      operationId: publicGetPostMedia
+      tags: [posts]
+      summary: Stream media attached to a published post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Post image or video
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        "404":
+          description: Media not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /public/posts/{postId}/comments:
+    get:
+      operationId: publicListPostComments
+      tags: [posts]
+      summary: List comments on a post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Post comments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/SocialPostComment"
+    post:
+      operationId: publicCreatePostComment
+      tags: [posts]
+      summary: Add a public comment as Guest
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SocialPostCommentInput"
+      responses:
+        "201":
+          description: Created comment
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialPostComment"
+        "429":
+          description: Comment rate limit reached
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /public/posts/{postId}/like:
+    put:
+      operationId: publicSetPostLike
+      tags: [posts]
+      summary: Set whether this browser likes a post
+      parameters:
+        - name: postId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SocialPostLikeInput"
+      responses:
+        "200":
+          description: Updated like state
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SocialPostLikeResult"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
   schemas:
     HealthStatus:
       type: object
@@ -1810,3 +2110,140 @@ components:
         createdAt:
           type: string
           format: date-time
+
+    SocialPost:
+      type: object
+      required: [id, postType, content, mediaKey, mediaType, createdBy, likeCount, commentCount, createdAt, updatedAt]
+      properties:
+        id:
+          type: integer
+        postType:
+          type: string
+          enum: [post, reminder]
+        content:
+          type: string
+        mediaKey:
+          type: [string, "null"]
+        mediaType:
+          type: [string, "null"]
+          enum: [image, video, null]
+        mediaUrl:
+          type: [string, "null"]
+        createdBy:
+          type: string
+        likeCount:
+          type: integer
+        commentCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    SocialPostFeedItem:
+      type: object
+      required: [id, postType, content, mediaType, mediaUrl, likeCount, commentCount, likedByViewer, createdAt]
+      properties:
+        id:
+          type: integer
+        postType:
+          type: string
+          enum: [post, reminder]
+        content:
+          type: string
+        mediaType:
+          type: [string, "null"]
+          enum: [image, video, null]
+        mediaUrl:
+          type: [string, "null"]
+        likeCount:
+          type: integer
+        commentCount:
+          type: integer
+        likedByViewer:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    SocialPostInput:
+      type: object
+      required: [postType, content, mediaKey, mediaType]
+      properties:
+        postType:
+          type: string
+          enum: [post, reminder]
+        content:
+          type: string
+          maxLength: 5000
+        mediaKey:
+          type: [string, "null"]
+        mediaType:
+          type: [string, "null"]
+          enum: [image, video, null]
+
+    SocialPostMediaUploadResult:
+      type: object
+      required: [mediaKey, mediaType]
+      properties:
+        mediaKey:
+          type: string
+        mediaType:
+          type: string
+          enum: [image, video]
+
+    SocialPostMediaDeleteInput:
+      type: object
+      required: [mediaKey]
+      properties:
+        mediaKey:
+          type: string
+
+    SocialPostComment:
+      type: object
+      required: [id, postId, authorName, content, createdAt]
+      properties:
+        id:
+          type: integer
+        postId:
+          type: integer
+        authorName:
+          type: string
+        content:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    SocialPostCommentInput:
+      type: object
+      required: [visitorId, content]
+      properties:
+        visitorId:
+          type: string
+          format: uuid
+        content:
+          type: string
+          minLength: 1
+          maxLength: 1000
+
+    SocialPostLikeInput:
+      type: object
+      required: [visitorId, liked]
+      properties:
+        visitorId:
+          type: string
+          format: uuid
+        liked:
+          type: boolean
+
+    SocialPostLikeResult:
+      type: object
+      required: [liked, likeCount]
+      properties:
+        liked:
+          type: boolean
+        likeCount:
+          type: integer

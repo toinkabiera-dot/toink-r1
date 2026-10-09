@@ -59,7 +59,17 @@ import type {
   ListCustomersParams,
   PinVerifyInput,
   PinVerifyResult,
+  PublicListPostsParams,
   RedeemInput,
+  SocialPost,
+  SocialPostComment,
+  SocialPostCommentInput,
+  SocialPostFeedItem,
+  SocialPostInput,
+  SocialPostLikeInput,
+  SocialPostLikeResult,
+  SocialPostMediaDeleteInput,
+  SocialPostMediaUploadResult,
   Staff,
   StaffInput,
   StaffUpdate,
@@ -3263,4 +3273,812 @@ export function useListAdminCustomerNameEdits<TData = Awaited<ReturnType<typeof 
 
 
 
+
+export const getAdminListPostsUrl = () => {
+
+
+
+
+  return `/api/admin/posts`
+}
+
+/**
+ * @summary List customer posts for administration
+ */
+export const adminListPosts = async ( options?: RequestInit): Promise<SocialPost[]> => {
+
+  return customFetch<SocialPost[]>(getAdminListPostsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminListPostsQueryKey = () => {
+    return [
+    `/api/admin/posts`
+    ] as const;
+    }
+
+
+export const getAdminListPostsQueryOptions = <TData = Awaited<ReturnType<typeof adminListPosts>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof adminListPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminListPostsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminListPosts>>> = ({ signal }) => adminListPosts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminListPosts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type AdminListPostsQueryResult = NonNullable<Awaited<ReturnType<typeof adminListPosts>>>
+export type AdminListPostsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List customer posts for administration
+ */
+
+export function useAdminListPosts<TData = Awaited<ReturnType<typeof adminListPosts>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof adminListPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getAdminListPostsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdminCreatePostUrl = () => {
+
+
+
+
+  return `/api/admin/posts`
+}
+
+/**
+ * @summary Publish a customer post or reminder
+ */
+export const adminCreatePost = async (socialPostInput: SocialPostInput, options?: RequestInit): Promise<SocialPost> => {
+
+  return customFetch<SocialPost>(getAdminCreatePostUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(socialPostInput)
+  }
+);}
+
+
+
+
+export const getAdminCreatePostMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminCreatePost>>, TError,{data: BodyType<SocialPostInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminCreatePost>>, TError,{data: BodyType<SocialPostInput>}, TContext> => {
+
+const mutationKey = ['adminCreatePost'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminCreatePost>>, {data: BodyType<SocialPostInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  adminCreatePost(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminCreatePostMutationResult = NonNullable<Awaited<ReturnType<typeof adminCreatePost>>>
+    export type AdminCreatePostMutationBody = BodyType<SocialPostInput>
+    export type AdminCreatePostMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Publish a customer post or reminder
+ */
+export const useAdminCreatePost = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminCreatePost>>, TError,{data: BodyType<SocialPostInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof adminCreatePost>>,
+        TError,
+        {data: BodyType<SocialPostInput>},
+        TContext
+      > => {
+      return useMutation(getAdminCreatePostMutationOptions(options));
+    }
+
+export const getAdminUploadPostMediaUrl = () => {
+
+
+
+
+  return `/api/admin/posts/media`
+}
+
+/**
+ * @summary Upload an image or video for a post
+ */
+export const adminUploadPostMedia = async (adminUploadPostMediaBody: Blob, options?: RequestInit): Promise<SocialPostMediaUploadResult> => {
+
+  return customFetch<SocialPostMediaUploadResult>(getAdminUploadPostMediaUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'image/jpeg', ...options?.headers },
+    body: adminUploadPostMediaBody
+  }
+);}
+
+
+
+
+export const getAdminUploadPostMediaMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminUploadPostMedia>>, TError,{data: BodyType<Blob>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminUploadPostMedia>>, TError,{data: BodyType<Blob>}, TContext> => {
+
+const mutationKey = ['adminUploadPostMedia'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminUploadPostMedia>>, {data: BodyType<Blob>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  adminUploadPostMedia(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminUploadPostMediaMutationResult = NonNullable<Awaited<ReturnType<typeof adminUploadPostMedia>>>
+    export type AdminUploadPostMediaMutationBody = BodyType<Blob>
+    export type AdminUploadPostMediaMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Upload an image or video for a post
+ */
+export const useAdminUploadPostMedia = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminUploadPostMedia>>, TError,{data: BodyType<Blob>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof adminUploadPostMedia>>,
+        TError,
+        {data: BodyType<Blob>},
+        TContext
+      > => {
+      return useMutation(getAdminUploadPostMediaMutationOptions(options));
+    }
+
+export const getAdminDeleteUnusedPostMediaUrl = () => {
+
+
+
+
+  return `/api/admin/posts/media`
+}
+
+/**
+ * @summary Delete an uploaded file that is not attached to a post
+ */
+export const adminDeleteUnusedPostMedia = async (socialPostMediaDeleteInput: SocialPostMediaDeleteInput, options?: RequestInit): Promise<SuccessResult> => {
+
+  return customFetch<SuccessResult>(getAdminDeleteUnusedPostMediaUrl(),
+  {
+    ...options,
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(socialPostMediaDeleteInput)
+  }
+);}
+
+
+
+
+export const getAdminDeleteUnusedPostMediaMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminDeleteUnusedPostMedia>>, TError,{data: BodyType<SocialPostMediaDeleteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminDeleteUnusedPostMedia>>, TError,{data: BodyType<SocialPostMediaDeleteInput>}, TContext> => {
+
+const mutationKey = ['adminDeleteUnusedPostMedia'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminDeleteUnusedPostMedia>>, {data: BodyType<SocialPostMediaDeleteInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  adminDeleteUnusedPostMedia(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminDeleteUnusedPostMediaMutationResult = NonNullable<Awaited<ReturnType<typeof adminDeleteUnusedPostMedia>>>
+    export type AdminDeleteUnusedPostMediaMutationBody = BodyType<SocialPostMediaDeleteInput>
+    export type AdminDeleteUnusedPostMediaMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete an uploaded file that is not attached to a post
+ */
+export const useAdminDeleteUnusedPostMedia = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminDeleteUnusedPostMedia>>, TError,{data: BodyType<SocialPostMediaDeleteInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof adminDeleteUnusedPostMedia>>,
+        TError,
+        {data: BodyType<SocialPostMediaDeleteInput>},
+        TContext
+      > => {
+      return useMutation(getAdminDeleteUnusedPostMediaMutationOptions(options));
+    }
+
+export const getAdminUpdatePostUrl = (postId: number,) => {
+
+
+
+
+  return `/api/admin/posts/${postId}`
+}
+
+/**
+ * @summary Update a published customer post
+ */
+export const adminUpdatePost = async (postId: number,
+    socialPostInput: SocialPostInput, options?: RequestInit): Promise<SocialPost> => {
+
+  return customFetch<SocialPost>(getAdminUpdatePostUrl(postId),
+  {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(socialPostInput)
+  }
+);}
+
+
+
+
+export const getAdminUpdatePostMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminUpdatePost>>, TError,{postId: number;data: BodyType<SocialPostInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminUpdatePost>>, TError,{postId: number;data: BodyType<SocialPostInput>}, TContext> => {
+
+const mutationKey = ['adminUpdatePost'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminUpdatePost>>, {postId: number;data: BodyType<SocialPostInput>}> = (props) => {
+          const {postId,data} = props ?? {};
+
+          return  adminUpdatePost(postId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminUpdatePostMutationResult = NonNullable<Awaited<ReturnType<typeof adminUpdatePost>>>
+    export type AdminUpdatePostMutationBody = BodyType<SocialPostInput>
+    export type AdminUpdatePostMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Update a published customer post
+ */
+export const useAdminUpdatePost = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminUpdatePost>>, TError,{postId: number;data: BodyType<SocialPostInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof adminUpdatePost>>,
+        TError,
+        {postId: number;data: BodyType<SocialPostInput>},
+        TContext
+      > => {
+      return useMutation(getAdminUpdatePostMutationOptions(options));
+    }
+
+export const getAdminDeletePostUrl = (postId: number,) => {
+
+
+
+
+  return `/api/admin/posts/${postId}`
+}
+
+/**
+ * @summary Delete a post and its likes and comments
+ */
+export const adminDeletePost = async (postId: number, options?: RequestInit): Promise<SuccessResult> => {
+
+  return customFetch<SuccessResult>(getAdminDeletePostUrl(postId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getAdminDeletePostMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminDeletePost>>, TError,{postId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminDeletePost>>, TError,{postId: number}, TContext> => {
+
+const mutationKey = ['adminDeletePost'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminDeletePost>>, {postId: number}> = (props) => {
+          const {postId} = props ?? {};
+
+          return  adminDeletePost(postId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type AdminDeletePostMutationResult = NonNullable<Awaited<ReturnType<typeof adminDeletePost>>>
+
+    export type AdminDeletePostMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Delete a post and its likes and comments
+ */
+export const useAdminDeletePost = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminDeletePost>>, TError,{postId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof adminDeletePost>>,
+        TError,
+        {postId: number},
+        TContext
+      > => {
+      return useMutation(getAdminDeletePostMutationOptions(options));
+    }
+
+export const getPublicListPostsUrl = (params?: PublicListPostsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/public/posts?${stringifiedParams}` : `/api/public/posts`
+}
+
+/**
+ * @summary List recent published posts for the customer feed
+ */
+export const publicListPosts = async (params?: PublicListPostsParams, options?: RequestInit): Promise<SocialPostFeedItem[]> => {
+
+  return customFetch<SocialPostFeedItem[]>(getPublicListPostsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPublicListPostsQueryKey = (params?: PublicListPostsParams,) => {
+    return [
+    `/api/public/posts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getPublicListPostsQueryOptions = <TData = Awaited<ReturnType<typeof publicListPosts>>, TError = ErrorType<unknown>>(params?: PublicListPostsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof publicListPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPublicListPostsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof publicListPosts>>> = ({ signal }) => publicListPosts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof publicListPosts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type PublicListPostsQueryResult = NonNullable<Awaited<ReturnType<typeof publicListPosts>>>
+export type PublicListPostsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List recent published posts for the customer feed
+ */
+
+export function usePublicListPosts<TData = Awaited<ReturnType<typeof publicListPosts>>, TError = ErrorType<unknown>>(
+ params?: PublicListPostsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof publicListPosts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getPublicListPostsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPublicGetPostMediaUrl = (postId: number,) => {
+
+
+
+
+  return `/api/public/posts/${postId}/media`
+}
+
+/**
+ * @summary Stream media attached to a published post
+ */
+export const publicGetPostMedia = async (postId: number, options?: RequestInit): Promise<Blob> => {
+
+  return customFetch<Blob>(getPublicGetPostMediaUrl(postId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPublicGetPostMediaQueryKey = (postId: number,) => {
+    return [
+    `/api/public/posts/${postId}/media`
+    ] as const;
+    }
+
+
+export const getPublicGetPostMediaQueryOptions = <TData = Awaited<ReturnType<typeof publicGetPostMedia>>, TError = ErrorType<ErrorResponse>>(postId: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof publicGetPostMedia>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPublicGetPostMediaQueryKey(postId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof publicGetPostMedia>>> = ({ signal }) => publicGetPostMedia(postId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: postId !== null && postId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof publicGetPostMedia>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type PublicGetPostMediaQueryResult = NonNullable<Awaited<ReturnType<typeof publicGetPostMedia>>>
+export type PublicGetPostMediaQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary Stream media attached to a published post
+ */
+
+export function usePublicGetPostMedia<TData = Awaited<ReturnType<typeof publicGetPostMedia>>, TError = ErrorType<ErrorResponse>>(
+ postId: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof publicGetPostMedia>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getPublicGetPostMediaQueryOptions(postId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPublicListPostCommentsUrl = (postId: number,) => {
+
+
+
+
+  return `/api/public/posts/${postId}/comments`
+}
+
+/**
+ * @summary List comments on a post
+ */
+export const publicListPostComments = async (postId: number, options?: RequestInit): Promise<SocialPostComment[]> => {
+
+  return customFetch<SocialPostComment[]>(getPublicListPostCommentsUrl(postId),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getPublicListPostCommentsQueryKey = (postId: number,) => {
+    return [
+    `/api/public/posts/${postId}/comments`
+    ] as const;
+    }
+
+
+export const getPublicListPostCommentsQueryOptions = <TData = Awaited<ReturnType<typeof publicListPostComments>>, TError = ErrorType<unknown>>(postId: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof publicListPostComments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getPublicListPostCommentsQueryKey(postId);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof publicListPostComments>>> = ({ signal }) => publicListPostComments(postId, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, enabled: postId !== null && postId !== undefined, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof publicListPostComments>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type PublicListPostCommentsQueryResult = NonNullable<Awaited<ReturnType<typeof publicListPostComments>>>
+export type PublicListPostCommentsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List comments on a post
+ */
+
+export function usePublicListPostComments<TData = Awaited<ReturnType<typeof publicListPostComments>>, TError = ErrorType<unknown>>(
+ postId: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof publicListPostComments>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getPublicListPostCommentsQueryOptions(postId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getPublicCreatePostCommentUrl = (postId: number,) => {
+
+
+
+
+  return `/api/public/posts/${postId}/comments`
+}
+
+/**
+ * @summary Add a public comment as Guest
+ */
+export const publicCreatePostComment = async (postId: number,
+    socialPostCommentInput: SocialPostCommentInput, options?: RequestInit): Promise<SocialPostComment> => {
+
+  return customFetch<SocialPostComment>(getPublicCreatePostCommentUrl(postId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(socialPostCommentInput)
+  }
+);}
+
+
+
+
+export const getPublicCreatePostCommentMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publicCreatePostComment>>, TError,{postId: number;data: BodyType<SocialPostCommentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof publicCreatePostComment>>, TError,{postId: number;data: BodyType<SocialPostCommentInput>}, TContext> => {
+
+const mutationKey = ['publicCreatePostComment'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publicCreatePostComment>>, {postId: number;data: BodyType<SocialPostCommentInput>}> = (props) => {
+          const {postId,data} = props ?? {};
+
+          return  publicCreatePostComment(postId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PublicCreatePostCommentMutationResult = NonNullable<Awaited<ReturnType<typeof publicCreatePostComment>>>
+    export type PublicCreatePostCommentMutationBody = BodyType<SocialPostCommentInput>
+    export type PublicCreatePostCommentMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Add a public comment as Guest
+ */
+export const usePublicCreatePostComment = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publicCreatePostComment>>, TError,{postId: number;data: BodyType<SocialPostCommentInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof publicCreatePostComment>>,
+        TError,
+        {postId: number;data: BodyType<SocialPostCommentInput>},
+        TContext
+      > => {
+      return useMutation(getPublicCreatePostCommentMutationOptions(options));
+    }
+
+export const getPublicSetPostLikeUrl = (postId: number,) => {
+
+
+
+
+  return `/api/public/posts/${postId}/like`
+}
+
+/**
+ * @summary Set whether this browser likes a post
+ */
+export const publicSetPostLike = async (postId: number,
+    socialPostLikeInput: SocialPostLikeInput, options?: RequestInit): Promise<SocialPostLikeResult> => {
+
+  return customFetch<SocialPostLikeResult>(getPublicSetPostLikeUrl(postId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(socialPostLikeInput)
+  }
+);}
+
+
+
+
+export const getPublicSetPostLikeMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publicSetPostLike>>, TError,{postId: number;data: BodyType<SocialPostLikeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof publicSetPostLike>>, TError,{postId: number;data: BodyType<SocialPostLikeInput>}, TContext> => {
+
+const mutationKey = ['publicSetPostLike'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof publicSetPostLike>>, {postId: number;data: BodyType<SocialPostLikeInput>}> = (props) => {
+          const {postId,data} = props ?? {};
+
+          return  publicSetPostLike(postId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type PublicSetPostLikeMutationResult = NonNullable<Awaited<ReturnType<typeof publicSetPostLike>>>
+    export type PublicSetPostLikeMutationBody = BodyType<SocialPostLikeInput>
+    export type PublicSetPostLikeMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Set whether this browser likes a post
+ */
+export const usePublicSetPostLike = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof publicSetPostLike>>, TError,{postId: number;data: BodyType<SocialPostLikeInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof publicSetPostLike>>,
+        TError,
+        {postId: number;data: BodyType<SocialPostLikeInput>},
+        TContext
+      > => {
+      return useMutation(getPublicSetPostLikeMutationOptions(options));
+    }
 

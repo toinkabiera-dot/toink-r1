@@ -933,3 +933,208 @@ export const ListAdminCustomerNameEditsResponseItem = zod.object({
 export const ListAdminCustomerNameEditsResponse = zod.array(ListAdminCustomerNameEditsResponseItem)
 
 
+/**
+ * @summary List customer posts for administration
+ */
+export const AdminListPostsResponseItem = zod.object({
+  "id": zod.number(),
+  "postType": zod.enum(['post', 'reminder']),
+  "content": zod.string(),
+  "mediaKey": zod.string().nullable(),
+  "mediaType": zod.union([zod.literal('image'),zod.literal('video'),zod.literal(null)]).nullable(),
+  "mediaUrl": zod.string().nullish(),
+  "createdBy": zod.string(),
+  "likeCount": zod.number(),
+  "commentCount": zod.number(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+export const AdminListPostsResponse = zod.array(AdminListPostsResponseItem)
+
+
+/**
+ * @summary Publish a customer post or reminder
+ */
+export const adminCreatePostBodyContentMax = 5000;
+
+
+
+export const AdminCreatePostBody = zod.object({
+  "postType": zod.enum(['post', 'reminder']),
+  "content": zod.string().max(adminCreatePostBodyContentMax),
+  "mediaKey": zod.string().nullable(),
+  "mediaType": zod.union([zod.literal('image'),zod.literal('video'),zod.literal(null)]).nullable()
+})
+
+export const AdminCreatePostResponse = zod.object({
+  "id": zod.number(),
+  "postType": zod.enum(['post', 'reminder']),
+  "content": zod.string(),
+  "mediaKey": zod.string().nullable(),
+  "mediaType": zod.union([zod.literal('image'),zod.literal('video'),zod.literal(null)]).nullable(),
+  "mediaUrl": zod.string().nullish(),
+  "createdBy": zod.string(),
+  "likeCount": zod.number(),
+  "commentCount": zod.number(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Upload an image or video for a post
+ */
+export const AdminUploadPostMediaResponse = zod.object({
+  "mediaKey": zod.string(),
+  "mediaType": zod.enum(['image', 'video'])
+})
+
+
+/**
+ * @summary Delete an uploaded file that is not attached to a post
+ */
+export const AdminDeleteUnusedPostMediaBody = zod.object({
+  "mediaKey": zod.string()
+})
+
+export const AdminDeleteUnusedPostMediaResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary Update a published customer post
+ */
+export const AdminUpdatePostParams = zod.object({
+  "postId": zod.coerce.number()
+})
+
+export const adminUpdatePostBodyContentMax = 5000;
+
+
+
+export const AdminUpdatePostBody = zod.object({
+  "postType": zod.enum(['post', 'reminder']),
+  "content": zod.string().max(adminUpdatePostBodyContentMax),
+  "mediaKey": zod.string().nullable(),
+  "mediaType": zod.union([zod.literal('image'),zod.literal('video'),zod.literal(null)]).nullable()
+})
+
+export const AdminUpdatePostResponse = zod.object({
+  "id": zod.number(),
+  "postType": zod.enum(['post', 'reminder']),
+  "content": zod.string(),
+  "mediaKey": zod.string().nullable(),
+  "mediaType": zod.union([zod.literal('image'),zod.literal('video'),zod.literal(null)]).nullable(),
+  "mediaUrl": zod.string().nullish(),
+  "createdBy": zod.string(),
+  "likeCount": zod.number(),
+  "commentCount": zod.number(),
+  "createdAt": zod.coerce.date(),
+  "updatedAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Delete a post and its likes and comments
+ */
+export const AdminDeletePostParams = zod.object({
+  "postId": zod.coerce.number()
+})
+
+export const AdminDeletePostResponse = zod.object({
+  "ok": zod.boolean()
+})
+
+
+/**
+ * @summary List recent published posts for the customer feed
+ */
+export const PublicListPostsQueryParams = zod.object({
+  "visitorId": zod.coerce.string().uuid().optional()
+})
+
+export const PublicListPostsResponseItem = zod.object({
+  "id": zod.number(),
+  "postType": zod.enum(['post', 'reminder']),
+  "content": zod.string(),
+  "mediaType": zod.union([zod.literal('image'),zod.literal('video'),zod.literal(null)]).nullable(),
+  "mediaUrl": zod.string().nullable(),
+  "likeCount": zod.number(),
+  "commentCount": zod.number(),
+  "likedByViewer": zod.boolean(),
+  "createdAt": zod.coerce.date()
+})
+export const PublicListPostsResponse = zod.array(PublicListPostsResponseItem)
+
+
+/**
+ * @summary Stream media attached to a published post
+ */
+export const PublicGetPostMediaParams = zod.object({
+  "postId": zod.coerce.number()
+})
+
+export const PublicGetPostMediaResponse = zod.unknown()
+
+
+/**
+ * @summary List comments on a post
+ */
+export const PublicListPostCommentsParams = zod.object({
+  "postId": zod.coerce.number()
+})
+
+export const PublicListPostCommentsResponseItem = zod.object({
+  "id": zod.number(),
+  "postId": zod.number(),
+  "authorName": zod.string(),
+  "content": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+export const PublicListPostCommentsResponse = zod.array(PublicListPostCommentsResponseItem)
+
+
+/**
+ * @summary Add a public comment as Guest
+ */
+export const PublicCreatePostCommentParams = zod.object({
+  "postId": zod.coerce.number()
+})
+
+export const publicCreatePostCommentBodyContentMax = 1000;
+
+
+
+export const PublicCreatePostCommentBody = zod.object({
+  "visitorId": zod.string().uuid(),
+  "content": zod.string().min(1).max(publicCreatePostCommentBodyContentMax)
+})
+
+export const PublicCreatePostCommentResponse = zod.object({
+  "id": zod.number(),
+  "postId": zod.number(),
+  "authorName": zod.string(),
+  "content": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+
+
+/**
+ * @summary Set whether this browser likes a post
+ */
+export const PublicSetPostLikeParams = zod.object({
+  "postId": zod.coerce.number()
+})
+
+export const PublicSetPostLikeBody = zod.object({
+  "visitorId": zod.string().uuid(),
+  "liked": zod.boolean()
+})
+
+export const PublicSetPostLikeResponse = zod.object({
+  "liked": zod.boolean(),
+  "likeCount": zod.number()
+})
+
+

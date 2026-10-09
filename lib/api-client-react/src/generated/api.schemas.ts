@@ -437,6 +437,148 @@ export interface AdminExportRow {
   createdAt: string;
 }
 
+export type SocialPostPostType = typeof SocialPostPostType[keyof typeof SocialPostPostType];
+
+
+export const SocialPostPostType = {
+  post: 'post',
+  reminder: 'reminder',
+} as const;
+
+/**
+ * @nullable
+ */
+export type SocialPostMediaType = typeof SocialPostMediaType[keyof typeof SocialPostMediaType] | null;
+
+
+export const SocialPostMediaType = {
+  image: 'image',
+  video: 'video',
+} as const;
+
+export interface SocialPost {
+  id: number;
+  postType: SocialPostPostType;
+  content: string;
+  /** @nullable */
+  mediaKey: string | null;
+  /** @nullable */
+  mediaType: SocialPostMediaType;
+  /** @nullable */
+  mediaUrl?: string | null;
+  createdBy: string;
+  likeCount: number;
+  commentCount: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SocialPostFeedItemPostType = typeof SocialPostFeedItemPostType[keyof typeof SocialPostFeedItemPostType];
+
+
+export const SocialPostFeedItemPostType = {
+  post: 'post',
+  reminder: 'reminder',
+} as const;
+
+/**
+ * @nullable
+ */
+export type SocialPostFeedItemMediaType = typeof SocialPostFeedItemMediaType[keyof typeof SocialPostFeedItemMediaType] | null;
+
+
+export const SocialPostFeedItemMediaType = {
+  image: 'image',
+  video: 'video',
+} as const;
+
+export interface SocialPostFeedItem {
+  id: number;
+  postType: SocialPostFeedItemPostType;
+  content: string;
+  /** @nullable */
+  mediaType: SocialPostFeedItemMediaType;
+  /** @nullable */
+  mediaUrl: string | null;
+  likeCount: number;
+  commentCount: number;
+  likedByViewer: boolean;
+  createdAt: string;
+}
+
+export type SocialPostInputPostType = typeof SocialPostInputPostType[keyof typeof SocialPostInputPostType];
+
+
+export const SocialPostInputPostType = {
+  post: 'post',
+  reminder: 'reminder',
+} as const;
+
+/**
+ * @nullable
+ */
+export type SocialPostInputMediaType = typeof SocialPostInputMediaType[keyof typeof SocialPostInputMediaType] | null;
+
+
+export const SocialPostInputMediaType = {
+  image: 'image',
+  video: 'video',
+} as const;
+
+export interface SocialPostInput {
+  postType: SocialPostInputPostType;
+  /** @maxLength 5000 */
+  content: string;
+  /** @nullable */
+  mediaKey: string | null;
+  /** @nullable */
+  mediaType: SocialPostInputMediaType;
+}
+
+export type SocialPostMediaUploadResultMediaType = typeof SocialPostMediaUploadResultMediaType[keyof typeof SocialPostMediaUploadResultMediaType];
+
+
+export const SocialPostMediaUploadResultMediaType = {
+  image: 'image',
+  video: 'video',
+} as const;
+
+export interface SocialPostMediaUploadResult {
+  mediaKey: string;
+  mediaType: SocialPostMediaUploadResultMediaType;
+}
+
+export interface SocialPostMediaDeleteInput {
+  mediaKey: string;
+}
+
+export interface SocialPostComment {
+  id: number;
+  postId: number;
+  authorName: string;
+  content: string;
+  createdAt: string;
+}
+
+export interface SocialPostCommentInput {
+  visitorId: string;
+  /**
+     * @minLength 1
+     * @maxLength 1000
+     */
+  content: string;
+}
+
+export interface SocialPostLikeInput {
+  visitorId: string;
+  liked: boolean;
+}
+
+export interface SocialPostLikeResult {
+  liked: boolean;
+  likeCount: number;
+}
+
 export type ListCustomersParams = {
 search?: string;
 sortBy?: ListCustomersSortBy;
@@ -536,5 +678,9 @@ stationId?: number;
  * @maximum 200
  */
 limit?: number;
+};
+
+export type PublicListPostsParams = {
+visitorId?: string;
 };
 

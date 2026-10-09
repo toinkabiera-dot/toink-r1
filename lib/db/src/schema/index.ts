@@ -243,3 +243,4 @@ export const deletedCustomersTable = pgTable("deleted_customers", {
 export type DeletedCustomer = typeof deletedCustomersTable.$inferSelect;
 
 export * from "./admin-sessions";
+export * from "./social-posts";
