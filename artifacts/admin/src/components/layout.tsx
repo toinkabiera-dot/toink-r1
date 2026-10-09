@@ -395,7 +395,7 @@ export function Layout({ children }: LayoutProps) {
       {/* ══════════════════════════════════════════════════════════════════════
           Main content
           ══════════════════════════════════════════════════════════════════ */}
-      <main className="r1-main flex-1 min-w-0 p-5 md:p-8 xl:p-9 max-w-[1560px] mx-auto w-full pt-20 md:pt-8 pb-28 md:pb-8">
+      <main className="r1-main flex-1 min-w-0 p-5 md:p-8 xl:p-9 max-w-[1560px] mx-auto w-full pt-[74px] md:pt-8 pb-28 md:pb-8">
         {children}
         <LegalFooter />
       </main>
