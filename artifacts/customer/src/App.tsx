@@ -43,6 +43,34 @@ interface Station {
   name: string;
 }
 
+function maskCustomerName(fullName: string): string {
+  const words = fullName.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '';
+
+  return words.map((word, index) => {
+    const characters = Array.from(word);
+    if (characters.length === 1) return 'x';
+    if (characters.length === 2) return `${characters[0]}x`;
+
+    const isFirstName = index === 0;
+    const isLastName = index === words.length - 1 && words.length > 1;
+    let visibleAtStart = isFirstName ? 2 : 1;
+    let visibleAtEnd = isLastName ? 2 : 1;
+
+    if (visibleAtStart + visibleAtEnd >= characters.length) {
+      visibleAtStart = 1;
+      visibleAtEnd = 1;
+    }
+
+    const hiddenCount = characters.length - visibleAtStart - visibleAtEnd;
+    return [
+      ...characters.slice(0, visibleAtStart),
+      ...Array.from({ length: hiddenCount }, () => 'x'),
+      ...characters.slice(characters.length - visibleAtEnd),
+    ].join('');
+  }).join(' ');
+}
+
 // ── QR Download (used by RegisterTab) ─────────────────────────────────────
 
 async function loadImage(src: string): Promise<HTMLImageElement> {
@@ -400,7 +428,13 @@ function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null 
     try {
       const r = await fetch(`${BASE}/api/public/customers/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
       const data = await r.json();
-      setResults(Array.isArray(data) ? data : []);
+      setResults(Array.isArray(data)
+        ? data.map((customer: Customer) => ({
+            ...customer,
+            full_name: maskCustomerName(customer.full_name),
+            phone: '',
+          }))
+        : []);
     } catch { setResults([]); }
     finally { setLoading(false); }
   }
@@ -445,11 +479,16 @@ function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null 
           {results.map(c => (
             <button
               key={c.id}
-              onClick={() => { setSelected(c); setResults([]); }}
+              onClick={() => {
+                if (debounce.current) clearTimeout(debounce.current);
+                setSelected(c);
+                setResults([]);
+                setQuery('');
+              }}
               className="w-full neumorphic px-5 py-4 text-left flex flex-col gap-0.5 hover:scale-[1.01] transition-transform active:scale-[0.99]"
             >
               <span className="font-bold text-foreground">{c.full_name}</span>
-              <span className="text-sm text-muted-foreground">{c.phone} · {c.station_name}</span>
+              <span className="text-sm text-muted-foreground">{c.station_name ?? 'R1 Station'}</span>
             </button>
           ))}
         </div>

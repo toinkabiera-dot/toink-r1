@@ -39,6 +39,33 @@ const sampleCustomer: Customer = {
   station_name: 'R1 Fuel Station · Quezon City',
 };
 
+function maskCustomerName(fullName: string): string {
+  const words = fullName.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return '';
+
+  return words.map((word, index) => {
+    const characters = Array.from(word);
+    if (characters.length === 1) return 'x';
+    if (characters.length === 2) return `${characters[0]}x`;
+
+    const isFirstName = index === 0;
+    const isLastName = index === words.length - 1 && words.length > 1;
+    let visibleAtStart = isFirstName ? 2 : 1;
+    let visibleAtEnd = isLastName ? 2 : 1;
+    if (visibleAtStart + visibleAtEnd >= characters.length) {
+      visibleAtStart = 1;
+      visibleAtEnd = 1;
+    }
+
+    const hiddenCount = characters.length - visibleAtStart - visibleAtEnd;
+    return [
+      ...characters.slice(0, visibleAtStart),
+      ...Array.from({ length: hiddenCount }, () => 'x'),
+      ...characters.slice(characters.length - visibleAtEnd),
+    ].join('');
+  }).join(' ');
+}
+
 function Spinner() {
   return <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />;
 }
@@ -124,11 +151,18 @@ function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null 
       {!selected && matches && (
         <div className="space-y-2">
           <button
-            onClick={() => setSelected(sampleCustomer)}
+            onClick={() => {
+              setSelected({
+                ...sampleCustomer,
+                full_name: maskCustomerName(sampleCustomer.full_name),
+                phone: '',
+              });
+              setQuery('');
+            }}
             className="w-full neumorphic px-5 py-4 text-left flex flex-col gap-0.5 hover:scale-[1.01] transition-transform active:scale-[0.99]"
           >
-            <span className="font-bold text-foreground">{sampleCustomer.full_name}</span>
-            <span className="text-sm text-muted-foreground">{sampleCustomer.phone} · {sampleCustomer.station_name}</span>
+            <span className="font-bold text-foreground">{maskCustomerName(sampleCustomer.full_name)}</span>
+            <span className="text-sm text-muted-foreground">{sampleCustomer.station_name}</span>
           </button>
         </div>
       )}
