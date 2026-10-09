@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import QRCode from 'qrcode';
-import { ArrowLeft, Home, Gift, Info, UserPlus, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Home, Gift, Info, UserPlus, RefreshCw, Fuel, Truck, Sparkles, Zap } from 'lucide-react';
 import './index.css';
 import MessengerBanner from '@/components/MessengerBanner';
 import { LegalFooter } from '@/components/LegalFooter';
@@ -740,10 +740,10 @@ function MechanicsTab() {
 
   const rateMap = Object.fromEntries(rates.map(r => [r.fuelType, r.multiplier]));
 
-  const fuelInfo: { key: string; label: string; icon: string; color: string }[] = [
-    { key: 'unleaded', label: 'Unleaded', icon: '⛽', color: 'bg-blue-50 text-blue-700' },
-    { key: 'diesel', label: 'Diesel', icon: '🚛', color: 'bg-amber-50 text-amber-700' },
-    { key: 'premium', label: 'Premium', icon: '✨', color: 'bg-purple-50 text-purple-700' },
+  const fuelInfo: { key: string; label: string; icon: React.ElementType; color: string; iconColor: string }[] = [
+    { key: 'unleaded', label: 'Unleaded', icon: Fuel, color: 'bg-blue-50 text-blue-700', iconColor: 'bg-blue-500/10 text-blue-600 dark:text-blue-400' },
+    { key: 'diesel', label: 'Diesel', icon: Truck, color: 'bg-amber-50 text-amber-700', iconColor: 'bg-amber-500/10 text-amber-600 dark:text-amber-400' },
+    { key: 'premium', label: 'Premium', icon: Sparkles, color: 'bg-purple-50 text-purple-700', iconColor: 'bg-purple-500/10 text-purple-600 dark:text-purple-400' },
   ];
 
   return (
@@ -755,7 +755,12 @@ function MechanicsTab() {
 
       {/* Earning rules */}
       <div className="neumorphic p-5 space-y-4">
-        <h3 className="font-bold text-foreground flex items-center gap-2">⚡ Earning Points</h3>
+        <h3 className="font-bold text-foreground flex items-center gap-3">
+          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/15">
+            <Zap className="h-5 w-5" />
+          </span>
+          <span>Earning Points</span>
+        </h3>
         <p className="text-sm text-muted-foreground leading-relaxed">
           Every litre of fuel you purchase earns you loyalty points. The number of points depends on the fuel type:
         </p>
@@ -764,13 +769,16 @@ function MechanicsTab() {
           <div className="flex justify-center py-4"><Spinner /></div>
         ) : (
           <div className="space-y-2">
-            {fuelInfo.map(f => (
-              <div key={f.key} className="neumorphic-inset px-4 py-3 flex items-center justify-between">
-                <span className="font-semibold text-foreground flex items-center gap-2">
-                  <span>{f.icon}</span> {f.label}
+            {fuelInfo.map(({ key, label, icon: FuelIcon, color, iconColor }) => (
+              <div key={key} className="neumorphic-inset px-4 py-3 flex items-center justify-between">
+                <span className="font-semibold text-foreground flex items-center gap-3">
+                  <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${iconColor}`}>
+                    <FuelIcon className="h-4 w-4" />
+                  </span>
+                  <span>{label}</span>
                 </span>
-                <span className={`font-bold text-lg px-3 py-0.5 rounded-full ${f.color}`}>
-                  ×{rateMap[f.key] ?? '–'}
+                <span className={`font-bold text-lg px-3 py-0.5 rounded-full ${color}`}>
+                  ×{rateMap[key] ?? '–'}
                   <span className="text-xs font-normal ml-1">per litre</span>
                 </span>
               </div>
@@ -786,7 +794,12 @@ function MechanicsTab() {
 
       {/* Redeeming */}
       <div className="neumorphic p-5 space-y-3">
-        <h3 className="font-bold text-foreground flex items-center gap-2">🎁 Redeeming Points</h3>
+        <h3 className="font-bold text-foreground flex items-center gap-3">
+          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
+            <Gift className="h-5 w-5" />
+          </span>
+          <span>Redeeming Points</span>
+        </h3>
         <p className="text-sm text-muted-foreground leading-relaxed">
           Once you have enough points, you can redeem them for rewards at any R1 station. Just show your QR code to the station staff.
         </p>
@@ -803,7 +816,12 @@ function MechanicsTab() {
 
       {/* How to join */}
       <div className="neumorphic p-5 space-y-3">
-        <h3 className="font-bold text-foreground flex items-center gap-2">📝 How to Join</h3>
+        <h3 className="font-bold text-foreground flex items-center gap-3">
+          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-blue-500/10 text-blue-600 ring-1 ring-blue-500/15 dark:text-blue-400">
+            <UserPlus className="h-5 w-5" />
+          </span>
+          <span>How to Join</span>
+        </h3>
         <p className="text-sm text-muted-foreground leading-relaxed">
           Not yet a member? Register in the <strong>Register</strong> tab or ask any R1 station staff to enrol you. It's free and instant!
         </p>
