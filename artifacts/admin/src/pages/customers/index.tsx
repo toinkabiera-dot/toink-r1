@@ -995,7 +995,8 @@ export default function Customers() {
                       Total Points <SortIcon col="points" />
                     </button>
                   </th>
-                  <th className={thClass}>Points Added Today</th>
+                  <th className="px-4 py-3 font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap text-[8px]">Points 
+                  Added Today</th>
                   <th className={thClass}>Staff (Today)</th>
                   <th className={thClass}>Station</th>
                   {canEditCustomers && (
@@ -1087,7 +1088,7 @@ export default function Customers() {
                       </td>
 
                       {/* Points Added Today */}
-                      <td className={tdClass}>
+                      <td className="px-4 py-4 whitespace-nowrap text-[10px]">
                         {customer.pointsAddedToday > 0 ? (
                           <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
                             +{Number(customer.pointsAddedToday).toFixed(3)}
