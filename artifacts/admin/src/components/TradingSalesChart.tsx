@@ -268,21 +268,20 @@ export function TradingSalesChart({
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
           <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Current Month</p>
-          <p className="mt-1 text-2xl font-black text-primary">{formatLiters(currentMonthTotal)}</p>
+          <p className="mt-1 font-black text-primary text-[16px]">{formatLiters(currentMonthTotal)}</p>
           <p className="text-xs text-muted-foreground">{formatMonth(currentMonth)}</p>
         </div>
         <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
           <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Top Station · Visible Period</p>
-          <p className="mt-1 truncate text-lg font-black text-foreground">{topStation?.stationName ?? "No sales yet"}</p>
+          <p className="mt-1 truncate font-black text-foreground text-[16px]">{topStation?.stationName ?? "No sales yet"}</p>
           <p className="text-xs font-semibold text-muted-foreground">{topStation ? formatLiters(topStation.total) : "0 L"}</p>
         </div>
         <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
           <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">All-Time High</p>
-          <p className="mt-1 text-lg font-black text-foreground">{allTimeHigh ? formatMonth(allTimeHigh.month) : "No sales yet"}</p>
+          <p className="mt-1 font-black text-foreground text-[16px]">{allTimeHigh ? formatMonth(allTimeHigh.month) : "No sales yet"}</p>
           <p className="text-xs font-semibold text-muted-foreground">{allTimeHigh ? formatLiters(allTimeHigh.total) : "0 L"}</p>
         </div>
       </div>
-
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm font-bold text-foreground">
@@ -301,7 +300,6 @@ export function TradingSalesChart({
           <button type="button" onClick={() => moveWindow(12)} disabled={!canMoveNext} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40">Year →</button>
         </div>
       </div>
-
       <div ref={scrollRef} className="w-full overflow-x-auto pb-1">
         <div className="h-[320px] min-w-[760px]">
           <canvas ref={canvasRef} aria-label="Monthly all-station fuel sales line chart" />
