@@ -631,8 +631,8 @@ export default function Customers() {
     <Layout>
       <div className="flex flex-col gap-6">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Customers</h1>
-          <p className="text-muted-foreground mt-1">Network-wide member directory</p>
+          <h1 className="font-bold text-foreground text-[12px]">Customers</h1>
+          <p className="text-muted-foreground mt-1 text-[12px]">Network-wide member directory</p>
         </div>
 
         {/* Filters */}
@@ -789,13 +789,13 @@ export default function Customers() {
             <button
               onClick={toggleSelectAll}
               disabled={!customers?.length}
-              className="flex items-center gap-2 h-11 px-4 rounded-2xl neumorphic text-sm font-semibold text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
+              className="flex items-center gap-2 h-11 px-4 rounded-2xl neumorphic font-semibold text-foreground disabled:opacity-40 disabled:cursor-not-allowed text-[10px]"
             >
               <CheckSquare className={`w-4 h-4 ${allVisibleSelected ? "text-primary" : "text-muted-foreground"}`} />
               {allVisibleSelected ? "Uncheck All" : "Check All"}
             </button>
 
-            <span className="text-sm font-semibold text-muted-foreground">
+            <span className="font-semibold text-muted-foreground text-[1px]">
               {selectedIds.size} selected
             </span>
 
@@ -808,7 +808,7 @@ export default function Customers() {
                 aria-controls="customer-batch-actions-menu"
                 disabled={selectedIds.size === 0}
                 onClick={() => setBatchMenuOpen(open => !open)}
-                className="inline-flex h-11 items-center gap-2 rounded-2xl neumorphic px-4 text-sm font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40"
+                className="inline-flex h-11 items-center gap-2 rounded-2xl neumorphic px-4 font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40 text-[12px]"
                 data-testid="customer-batch-actions-trigger"
               >
                 <Menu className="h-4 w-4" aria-hidden="true" />
@@ -1203,7 +1203,6 @@ export default function Customers() {
         )}
 
       </div>
-
       {/* ── Customer History Modal ──────────────────────────────────────── */}
       <Modal
         open={modalMode === "history"}
@@ -1317,7 +1316,6 @@ export default function Customers() {
           </div>
         )}
       </Modal>
-
       {/* ── Edit Modal ──────────────────────────────────────────────────── */}
       <Modal open={modalMode === "edit"} onClose={closeModal} title="Edit Customer">
         {activeCustomer && (
@@ -1355,7 +1353,6 @@ export default function Customers() {
           </div>
         )}
       </Modal>
-
       {/* ── Add Points Modal ─────────────────────────────────────────────── */}
       <Modal open={modalMode === "add"} onClose={closeModal} title="Add Points">
         {activeCustomer && (
@@ -1396,7 +1393,6 @@ export default function Customers() {
           </div>
         )}
       </Modal>
-
       {/* ── Minus Points Modal ───────────────────────────────────────────── */}
       <Modal open={modalMode === "minus"} onClose={closeModal} title="Deduct Points">
         {activeCustomer && (
@@ -1438,7 +1434,6 @@ export default function Customers() {
           </div>
         )}
       </Modal>
-
       {/* ── Delete Confirmation ──────────────────────────────────────────── */}
       <Modal open={modalMode === "delete"} onClose={closeModal} title="Delete Customer">
         {activeCustomer && (
@@ -1473,7 +1468,6 @@ export default function Customers() {
           </div>
         )}
       </Modal>
-
       {/* ── Batch Action Modal (password gate → action input) ─────────────── */}
       <Modal
         open={batchAction !== null}
