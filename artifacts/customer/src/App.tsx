@@ -86,140 +86,6 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-function roundedRect(
-  ctx: CanvasRenderingContext2D,
-  x: number, y: number, w: number, h: number, r: number,
-) {
-  ctx.beginPath();
-  ctx.moveTo(x + r, y);
-  ctx.lineTo(x + w - r, y);
-  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-  ctx.lineTo(x + w, y + h - r);
-  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-  ctx.lineTo(x + r, y + h);
-  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-  ctx.lineTo(x, y + r);
-  ctx.quadraticCurveTo(x, y, x + r, y);
-  ctx.closePath();
-}
-
-async function downloadQR(qrValue: string, name: string) {
-  // ── Canvas setup ──────────────────────────────────────────────────────────
-  const W = 960, H = 960;
-  const STRIP_W = 180;
-
-  const canvas = document.createElement('canvas');
-  canvas.width = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
-
-  // White background
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, W, H);
-
-  // ── Left black strip ──────────────────────────────────────────────────────
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, STRIP_W, H);
-
-  // Vertical text — "Ndf and sons corp." rotated 90° counter-clockwise
-  ctx.save();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 52px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.translate(STRIP_W / 2, H / 2);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillText('Ndf and sons corp.', 0, 0);
-  ctx.restore();
-
-  // ── R1 Logo — circular clip, top-center ───────────────────────────────────
-  const LOGO_D = 180;
-  const logoX = (W - LOGO_D) / 2;
-  const logoY = 22;
-  try {
-    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png');
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(logoX + LOGO_D / 2, logoY + LOGO_D / 2, LOGO_D / 2, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(logo, logoX, logoY, LOGO_D, LOGO_D);
-    ctx.restore();
-  } catch {
-    // Logo load failed — draw a placeholder circle
-    ctx.save();
-    ctx.fillStyle = '#CC0000';
-    ctx.beginPath();
-    ctx.arc(logoX + LOGO_D / 2, logoY + LOGO_D / 2, LOGO_D / 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
-  }
-
-  // ── QR frame (600 × 600, centered, starting at y = 220) ──────────────────
-  const QR_CONTAINER = 600;
-  const QR_FRAME_X = (W - QR_CONTAINER) / 2; // 180
-  const QR_FRAME_Y = 220;
-  const CORNER_R = 24;
-
-  // Outer light-gray rounded rect
-  ctx.fillStyle = '#E0E5EC';
-  roundedRect(ctx, QR_FRAME_X, QR_FRAME_Y, QR_CONTAINER, QR_CONTAINER, CORNER_R);
-  ctx.fill();
-
-  // Inner black border (8 px)
-  ctx.strokeStyle = '#000000';
-  ctx.lineWidth = 8;
-  roundedRect(ctx, QR_FRAME_X + 4, QR_FRAME_Y + 4, QR_CONTAINER - 8, QR_CONTAINER - 8, CORNER_R - 2);
-  ctx.stroke();
-
-  // White fill inside border
-  ctx.fillStyle = '#FFFFFF';
-  roundedRect(ctx, QR_FRAME_X + 8, QR_FRAME_Y + 8, QR_CONTAINER - 16, QR_CONTAINER - 16, CORNER_R - 4);
-  ctx.fill();
-
-  // ── QR code (480 × 480), centered inside frame ────────────────────────────
-  const QR_SIZE = 480;
-  const qrCanvas = document.createElement('canvas');
-  await QRCode.toCanvas(qrCanvas, qrValue, {
-    width: QR_SIZE,
-    margin: 1,
-    color: { dark: '#000000', light: '#FFFFFF' },
-  });
-  const qrX = QR_FRAME_X + (QR_CONTAINER - QR_SIZE) / 2;
-  const qrY = QR_FRAME_Y + (QR_CONTAINER - QR_SIZE) / 2;
-  ctx.drawImage(qrCanvas, qrX, qrY, QR_SIZE, QR_SIZE);
-
-  // ── Bottom pill — customer name ───────────────────────────────────────────
-  const PILL_W = 520, PILL_H = 82, PILL_R = 41;
-  const pillX = (W - PILL_W) / 2;
-  const pillY = QR_FRAME_Y + QR_CONTAINER + 28; // ~848
-
-  ctx.fillStyle = '#000000';
-  roundedRect(ctx, pillX, pillY, PILL_W, PILL_H, PILL_R);
-  ctx.fill();
-
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 48px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(name, W / 2, pillY + PILL_H / 2);
-
-  // ── Trigger download ──────────────────────────────────────────────────────
-  // Convert to blob + object URL so the download works reliably inside iframes.
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.style.display = 'none';
-    a.href = url;
-    a.download = `R1_QR_${name}.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  }, 'image/png');
-}
-
 // ── Download as Image (used by HomeTab profile card) ───────────────────────
 // Pure canvas render — avoids html2canvas CORS / taint issues inside Replit proxy.
 
@@ -447,6 +313,38 @@ async function downloadAsImage(name: string, qrCode: string, stationName: string
 function Spinner() {
   return (
     <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />
+  );
+}
+
+function BrandedQRCode({ value, size }: { value: string; size: number }) {
+  const logoBadgeSize = Math.max(42, Math.round(size * 0.19));
+
+  return (
+    <div
+      role="img"
+      aria-label="R1 customer QR code"
+      className="relative inline-flex rounded-3xl border-4 border-[#D4AF37] bg-white p-3"
+    >
+      <QRCodeSVG
+        value={value}
+        size={size}
+        bgColor="#FFFFFF"
+        fgColor="#000000"
+        level="H"
+        includeMargin
+      />
+      <div
+        aria-hidden="true"
+        className="absolute left-1/2 top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-xl border-2 border-[#D4AF37] bg-white p-1.5"
+        style={{ width: logoBadgeSize + 12, height: logoBadgeSize + 12 }}
+      >
+        <img
+          src={import.meta.env.BASE_URL + 'r1-logo.png'}
+          alt=""
+          className="h-full w-full object-contain"
+        />
+      </div>
+    </div>
   );
 }
 
@@ -955,6 +853,9 @@ function RegisterTab() {
     finally { setLoading(false); }
   }
 
+  const registeredStationName =
+    stations.find(station => String(station.id) === form.stationId)?.name ?? 'R1 Station';
+
   if (success) {
     return (
       <div className="flex flex-col items-center gap-5 py-4">
@@ -965,22 +866,13 @@ function RegisterTab() {
         </div>
 
         <div className="neumorphic p-5 flex flex-col items-center gap-4 w-full">
-          <div className="neumorphic-inset p-4 rounded-2xl">
-            <QRCodeSVG
-              id="customer-qr-svg"
-              value={success.qr_code}
-              size={180}
-              bgColor="#ffffff"
-              fgColor="#1a1a2e"
-              level="M"
-            />
-          </div>
+          <BrandedQRCode value={success.qr_code} size={180} />
           <div className="text-center">
             <p className="text-sm text-muted-foreground">Your QR Code</p>
             <p className="text-xs font-mono text-foreground mt-1">{success.qr_code}</p>
           </div>
           <button
-            onClick={() => { downloadQR(success.qr_code, success.full_name); }}
+            onClick={() => { void downloadAsImage(success.full_name, success.qr_code, registeredStationName); }}
             className="w-full h-12 rounded-full bg-primary text-white font-bold primary-glow"
           >
             <Download className="mx-auto mr-2 inline-block h-4 w-4" /> Download QR Code
