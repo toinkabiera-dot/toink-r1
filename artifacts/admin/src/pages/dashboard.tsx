@@ -1026,7 +1026,7 @@ export default function Dashboard() {
               ))
             ) : dashboard ? (
               <>
-                <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" compactOnMobile />
+                <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" compactOnMobile onClick={() => setLocation("/stations")} />
                 <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-green-500" compactOnMobile />
                 <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" compactOnMobile />
                 <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" compactOnMobile />
@@ -1184,18 +1184,38 @@ export default function Dashboard() {
 }
 
 // ─── Original KPI card — animated ────────────────────────────────────────────
-function KpiCard({ title, value, icon: Icon, color, compactOnMobile = false }: { title: string; value: number | string; icon: any; color: string; compactOnMobile?: boolean }) {
+function KpiCard({ title, value, icon: Icon, color, compactOnMobile = false, onClick }: { title: string; value: number | string; icon: any; color: string; compactOnMobile?: boolean; onClick?: () => void }) {
   const num = typeof value === "number" ? value : 0;
   const animated = useCountUp(num);
   const display = typeof value === "number" ? Math.round(animated).toLocaleString() : value;
-  return (
-    <div className={`neumorphic flex flex-col justify-between relative overflow-hidden ${compactOnMobile ? "h-[100px] w-full max-w-[315px] mx-auto p-4 md:h-32 md:w-full md:max-w-none md:mx-0 md:p-6" : "h-32 p-6"}`}>
+  const className = `neumorphic flex flex-col justify-between relative overflow-hidden ${compactOnMobile ? "h-[100px] w-full max-w-[315px] mx-auto p-4 md:h-32 md:w-full md:max-w-none md:mx-0 md:p-6" : "h-32 p-6"}`;
+  const content = (
+    <>
       <div className="flex justify-between items-start relative z-10">
         <p className={`${compactOnMobile ? "text-xs md:text-sm" : "text-sm"} font-medium text-muted-foreground uppercase tracking-wider`}>{title}</p>
         <Icon className={`w-5 h-5 ${color}`} />
       </div>
       <p className={`${compactOnMobile ? "text-2xl md:text-3xl" : "text-3xl"} font-bold text-foreground relative z-10`}>{display}</p>
       <Icon className={`absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
+    </>
+  );
+
+  if (onClick) {
+    return (
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={`${title}: ${display}. View stations`}
+        className={`${className} cursor-pointer text-left text-inherit transition-shadow hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2`}
+      >
+        {content}
+      </button>
+    );
+  }
+
+  return (
+    <div className={className}>
+      {content}
     </div>
   );
 }
