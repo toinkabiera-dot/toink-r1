@@ -623,8 +623,10 @@ export default function Customers() {
       : <ArrowUpZA className="ml-1 w-3.5 h-3.5 inline text-primary" />;
   };
 
-  const thClass = "px-4 py-3 text-xs font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap";
-  const tdClass = "px-4 py-4 whitespace-nowrap";
+  const thClass = "px-3 py-3 text-xs font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap";
+  const tdClass = "px-3 py-4 whitespace-nowrap";
+  const nameChangeThClass = "px-4 py-3 text-xs font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap";
+  const nameChangeTdClass = "px-4 py-4 whitespace-nowrap";
   const isBusy = updateMutation.isPending || deleteMutation.isPending || adjustMutation.isPending;
 
   return (
@@ -995,7 +997,7 @@ export default function Customers() {
                       Total Points <SortIcon col="points" />
                     </button>
                   </th>
-                  <th className="px-4 py-3 font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap text-[8px]">Points 
+                  <th className="px-3 py-3 font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap text-[8px]">Points 
                   Added Today</th>
                   <th className={thClass}>Staff (Today)</th>
                   <th className={thClass}>Station</th>
@@ -1150,12 +1152,12 @@ export default function Customers() {
             <table className="w-full text-sm text-left">
               <thead className="border-b border-border/50">
                 <tr className="bg-background/40">
-                  <th className={thClass}>Date &amp; Time</th>
-                  <th className={thClass}>Customer</th>
-                  <th className={thClass}>Old Name</th>
-                  <th className={thClass}>New Name</th>
-                  <th className={thClass}>Staff / Editor</th>
-                  <th className={thClass}>Station</th>
+                  <th className={nameChangeThClass}>Date &amp; Time</th>
+                  <th className={nameChangeThClass}>Customer</th>
+                  <th className={nameChangeThClass}>Old Name</th>
+                  <th className={nameChangeThClass}>New Name</th>
+                  <th className={nameChangeThClass}>Staff / Editor</th>
+                  <th className={nameChangeThClass}>Station</th>
                 </tr>
               </thead>
               <tbody>
@@ -1168,22 +1170,22 @@ export default function Customers() {
                 ) : nameEdits?.length ? (
                   nameEdits.map((edit) => (
                     <tr key={edit.id} className="border-b border-border/30 last:border-0">
-                      <td className={tdClass}>
+                      <td className={nameChangeTdClass}>
                         <span className="text-xs text-muted-foreground">
                           {new Date(edit.createdAt).toLocaleString()}
                         </span>
                       </td>
-                      <td className={tdClass}>
+                      <td className={nameChangeTdClass}>
                         <span className="font-semibold text-foreground">#{edit.customerId}</span>
                       </td>
-                      <td className={tdClass}>
+                      <td className={nameChangeTdClass}>
                         <span className="text-muted-foreground">{edit.previousName}</span>
                       </td>
-                      <td className={tdClass}>
+                      <td className={nameChangeTdClass}>
                         <span className="font-semibold text-foreground">{edit.newName}</span>
                       </td>
-                      <td className={tdClass}>{edit.staffName}</td>
-                      <td className={tdClass}>
+                      <td className={nameChangeTdClass}>{edit.staffName}</td>
+                      <td className={nameChangeTdClass}>
                         <Badge variant="outline" className="border-border bg-background text-xs font-semibold">
                           {edit.stationName}
                         </Badge>
