@@ -103,7 +103,7 @@ export default function Settings() {
 
           <div className="px-5 py-4 border-t border-border/40 flex items-center gap-4">
             <img
-              src="/r1-logo.png"
+              src={`${import.meta.env.BASE_URL}r1-mobile-header-logo.png`}
               alt="R1 Loyalty"
               className="soft-icon-shadow w-12 h-12 object-contain shrink-0"
             />

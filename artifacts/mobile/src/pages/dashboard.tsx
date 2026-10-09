@@ -198,7 +198,7 @@ export default function Dashboard() {
               }
             }}
           >
-              <img src="/r1-logo.png" alt="R1 Loyalty" className="soft-icon-shadow w-9 h-9 object-contain" />
+              <img src={`${import.meta.env.BASE_URL}r1-mobile-header-logo.png`} alt="R1 Loyalty" className="soft-icon-shadow w-9 h-9 object-contain" />
           </div>
         </div>
       </div>

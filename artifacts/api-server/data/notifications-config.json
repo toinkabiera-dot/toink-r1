@@ -1,10 +1,16 @@
 {
   "fcmTokens": [
-    "etkNTQTZ3_iBsTLUjCUrXV:APA91bFOoFPi8IIEXFJBd3nhDPxCKG3K7HZ9xwuwS9Z90n9fubFjOcBNQhlxMx0wnVyb6NHsMTDn38MDUklyD48BAHaFnMJrRrG49MwGKiBrakGJPG5XHws",
     "cgQKRQiXZS4tmw4SmFvmcE:APA91bFu-NJxbpfLxusVV3EnaSHLAuVorIrRvQ2cwXDkUTLRn1ZUwunf1kff48EgLXF1AlJK2WPOJ1u42J4O2bcV1h2PRa_HlKZPTRKbK_xX4_LOZKINqkg"
   ],
   "fuelThreshold": 800,
   "history": [
+    {
+      "id": 2,
+      "title": "📱 New Device Logged In",
+      "body": "A new device connected to station \"demo\" (Windows PC).",
+      "type": "new_device",
+      "timestamp": 1791544075026
+    },
     {
       "id": 1,
       "title": "📱 New Device Logged In",
