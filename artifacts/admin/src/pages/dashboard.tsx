@@ -1018,7 +1018,7 @@ export default function Dashboard() {
           {/* ── Dashboard KPI cards ──────────────────────────────────── */}
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-6">
             {loadingDashboard ? (
-              Array(5).fill(0).map((_, i) => (
+              Array(6).fill(0).map((_, i) => (
                 <Skeleton
                   key={i}
                   className="neumorphic rounded-3xl h-[100px] w-full max-w-[315px] mx-auto md:h-32 md:max-w-none md:mx-0"
@@ -1030,7 +1030,8 @@ export default function Dashboard() {
                 <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-green-500" compactOnMobile />
                 <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" compactOnMobile />
                 <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" compactOnMobile />
-                <KpiCard title="Redeem & Approve"      value="—"                                 icon={Check}    color="text-violet-500" compactOnMobile />
+                <KpiCard title="Redeem"                value="—"                                 icon={TrendingDown} color="text-red-500" compactOnMobile />
+                <KpiCard title="Approve"               value="—"                                 icon={Check}        color="text-green-500" compactOnMobile />
               </>
             ) : null}
           </div>
