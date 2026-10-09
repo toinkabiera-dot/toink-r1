@@ -1,9 +1,9 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Bell, CheckCircle2, Clock3, Loader2 } from "lucide-react";
+import { AlertCircle, Bell, Clock3, Loader2 } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { useAuth, getAdminToken } from "@/lib/auth";
-import { initFCM } from "@/lib/fcm";
+import { getCurrentFCMToken, initFCM } from "@/lib/fcm";
 import { useLocation } from "wouter";
 import {
   getStoredNotificationId,
@@ -28,7 +28,14 @@ export default function NotificationsPage() {
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">(
     () => ("Notification" in window ? Notification.permission : "unsupported"),
   );
-  const [pushSetup, setPushSetup] = useState<"idle" | "loading" | "enabled" | "error">("idle");
+  const [deviceRegistration, setDeviceRegistration] = useState<
+    "checking" | "unregistered" | "registered"
+  >(() => (
+    "Notification" in window && Notification.permission === "granted"
+      ? "checking"
+      : "unregistered"
+  ));
+  const [pushSetup, setPushSetup] = useState<"idle" | "loading" | "error">("idle");
   const didMarkInitialRead = useRef(false);
 
   useEffect(() => {
@@ -98,6 +105,56 @@ export default function NotificationsPage() {
     };
   }, [isAuthenticated, isMaster]);
 
+  useEffect(() => {
+    if (!isAuthenticated || !isMaster) return;
+    let cancelled = false;
+
+    const checkDeviceRegistration = async () => {
+      const currentPermission = "Notification" in window
+        ? Notification.permission
+        : "unsupported";
+      setPermission(currentPermission);
+
+      if (currentPermission !== "granted") {
+        setDeviceRegistration("unregistered");
+        return;
+      }
+
+      setDeviceRegistration("checking");
+      const currentFcmToken = await getCurrentFCMToken();
+      if (cancelled) return;
+
+      const adminToken = getAdminToken();
+      if (!currentFcmToken || !adminToken) {
+        setDeviceRegistration("unregistered");
+        return;
+      }
+
+      try {
+        const response = await fetch("/api/notifications/fcm-token/status", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${adminToken}`,
+          },
+          body: JSON.stringify({ token: currentFcmToken }),
+        });
+        if (!response.ok) throw new Error("Could not check browser registration.");
+        const result = (await response.json()) as { registered?: boolean };
+        if (!cancelled) {
+          setDeviceRegistration(result.registered ? "registered" : "unregistered");
+        }
+      } catch {
+        if (!cancelled) setDeviceRegistration("unregistered");
+      }
+    };
+
+    void checkDeviceRegistration();
+    return () => {
+      cancelled = true;
+    };
+  }, [isAuthenticated, isMaster]);
+
   if (!isAuthenticated || !isMaster) return null;
 
   const unreadCount = notifications.filter(item => item.id > lastSeenId).length;
@@ -109,7 +166,8 @@ export default function NotificationsPage() {
       ? Notification.permission
       : "unsupported";
     setPermission(currentPermission);
-    setPushSetup(token ? "enabled" : "error");
+    setDeviceRegistration(token ? "registered" : "unregistered");
+    setPushSetup(token ? "idle" : "error");
   };
 
   return (
@@ -135,55 +193,51 @@ export default function NotificationsPage() {
           </div>
         </header>
 
-        <section className="neumorphic flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-          <div className="flex items-start gap-3">
-            <div className="neumorphic-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-              <Bell className="h-5 w-5 text-primary" />
+        {deviceRegistration === "unregistered" && (
+          <section className="neumorphic flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
+            <div className="flex items-start gap-3">
+              <div className="neumorphic-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
+                <Bell className="h-5 w-5 text-primary" />
+              </div>
+              <div>
+                <h2 className="font-bold text-foreground">Admin push notifications</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Get alerts for new customers, redemptions, low fuel, devices, and stations.
+                </p>
+                {permission === "denied" && (
+                  <p className="mt-2 text-xs leading-relaxed text-destructive">
+                    Notifications are blocked by this browser. Use the site controls beside the address bar to allow them, then return here.
+                  </p>
+                )}
+                {permission === "unsupported" && (
+                  <p className="mt-2 text-xs leading-relaxed text-destructive">
+                    This browser does not support push notifications. Open Admin Web in a current browser.
+                  </p>
+                )}
+                {pushSetup === "error" && permission !== "denied" && permission !== "unsupported" && (
+                  <p className="mt-2 text-xs font-medium text-destructive">
+                    Setup did not finish. Check browser permission and Firebase configuration, then try again.
+                  </p>
+                )}
+              </div>
             </div>
-            <div>
-              <h2 className="font-bold text-foreground">Admin push notifications</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Get alerts for new customers, redemptions, low fuel, devices, and stations.
-              </p>
-              {permission === "denied" && (
-                <p className="mt-2 text-xs leading-relaxed text-destructive">
-                  Notifications are blocked by this browser. Use the site controls beside the address bar to allow them, then return here.
-                </p>
-              )}
-              {permission === "unsupported" && (
-                <p className="mt-2 text-xs leading-relaxed text-destructive">
-                  This browser does not support push notifications. Open Admin Web in a current browser.
-                </p>
-              )}
-              {pushSetup === "error" && permission !== "denied" && permission !== "unsupported" && (
-                <p className="mt-2 text-xs font-medium text-destructive">
-                  Setup did not finish. Check browser permission and Firebase configuration, then try again.
-                </p>
-              )}
-            </div>
-          </div>
-
-          {pushSetup === "enabled" ? (
-            <span className="flex shrink-0 items-center gap-1.5 text-sm font-semibold text-emerald-600">
-              <CheckCircle2 className="h-4 w-4" />
-              Enabled on this browser
-            </span>
-          ) : permission !== "denied" && permission !== "unsupported" ? (
-            <button
-              type="button"
-              onClick={enablePush}
-              disabled={pushSetup === "loading"}
-              className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-60"
-            >
-              {pushSetup === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
-              {pushSetup === "loading"
-                ? "Enabling…"
-                : permission === "granted"
-                  ? "Register this browser"
-                  : "Allow notifications"}
-            </button>
-          ) : null}
-        </section>
+            {permission !== "denied" && permission !== "unsupported" ? (
+              <button
+                type="button"
+                onClick={enablePush}
+                disabled={pushSetup === "loading"}
+                className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-xl bg-primary px-4 text-sm font-bold text-primary-foreground disabled:opacity-60"
+              >
+                {pushSetup === "loading" ? <Loader2 className="h-4 w-4 animate-spin" /> : null}
+                {pushSetup === "loading"
+                  ? "Enabling…"
+                  : permission === "granted"
+                    ? "Register this browser"
+                    : "Allow notifications"}
+              </button>
+            ) : null}
+          </section>
+        )}
 
         <section className="neumorphic flex flex-col gap-4 p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">

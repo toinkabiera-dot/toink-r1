@@ -64,6 +64,10 @@ export function addFCMToken(token: string): void {
   }
 }
 
+export function hasFCMToken(token: string): boolean {
+  return readConfig().fcmTokens.includes(token);
+}
+
 export function getFuelThreshold(): number {
   return readConfig().fuelThreshold;
 }

@@ -19,17 +19,15 @@ function messaging() {
   return _messaging;
 }
 
-/** Request notification permission, register SW, get FCM token, save to server. */
-export async function initFCM(): Promise<string | null> {
-  if (!("Notification" in window)) return null;
+/** Read this browser's FCM token without requesting notification permission. */
+export async function getCurrentFCMToken(): Promise<string | null> {
+  if (!("Notification" in window) || Notification.permission !== "granted") return null;
   if (!VAPID_KEY) {
     console.info("[FCM] VITE_FIREBASE_VAPID_KEY not set — push notifications disabled until configured.");
     return null;
   }
-  try {
-    const permission = await Notification.requestPermission();
-    if (permission !== "granted") return null;
 
+  try {
     const swReg = await navigator.serviceWorker.register(
       `${BASE_URL}firebase-messaging-sw.js`,
       { scope: BASE_URL }
@@ -41,26 +39,47 @@ export async function initFCM(): Promise<string | null> {
       serviceWorkerRegistration: swReg,
     });
 
-    if (token) {
-      // Persist token on server so it can receive push notifications
-      const adminToken = getAdminToken();
-      if (!adminToken) {
-        throw new Error("Admin authentication is required to register notifications.");
-      }
-      const response = await fetch("/api/notifications/fcm-token", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${adminToken}`,
-        },
-        body: JSON.stringify({ token }),
-      });
-      if (!response.ok) {
-        throw new Error(`Notification token registration failed (${response.status}).`);
-      }
+    return token || null;
+  } catch (e) {
+    console.warn("[FCM] token lookup error:", e);
+    return null;
+  }
+}
+
+/** Request notification permission, register SW, get FCM token, save to server. */
+export async function initFCM(): Promise<string | null> {
+  if (!("Notification" in window)) return null;
+  if (!VAPID_KEY) {
+    console.info("[FCM] VITE_FIREBASE_VAPID_KEY not set — push notifications disabled until configured.");
+    return null;
+  }
+
+  try {
+    const permission = Notification.permission === "granted"
+      ? "granted"
+      : await Notification.requestPermission();
+    if (permission !== "granted") return null;
+
+    const token = await getCurrentFCMToken();
+    if (!token) return null;
+
+    const adminToken = getAdminToken();
+    if (!adminToken) {
+      throw new Error("Admin authentication is required to register notifications.");
+    }
+    const response = await fetch("/api/notifications/fcm-token", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${adminToken}`,
+      },
+      body: JSON.stringify({ token }),
+    });
+    if (!response.ok) {
+      throw new Error(`Notification token registration failed (${response.status}).`);
     }
 
-    return token || null;
+    return token;
   } catch (e) {
     console.warn("[FCM] init error:", e);
     return null;

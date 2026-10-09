@@ -1,6 +1,6 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { addFCMToken, getConfig, setFuelThreshold, getNotificationHistory } from "../lib/fcm";
+import { addFCMToken, getConfig, setFuelThreshold, getNotificationHistory, hasFCMToken } from "../lib/fcm";
 import { requireAdminAuth } from "../middleware/adminAuth";
 
 const router = Router();
@@ -31,6 +31,19 @@ router.post("/notifications/fcm-token", requireAdminAuth, (req, res) => {
   }
   addFCMToken(token.trim());
   return res.json({ ok: true });
+});
+
+/**
+ * POST /notifications/fcm-token/status
+ * Checks whether this browser's token is registered without returning the
+ * server's stored token list.
+ */
+router.post("/notifications/fcm-token/status", requireAdminAuth, (req, res) => {
+  const { token } = req.body as { token?: string };
+  if (!token || typeof token !== "string" || !token.trim()) {
+    return res.status(400).json({ error: "token required" });
+  }
+  return res.json({ registered: hasFCMToken(token.trim()) });
 });
 
 /**
