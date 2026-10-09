@@ -252,7 +252,7 @@ export default function FuelLevelDashboard() {
         {/* ── Header ─────────────────────────────────────────────────────── */}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold text-foreground">Fuel Level Dashboard</h1>
+            <h1 className="font-bold text-foreground text-[24px]">Fuel Level Dashboard</h1>
             <p className="text-muted-foreground mt-1">Real-time tank levels across all stations</p>
           </div>
           <div className="flex gap-3">
@@ -396,7 +396,6 @@ export default function FuelLevelDashboard() {
           </div>
         )}
       </div>
-
       {/* ── Chart modal ────────────────────────────────────────────────────── */}
       {chartModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => setChartModal(null)}>
