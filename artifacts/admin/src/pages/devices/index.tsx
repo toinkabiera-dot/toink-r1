@@ -159,8 +159,8 @@ export default function DevicesPage() {
         {/* ── Header ── */}
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
-            <h1 className="text-3xl font-bold text-foreground">Device & Session Manager</h1>
-            <p className="text-muted-foreground mt-1">
+            <h1 className="font-bold text-foreground text-[24px]">Device & Session Manager</h1>
+            <p className="text-muted-foreground mt-1 text-[12px]">
               View active devices and their login sessions — force-logout immediately revokes access
             </p>
           </div>
@@ -174,12 +174,12 @@ export default function DevicesPage() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-green-500" />
             <span className="text-foreground font-semibold">Active session</span>
-            <span className="text-muted-foreground">— refresh token is valid; force-logout kicks immediately</span>
+            <span className="text-muted-foreground text-[10px]">— refresh token is valid; force-logout kicks immediately</span>
           </div>
           <div className="flex items-center gap-2">
             <ShieldOff className="w-4 h-4 text-muted-foreground" />
             <span className="text-foreground font-semibold">No session</span>
-            <span className="text-muted-foreground">— device logged in via old token or already logged out</span>
+            <span className="text-muted-foreground text-[10px]">— device logged in via old token or already logged out</span>
           </div>
         </div>
 
