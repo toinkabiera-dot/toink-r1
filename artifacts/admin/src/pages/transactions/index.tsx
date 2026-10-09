@@ -199,7 +199,7 @@ export default function Transactions() {
         </header>
 
         <section className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_300px]">
-          <div className="neumorphic overflow-hidden p-4 sm:p-5" style={{ transform: "none" }}>
+          <div className="neumorphic overflow-hidden p-4 sm:p-5" style={{ transform: "none", zoom: 0.25 }}>
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-3">
                 <div className="grid h-10 w-10 place-items-center rounded-xl bg-primary/10 text-primary">
