@@ -1185,6 +1185,18 @@ function KpiCard({ title, value, icon: Icon, color, compactOnMobile = false, onC
   const num = typeof value === "number" ? value : 0;
   const animated = useCountUp(num);
   const display = typeof value === "number" ? Math.round(animated).toLocaleString() : value;
+  const hasSixDigitValue = display.replace(/\D/g, "").length >= 6;
+  const valueClassName = hasSixDigitValue
+    ? "text-xl md:text-2xl"
+    : compactOnMobile
+      ? "text-2xl md:text-3xl"
+      : "text-3xl";
+  const valueStyle = hasSixDigitValue
+    ? { fontSize: "clamp(0.875rem, 10cqi, 1.875rem)" }
+    : undefined;
+  const containerStyle = compactOnMobile
+    ? { containerType: "inline-size" as const }
+    : undefined;
   const className = `neumorphic flex flex-col justify-between relative overflow-hidden ${compactOnMobile ? "h-[100px] w-full max-w-[315px] mx-auto p-4 md:h-32 md:w-full md:max-w-none md:mx-0 md:p-6" : "h-32 p-6"}`;
   const content = (
     <>
@@ -1192,7 +1204,12 @@ function KpiCard({ title, value, icon: Icon, color, compactOnMobile = false, onC
         <p className={`${compactOnMobile ? "text-xs md:text-sm" : "text-sm"} font-medium text-muted-foreground uppercase tracking-wider`}>{title}</p>
         <Icon className={`w-5 h-5 ${color}`} />
       </div>
-      <p className={`${compactOnMobile ? "text-2xl md:text-3xl" : "text-3xl"} font-bold text-foreground relative z-10`}>{display}</p>
+      <p
+        className={`${valueClassName} relative z-10 min-w-0 max-w-full whitespace-nowrap font-bold text-foreground ${hasSixDigitValue ? "overflow-hidden text-ellipsis tabular-nums" : ""}`}
+        style={valueStyle}
+      >
+        {display}
+      </p>
       <Icon className={`absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
     </>
   );
@@ -1205,6 +1222,7 @@ function KpiCard({ title, value, icon: Icon, color, compactOnMobile = false, onC
         aria-label={`${title}: ${display}. View ${title.toLowerCase()}`}
         data-testid={`card-dashboard-${title.toLowerCase().replace(/\s+/g, "-")}`}
         className={`${className} cursor-pointer text-left text-inherit transition-shadow hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2`}
+        style={containerStyle}
       >
         {content}
       </button>
@@ -1212,7 +1230,7 @@ function KpiCard({ title, value, icon: Icon, color, compactOnMobile = false, onC
   }
 
   return (
-    <div className={className}>
+    <div className={className} style={containerStyle}>
       {content}
     </div>
   );
