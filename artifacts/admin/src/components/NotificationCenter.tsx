@@ -48,6 +48,9 @@ function NotificationItem({ msg }: { msg: FeedItem }) {
   );
 }
 
+export const OPEN_ADMIN_NOTIFICATIONS_EVENT = "r1-admin:open-notifications";
+export const ADMIN_NOTIFICATION_COUNT_EVENT = "r1-admin:notification-count";
+
 export function NotificationCenter() {
   const { isMaster } = useAuth();
   const [location] = useLocation();
@@ -111,7 +114,7 @@ export function NotificationCenter() {
   }, [showToast]);
 
   useEffect(() => {
-    if (!isMaster || location !== "/dashboard") return;
+    if (!isMaster) return;
 
     if ("Notification" in window) setPermission(Notification.permission);
 
@@ -143,7 +146,7 @@ export function NotificationCenter() {
       clearInterval(interval);
       if (unsub) unsub();
     };
-  }, [isMaster, location, poll, showToast]);
+  }, [isMaster, poll, showToast]);
 
   // Close panel on outside click
   useEffect(() => {
@@ -157,10 +160,38 @@ export function NotificationCenter() {
     return () => document.removeEventListener("mousedown", handler);
   }, [open]);
 
-  if (!isMaster || location !== "/dashboard") return null;
-
   const unread = notifications.filter(n => n.id > lastSeenId).length;
-  const showPushPrompt = pushSetup !== "enabled";
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent<number>(ADMIN_NOTIFICATION_COUNT_EVENT, { detail: unread }));
+  }, [unread]);
+
+  const markNotificationsRead = useCallback(() => {
+    if (notifications.length === 0) return;
+    const newest = notifications[0].id;
+    localStorage.setItem(LAST_SEEN_KEY, String(newest));
+    setLastSeenId(newest);
+  }, [notifications]);
+
+  const openPanel = useCallback(() => {
+    if (!open) markNotificationsRead();
+    setOpen(current => !current);
+  }, [markNotificationsRead, open]);
+
+  const openFromNavigation = useCallback(() => {
+    markNotificationsRead();
+    setOpen(true);
+  }, [markNotificationsRead]);
+
+  useEffect(() => {
+    if (!isMaster) return;
+    const handleOpen = () => openFromNavigation();
+    window.addEventListener(OPEN_ADMIN_NOTIFICATIONS_EVENT, handleOpen);
+    return () => window.removeEventListener(OPEN_ADMIN_NOTIFICATIONS_EVENT, handleOpen);
+  }, [isMaster, openFromNavigation]);
+
+  if (!isMaster) return null;
+
+  const showPushPrompt = location === "/dashboard" && pushSetup !== "enabled";
 
   const enablePush = async () => {
     setPushSetup("loading");
@@ -182,19 +213,6 @@ export function NotificationCenter() {
     }
   };
 
-  const openPanel = () => {
-    setOpen(v => {
-      const next = !v;
-      if (next && notifications.length > 0) {
-        // Opening the panel marks everything as read
-        const newest = notifications[0].id;
-        localStorage.setItem(LAST_SEEN_KEY, String(newest));
-        setLastSeenId(newest);
-      }
-      return next;
-    });
-  };
-
   const clearAll = () => {
     if (notifications.length > 0) {
       const newest = notifications[0].id;
@@ -209,10 +227,10 @@ export function NotificationCenter() {
   return (
     <>
       {/* ── Bell button ─────────────────────────────────────────────────────── */}
-      <div ref={panelRef} className="fixed top-4 right-4 z-50 flex flex-col items-end gap-2">
+      <div ref={panelRef} className="fixed top-auto bottom-20 right-4 z-50 flex flex-col items-end gap-2 md:top-4 md:bottom-auto">
         <button
           onClick={openPanel}
-          className="relative w-11 h-11 rounded-2xl neumorphic flex items-center justify-center text-foreground hover:text-primary transition-colors"
+          className="hidden md:flex relative w-11 h-11 rounded-2xl neumorphic items-center justify-center text-foreground hover:text-primary transition-colors"
           aria-label="Notifications"
         >
           <Bell className="w-5 h-5" />
@@ -225,7 +243,7 @@ export function NotificationCenter() {
 
         {/* ── Dropdown panel ─────────────────────────────────────────────── */}
         {open && (
-          <div className="w-80 neumorphic rounded-3xl p-4 space-y-2 shadow-2xl max-h-[70vh] overflow-y-auto">
+          <div className="w-80 max-w-[calc(100vw-2rem)] neumorphic rounded-3xl p-4 space-y-2 shadow-2xl max-h-[70vh] overflow-y-auto">
             <div className="flex justify-between items-center">
               <h3 className="font-bold text-foreground text-sm">Notifications</h3>
               <button

@@ -2,11 +2,15 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift,
+  LayoutDashboard, Store, Users, BarChart3, Bell, Settings, Zap, Gift,
   Smartphone, UserCog, Gauge, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { LegalFooter } from "@/components/LegalFooter";
+import {
+  ADMIN_NOTIFICATION_COUNT_EVENT,
+  OPEN_ADMIN_NOTIFICATIONS_EVENT,
+} from "@/components/NotificationCenter";
 
 const SIDEBAR_KEY = "r1-sidebar-expanded";
 
@@ -19,6 +23,7 @@ export function Layout({ children }: LayoutProps) {
   const { isMaster, permissions, logout, fullName } = useAuth();
   const [refreshSpinning, setRefreshSpinning] = useState(false);
   const [accountSheetOpen, setAccountSheetOpen] = useState(false);
+  const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
   const [accountGroupOpen, setAccountGroupOpen] = useState(false);
 
   // ── Sidebar expand/collapse — persisted to localStorage ───────────────────
@@ -58,6 +63,10 @@ export function Layout({ children }: LayoutProps) {
     { href: "/settings",     label: "Settings",     icon: Settings,   masterOnly: true },
     { href: "/subaccounts",  label: "Sub-Accounts", icon: UserCog,    masterOnly: true },
   ];
+  const mobileAccountItems = [
+    ...accountItems,
+    { href: "/rewards", label: "Rewards", icon: Gift, permission: "manageRewards" },
+  ];
 
   const filterItem = (item: { permission?: string; masterOnly?: boolean }) => {
     if (item.masterOnly) return isMaster;
@@ -67,8 +76,9 @@ export function Layout({ children }: LayoutProps) {
 
   const visibleMainItems    = mainNavItems.filter(filterItem);
   const visibleAccountItems = accountItems.filter(filterItem);
+  const visibleMobileAccountItems = mobileAccountItems.filter(filterItem);
 
-  const isOnAccountPage = visibleAccountItems.some(
+  const isOnAccountPage = visibleMobileAccountItems.some(
     item => location === item.href || location.startsWith(`${item.href}/`),
   );
 
@@ -79,6 +89,15 @@ export function Layout({ children }: LayoutProps) {
   useEffect(() => {
     setAccountSheetOpen(false);
   }, [location]);
+
+  useEffect(() => {
+    const handleNotificationCount = (event: Event) => {
+      const count = (event as CustomEvent<number>).detail;
+      setNotificationUnreadCount(typeof count === "number" ? Math.max(0, count) : 0);
+    };
+    window.addEventListener(ADMIN_NOTIFICATION_COUNT_EVENT, handleNotificationCount);
+    return () => window.removeEventListener(ADMIN_NOTIFICATION_COUNT_EVENT, handleNotificationCount);
+  }, []);
 
   const canLogout = !isMaster;
 
@@ -386,14 +405,19 @@ export function Layout({ children }: LayoutProps) {
               { href: "/stations",  label: "Stations",  icon: Store,           isAccount: false },
               { href: "/customers", label: "Customers", icon: Users,           isAccount: false },
               { href: "/analytics", label: "Analytics", icon: BarChart3,       isAccount: false },
-              { href: "/rewards",   label: "Rewards",   icon: Gift,            isAccount: false },
+              ...(isMaster
+                ? [{ href: "__notifications__", label: "Notifications", icon: Bell, isAccount: false }]
+                : []),
               { href: "__account__", label: "Account",  icon: UserCog,         isAccount: true  },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
+            const isNotification = item.href === "__notifications__";
             const isActive = item.isAccount
               ? (accountSheetOpen || isOnAccountPage)
-              : (location === item.href || location.startsWith(`${item.href}/`));
+              : isNotification
+                ? false
+                : (location === item.href || location.startsWith(`${item.href}/`));
 
             return item.isAccount ? (
               <button
@@ -407,6 +431,25 @@ export function Layout({ children }: LayoutProps) {
                 <Icon className={`w-5 h-5 ${isActive ? "text-primary" : "text-muted-foreground"}`} />
                 <span className={`text-[10px] font-semibold ${isActive ? "text-primary" : "text-muted-foreground"}`}>
                   Account
+                </span>
+              </button>
+            ) : isNotification ? (
+              <button
+                key="notifications-tab"
+                type="button"
+                onClick={() => window.dispatchEvent(new Event(OPEN_ADMIN_NOTIFICATIONS_EVENT))}
+                aria-label={notificationUnreadCount > 0 ? `Notifications, ${notificationUnreadCount} unread` : "Notifications"}
+                className="flex-1 flex flex-col items-center justify-center gap-0.5 relative"
+                data-notifications-nav-trigger
+              >
+                <Icon className={`w-5 h-5 ${notificationUnreadCount > 0 ? "text-primary" : "text-muted-foreground"}`} />
+                {notificationUnreadCount > 0 && (
+                  <span className="absolute top-1.5 left-1/2 translate-x-2 min-w-4 h-4 px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-black flex items-center justify-center">
+                    {notificationUnreadCount > 9 ? "9+" : notificationUnreadCount}
+                  </span>
+                )}
+                <span className={`text-[9px] font-semibold ${notificationUnreadCount > 0 ? "text-primary" : "text-muted-foreground"}`}>
+                  Notifications
                 </span>
               </button>
             ) : (
@@ -447,7 +490,7 @@ export function Layout({ children }: LayoutProps) {
                 Account
               </p>
               <div className="grid grid-cols-3 gap-3">
-                {visibleAccountItems.map((item) => {
+                {visibleMobileAccountItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = location === item.href || location.startsWith(`${item.href}/`);
                   return (
