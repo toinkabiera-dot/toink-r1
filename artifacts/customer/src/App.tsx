@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import { ArrowLeft, Home, Gift, Info, UserPlus, RefreshCw, Fuel, Truck, Sparkles, Zap } from 'lucide-react';
 import './index.css';
 import MessengerBanner from '@/components/MessengerBanner';
+import CustomerPostsFeed from '@/components/CustomerPostsFeed';
 import { LegalFooter } from '@/components/LegalFooter';
 import { isPublicInfoPageId, LegalInfoPage, type PublicInfoPageId } from '@/components/LegalInfoPage';
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -503,6 +504,8 @@ function HomeTab() {
           </button>
         </div>
       )}
+
+      <CustomerPostsFeed />
 
       {/* ── Blog Section ────────────────────────────────────────────────── */}
       <div className="neumorphic p-5 flex flex-col gap-4">

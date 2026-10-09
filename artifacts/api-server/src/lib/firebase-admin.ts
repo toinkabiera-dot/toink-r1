@@ -8,10 +8,17 @@
 import { getApps, initializeApp, cert } from "firebase-admin/app";
 import { getAuth, type Auth } from "firebase-admin/auth";
 import { getMessaging, type Messaging } from "firebase-admin/messaging";
+import { getStorage } from "firebase-admin/storage";
 
 let initialized = false;
 let fbAuth: Auth | null = null;
 let fbMessaging: Messaging | null = null;
+let fbStorage: ReturnType<typeof getStorage> | null = null;
+
+const storageBucketName =
+  process.env.FIREBASE_STORAGE_BUCKET ??
+  process.env.VITE_FIREBASE_STORAGE_BUCKET ??
+  "r1loyalty-2c3e7.firebasestorage.app";
 
 function initAdmin(): Auth | null {
   if (initialized) return fbAuth;
@@ -30,9 +37,13 @@ function initAdmin(): Auth | null {
     const app =
       getApps().length > 0
         ? getApps()[0]
-        : initializeApp({ credential: cert(serviceAccount) });
+        : initializeApp({
+            credential: cert(serviceAccount),
+            storageBucket: storageBucketName,
+          });
     fbAuth = getAuth(app);
     fbMessaging = getMessaging(app);
+    fbStorage = getStorage(app);
     console.info("[Firebase Admin] Initialized successfully.");
     return fbAuth;
   } catch (err) {
@@ -50,4 +61,10 @@ export function getFirebaseAuth(): Auth | null {
 export function getFirebaseMessaging(): Messaging | null {
   initAdmin();
   return fbMessaging;
+}
+
+/** Returns the private Firebase Storage bucket, or null if Firebase is unavailable. */
+export function getFirebaseStorageBucket() {
+  initAdmin();
+  return fbStorage?.bucket(storageBucketName) ?? null;
 }

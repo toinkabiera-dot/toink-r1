@@ -20,6 +20,7 @@ import NotificationsPage from "@/pages/notifications/index";
 import Devices from "@/pages/devices/index";
 import Subaccounts from "@/pages/subaccounts/index";
 import FuelLevelDashboard from "@/pages/fuel-level/index";
+import Posts from "@/pages/posts/index";
 import {
   getAdminAccessToken,
   getAdminRefreshToken,
@@ -109,6 +110,7 @@ function Router() {
       <Route path="/devices" component={Devices} />
       <Route path="/subaccounts" component={Subaccounts} />
       <Route path="/fuel-level" component={FuelLevelDashboard} />
+      <Route path="/posts" component={Posts} />
       <Route path="/settings" component={Settings} />
       <Route component={NotFound} />
     </Switch>

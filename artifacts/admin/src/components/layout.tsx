@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, Store, Users, BarChart3, Bell, Settings, Zap, Gift,
-  Smartphone, UserCog, Gauge, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu,
+  Smartphone, UserCog, Gauge, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu, Newspaper,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { LegalFooter } from "@/components/LegalFooter";
@@ -59,6 +59,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/devices",      label: "Devices",      icon: Smartphone },
     { href: "/settings",     label: "Settings",     icon: Settings,   masterOnly: true },
     { href: "/subaccounts",  label: "Sub-Accounts", icon: UserCog,    masterOnly: true },
+    { href: "/posts",        label: "Posts",        icon: Newspaper,  masterOnly: true },
     { href: "/rewards",      label: "Rewards",      icon: Gift,       permission: "manageRewards" },
   ];
 

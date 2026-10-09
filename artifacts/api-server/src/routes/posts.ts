@@ -1,0 +1,594 @@
+// R1 Loyalty customer social feed.
+import { randomUUID } from "node:crypto";
+import { Transform } from "node:stream";
+import { pipeline } from "node:stream/promises";
+import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { Router } from "express";
+import {
+  AdminCreatePostBody,
+  AdminDeleteUnusedPostMediaBody,
+  AdminUpdatePostBody,
+  PublicCreatePostCommentBody,
+  PublicSetPostLikeBody,
+} from "@workspace/api-zod";
+import {
+  db,
+  socialPostCommentsTable,
+  socialPostLikesTable,
+  socialPostsTable,
+} from "@workspace/db";
+import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
+import { getFirebaseStorageBucket } from "../lib/firebase-admin";
+import { logger } from "../lib/logger";
+
+const router = Router();
+const MAX_MEDIA_BYTES = 100 * 1024 * 1024;
+const MAX_POSTS = 60;
+const MAX_COMMENTS_PER_POST = 100;
+const COMMENT_WINDOW_MS = 10 * 60 * 1000;
+const MAX_COMMENTS_PER_WINDOW = 5;
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const MEDIA_KEY_PATTERN = /^social-posts\/[0-9a-f-]{36}\.(jpg|png|webp|gif|mp4|webm|mov)$/i;
+
+const supportedMediaTypes: Record<string, { type: "image" | "video"; extension: string }> = {
+  "image/jpeg": { type: "image", extension: "jpg" },
+  "image/png": { type: "image", extension: "png" },
+  "image/webp": { type: "image", extension: "webp" },
+  "image/gif": { type: "image", extension: "gif" },
+  "video/mp4": { type: "video", extension: "mp4" },
+  "video/webm": { type: "video", extension: "webm" },
+  "video/quicktime": { type: "video", extension: "mov" },
+};
+
+type PostInput = {
+  postType: "post" | "reminder";
+  content: string;
+  mediaKey: string | null;
+  mediaType: "image" | "video" | null;
+};
+
+function positiveId(raw: string): number | null {
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
+function routePostId(raw: string | string[] | undefined): number | null {
+  return typeof raw === "string" ? positiveId(raw) : null;
+}
+
+async function getPostCounts(postIds: number[]) {
+  if (postIds.length === 0) {
+    return { likes: new Map<number, number>(), comments: new Map<number, number>() };
+  }
+
+  const [likeRows, commentRows] = await Promise.all([
+    db
+      .select({
+        postId: socialPostLikesTable.postId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(socialPostLikesTable)
+      .where(inArray(socialPostLikesTable.postId, postIds))
+      .groupBy(socialPostLikesTable.postId),
+    db
+      .select({
+        postId: socialPostCommentsTable.postId,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(socialPostCommentsTable)
+      .where(inArray(socialPostCommentsTable.postId, postIds))
+      .groupBy(socialPostCommentsTable.postId),
+  ]);
+
+  return {
+    likes: new Map(likeRows.map((row) => [row.postId, row.count])),
+    comments: new Map(commentRows.map((row) => [row.postId, row.count])),
+  };
+}
+
+function postMediaUrl(postId: number, mediaKey: string | null) {
+  return mediaKey ? `/api/public/posts/${postId}/media` : null;
+}
+
+function validatePostContent(input: PostInput): string | null {
+  const content = input.content.trim();
+  if (!content && !input.mediaKey) return "Add text or attach an image/video.";
+  if (input.postType === "reminder" && !content) {
+    return "A reminder needs a message.";
+  }
+  if ((input.mediaKey === null) !== (input.mediaType === null)) {
+    return "Media file and media type must be set together.";
+  }
+  if (input.mediaKey && !MEDIA_KEY_PATTERN.test(input.mediaKey)) {
+    return "The uploaded media reference is invalid.";
+  }
+  if (input.mediaKey && input.mediaType) {
+    const extension = input.mediaKey.split(".").at(-1)?.toLowerCase();
+    const isImage = ["jpg", "png", "webp", "gif"].includes(extension ?? "");
+    const isVideo = ["mp4", "webm", "mov"].includes(extension ?? "");
+    if ((input.mediaType === "image" && !isImage) || (input.mediaType === "video" && !isVideo)) {
+      return "The media type does not match the uploaded file.";
+    }
+  }
+  return null;
+}
+
+async function uploadedMediaIsAvailable(
+  mediaKey: string | null,
+  mediaType: "image" | "video" | null,
+): Promise<{ ok: true } | { ok: false; status: number; error: string }> {
+  if (!mediaKey) return { ok: true };
+  const bucket = getFirebaseStorageBucket();
+  if (!bucket) {
+    return { ok: false, status: 503, error: "Firebase media storage is unavailable." };
+  }
+
+  try {
+    const file = bucket.file(mediaKey);
+    const [exists] = await file.exists();
+    if (!exists) {
+      return { ok: false, status: 400, error: "Upload the selected media again before publishing." };
+    }
+    const [metadata] = await file.getMetadata();
+    const contentType = metadata.contentType ?? "";
+    const storedAsImage = contentType.startsWith("image/");
+    const storedAsVideo = contentType.startsWith("video/");
+    if ((mediaType === "image" && !storedAsImage) || (mediaType === "video" && !storedAsVideo)) {
+      return { ok: false, status: 400, error: "The uploaded media does not match its selected type." };
+    }
+    return { ok: true };
+  } catch (error) {
+    logger.error({ err: error }, "Could not verify uploaded social post media");
+    return { ok: false, status: 503, error: "Could not verify the uploaded media. Try again." };
+  }
+}
+
+async function deleteMediaIfUnused(mediaKey: string | null) {
+  if (!mediaKey) return;
+  const references = await db
+    .select({ id: socialPostsTable.id })
+    .from(socialPostsTable)
+    .where(eq(socialPostsTable.mediaKey, mediaKey))
+    .limit(1);
+  if (references.length > 0) return;
+
+  const bucket = getFirebaseStorageBucket();
+  if (!bucket) return;
+  try {
+    await bucket.file(mediaKey).delete({ ignoreNotFound: true });
+  } catch (error) {
+    logger.warn({ err: error, mediaKey }, "Unused social post media could not be removed");
+  }
+}
+
+async function adminPostResponse(post: typeof socialPostsTable.$inferSelect) {
+  const counts = await getPostCounts([post.id]);
+  return {
+    ...post,
+    mediaUrl: postMediaUrl(post.id, post.mediaKey),
+    likeCount: counts.likes.get(post.id) ?? 0,
+    commentCount: counts.comments.get(post.id) ?? 0,
+  };
+}
+
+router.get("/admin/posts", requireAdminAuth, requireMasterAdmin, async (_req, res) => {
+  const posts = await db
+    .select()
+    .from(socialPostsTable)
+    .orderBy(desc(socialPostsTable.createdAt))
+    .limit(200);
+  const counts = await getPostCounts(posts.map((post) => post.id));
+  return res.json(
+    posts.map((post) => ({
+      ...post,
+      mediaUrl: postMediaUrl(post.id, post.mediaKey),
+      likeCount: counts.likes.get(post.id) ?? 0,
+      commentCount: counts.comments.get(post.id) ?? 0,
+    })),
+  );
+});
+
+router.post("/admin/posts", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const parsed = AdminCreatePostBody.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid post." });
+  }
+  const input = parsed.data as PostInput;
+  const invalid = validatePostContent(input);
+  if (invalid) return res.status(400).json({ error: invalid });
+  const mediaCheck = await uploadedMediaIsAvailable(input.mediaKey, input.mediaType);
+  if (!mediaCheck.ok) return res.status(mediaCheck.status).json({ error: mediaCheck.error });
+
+  const [created] = await db
+    .insert(socialPostsTable)
+    .values({
+      postType: input.postType,
+      content: input.content.trim(),
+      mediaKey: input.mediaKey,
+      mediaType: input.mediaType,
+      createdBy: req.admin?.accountType === "master" ? "HQ Admin" : "Admin",
+    })
+    .returning();
+  return res.status(201).json(await adminPostResponse(created));
+});
+
+router.patch("/admin/posts/:postId", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const postId = routePostId(req.params.postId);
+  if (!postId) return res.status(400).json({ error: "Invalid post ID." });
+  const parsed = AdminUpdatePostBody.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid post." });
+  }
+  const input = parsed.data as PostInput;
+  const invalid = validatePostContent(input);
+  if (invalid) return res.status(400).json({ error: invalid });
+  const [existing] = await db
+    .select()
+    .from(socialPostsTable)
+    .where(eq(socialPostsTable.id, postId))
+    .limit(1);
+  if (!existing) return res.status(404).json({ error: "Post not found." });
+
+  const mediaCheck = await uploadedMediaIsAvailable(input.mediaKey, input.mediaType);
+  if (!mediaCheck.ok) return res.status(mediaCheck.status).json({ error: mediaCheck.error });
+  const [updated] = await db
+    .update(socialPostsTable)
+    .set({
+      postType: input.postType,
+      content: input.content.trim(),
+      mediaKey: input.mediaKey,
+      mediaType: input.mediaType,
+      updatedAt: new Date(),
+    })
+    .where(eq(socialPostsTable.id, postId))
+    .returning();
+
+  if (existing.mediaKey && existing.mediaKey !== updated.mediaKey) {
+    await deleteMediaIfUnused(existing.mediaKey);
+  }
+  return res.json(await adminPostResponse(updated));
+});
+
+router.delete("/admin/posts/:postId", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const postId = routePostId(req.params.postId);
+  if (!postId) return res.status(400).json({ error: "Invalid post ID." });
+  const [existing] = await db
+    .select()
+    .from(socialPostsTable)
+    .where(eq(socialPostsTable.id, postId))
+    .limit(1);
+  if (!existing) return res.status(404).json({ error: "Post not found." });
+  await db.delete(socialPostsTable).where(eq(socialPostsTable.id, postId));
+  await deleteMediaIfUnused(existing.mediaKey);
+  return res.json({ ok: true });
+});
+
+router.post(
+  "/admin/posts/media",
+  requireAdminAuth,
+  requireMasterAdmin,
+  async (req, res) => {
+    const mimeType = String(req.headers["content-type"] ?? "")
+      .split(";")[0]
+      .trim()
+      .toLowerCase();
+    const supported = supportedMediaTypes[mimeType];
+    if (!supported) {
+      return res.status(415).json({ error: "Choose a JPG, PNG, WEBP, GIF, MP4, WEBM, or MOV file." });
+    }
+
+    const declaredLength = Number(req.headers["content-length"] ?? 0);
+    if (declaredLength > MAX_MEDIA_BYTES) {
+      return res.status(413).json({ error: "Media files must be 100 MB or smaller." });
+    }
+
+    const bucket = getFirebaseStorageBucket();
+    if (!bucket) {
+      return res.status(503).json({ error: "Firebase media storage is unavailable." });
+    }
+
+    const mediaKey = `social-posts/${randomUUID()}.${supported.extension}`;
+    const file = bucket.file(mediaKey);
+    let bytesWritten = 0;
+    const sizeGuard = new Transform({
+      transform(chunk: Buffer, _encoding, callback) {
+        bytesWritten += chunk.length;
+        if (bytesWritten > MAX_MEDIA_BYTES) {
+          callback(new Error("POST_MEDIA_TOO_LARGE"));
+          return;
+        }
+        callback(null, chunk);
+      },
+    });
+
+    try {
+      await pipeline(
+        req,
+        sizeGuard,
+        file.createWriteStream({
+          resumable: false,
+          metadata: {
+            contentType: mimeType,
+            cacheControl: "public, max-age=31536000, immutable",
+          },
+        }),
+      );
+      if (bytesWritten === 0) {
+        await file.delete({ ignoreNotFound: true }).catch(() => {});
+        return res.status(400).json({ error: "The selected media file is empty." });
+      }
+      return res.status(201).json({
+        mediaKey,
+        mediaType: supported.type,
+      });
+    } catch (error) {
+      await file.delete({ ignoreNotFound: true }).catch(() => {});
+      if (bytesWritten > MAX_MEDIA_BYTES) {
+        return res.status(413).json({ error: "Media files must be 100 MB or smaller." });
+      }
+      logger.error({ err: error }, "Social post media upload failed");
+      return res.status(500).json({ error: "Media upload failed. Please try again." });
+    }
+  },
+);
+
+router.delete(
+  "/admin/posts/media",
+  requireAdminAuth,
+  requireMasterAdmin,
+  async (req, res) => {
+    const parsed = AdminDeleteUnusedPostMediaBody.safeParse(req.body);
+    if (!parsed.success || !MEDIA_KEY_PATTERN.test(parsed.data.mediaKey)) {
+      return res.status(400).json({ error: "Invalid uploaded media reference." });
+    }
+    const [reference] = await db
+      .select({ id: socialPostsTable.id })
+      .from(socialPostsTable)
+      .where(eq(socialPostsTable.mediaKey, parsed.data.mediaKey))
+      .limit(1);
+    if (reference) {
+      return res.status(409).json({ error: "This media is attached to a published post." });
+    }
+    const bucket = getFirebaseStorageBucket();
+    if (!bucket) {
+      return res.status(503).json({ error: "Firebase media storage is unavailable." });
+    }
+    try {
+      await bucket.file(parsed.data.mediaKey).delete({ ignoreNotFound: true });
+      return res.json({ ok: true });
+    } catch (error) {
+      logger.error({ err: error }, "Unused social post media deletion failed");
+      return res.status(500).json({ error: "The uploaded media could not be deleted." });
+    }
+  },
+);
+
+router.get("/public/posts", async (req, res) => {
+  const visitorId = typeof req.query.visitorId === "string" ? req.query.visitorId : null;
+  if (visitorId && !UUID_PATTERN.test(visitorId)) {
+    return res.status(400).json({ error: "Invalid visitor ID." });
+  }
+  const posts = await db
+    .select()
+    .from(socialPostsTable)
+    .orderBy(desc(socialPostsTable.createdAt))
+    .limit(MAX_POSTS);
+  if (posts.length === 0) return res.json([]);
+
+  const counts = await getPostCounts(posts.map((post) => post.id));
+  const likedIds = visitorId
+    ? await db
+        .select({ postId: socialPostLikesTable.postId })
+        .from(socialPostLikesTable)
+        .where(
+          and(
+            eq(socialPostLikesTable.visitorId, visitorId),
+            inArray(
+              socialPostLikesTable.postId,
+              posts.map((post) => post.id),
+            ),
+          ),
+        )
+    : [];
+
+  const likedPostIds = new Set(likedIds.map((row) => row.postId));
+  return res.json(
+    posts.map((post) => ({
+      id: post.id,
+      postType: post.postType,
+      content: post.content,
+      mediaType: post.mediaType,
+      mediaUrl: postMediaUrl(post.id, post.mediaKey),
+      likeCount: counts.likes.get(post.id) ?? 0,
+      commentCount: counts.comments.get(post.id) ?? 0,
+      likedByViewer: likedPostIds.has(post.id),
+      createdAt: post.createdAt,
+    })),
+  );
+});
+
+router.get("/public/posts/:postId/media", async (req, res) => {
+  const postId = routePostId(req.params.postId);
+  if (!postId) return res.status(400).json({ error: "Invalid post ID." });
+  const [post] = await db
+    .select({
+      mediaKey: socialPostsTable.mediaKey,
+      mediaType: socialPostsTable.mediaType,
+    })
+    .from(socialPostsTable)
+    .where(eq(socialPostsTable.id, postId))
+    .limit(1);
+  if (!post?.mediaKey || !MEDIA_KEY_PATTERN.test(post.mediaKey)) {
+    return res.status(404).json({ error: "Post media not found." });
+  }
+
+  const bucket = getFirebaseStorageBucket();
+  if (!bucket) return res.status(503).json({ error: "Media storage is unavailable." });
+  const file = bucket.file(post.mediaKey);
+  try {
+    const [metadata] = await file.getMetadata();
+    const totalSize = Number(metadata.size ?? 0);
+    if (!Number.isSafeInteger(totalSize) || totalSize <= 0) {
+      return res.status(404).json({ error: "Post media not found." });
+    }
+
+    res.setHeader("Content-Type", metadata.contentType ?? "application/octet-stream");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Accept-Ranges", "bytes");
+    // The media URL is stable per post, so allow edits to show up promptly.
+    res.setHeader("Cache-Control", "public, max-age=60, must-revalidate");
+
+    const range = req.headers.range;
+    if (range) {
+      const match = /^bytes=(\d+)-(\d*)$/.exec(range);
+      if (!match) {
+        res.setHeader("Content-Range", `bytes */${totalSize}`);
+        return res.status(416).end();
+      }
+      const start = Number(match[1]);
+      const end = match[2] ? Math.min(Number(match[2]), totalSize - 1) : totalSize - 1;
+      if (start >= totalSize || end < start) {
+        res.setHeader("Content-Range", `bytes */${totalSize}`);
+        return res.status(416).end();
+      }
+      res.status(206);
+      res.setHeader("Content-Range", `bytes ${start}-${end}/${totalSize}`);
+      res.setHeader("Content-Length", String(end - start + 1));
+      const stream = file.createReadStream({ start, end });
+      stream.on("error", (error) => {
+        logger.error({ err: error, postId }, "Social post media stream failed");
+        if (!res.headersSent) res.status(502).end();
+        else res.destroy(error);
+      });
+      return stream.pipe(res);
+    }
+
+    res.setHeader("Content-Length", String(totalSize));
+    const stream = file.createReadStream();
+    stream.on("error", (error) => {
+      logger.error({ err: error, postId }, "Social post media stream failed");
+      if (!res.headersSent) res.status(502).end();
+      else res.destroy(error);
+    });
+    return stream.pipe(res);
+  } catch (error) {
+    logger.warn({ err: error, postId }, "Social post media could not be read");
+    return res.status(404).json({ error: "Post media not found." });
+  }
+});
+
+router.get("/public/posts/:postId/comments", async (req, res) => {
+  const postId = routePostId(req.params.postId);
+  if (!postId) return res.status(400).json({ error: "Invalid post ID." });
+  const [post] = await db
+    .select({ id: socialPostsTable.id })
+    .from(socialPostsTable)
+    .where(eq(socialPostsTable.id, postId))
+    .limit(1);
+  if (!post) return res.status(404).json({ error: "Post not found." });
+  const comments = await db
+    .select({
+      id: socialPostCommentsTable.id,
+      postId: socialPostCommentsTable.postId,
+      authorName: socialPostCommentsTable.authorName,
+      content: socialPostCommentsTable.content,
+      createdAt: socialPostCommentsTable.createdAt,
+    })
+    .from(socialPostCommentsTable)
+    .where(eq(socialPostCommentsTable.postId, postId))
+    .orderBy(socialPostCommentsTable.createdAt)
+    .limit(MAX_COMMENTS_PER_POST);
+  return res.json(comments);
+});
+
+router.post("/public/posts/:postId/comments", async (req, res) => {
+  const postId = routePostId(req.params.postId);
+  if (!postId) return res.status(400).json({ error: "Invalid post ID." });
+  const parsed = PublicCreatePostCommentBody.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid comment." });
+  }
+  const visitorId = parsed.data.visitorId;
+  const content = parsed.data.content.trim();
+  if (!content) return res.status(400).json({ error: "Write a comment before posting." });
+
+  const [post] = await db
+    .select({ id: socialPostsTable.id })
+    .from(socialPostsTable)
+    .where(eq(socialPostsTable.id, postId))
+    .limit(1);
+  if (!post) return res.status(404).json({ error: "Post not found." });
+
+  const windowStart = new Date(Date.now() - COMMENT_WINDOW_MS);
+  const [recentComments] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(socialPostCommentsTable)
+    .where(
+      and(
+        eq(socialPostCommentsTable.visitorId, visitorId),
+        gt(socialPostCommentsTable.createdAt, windowStart),
+      ),
+    );
+  if ((recentComments?.count ?? 0) >= MAX_COMMENTS_PER_WINDOW) {
+    return res.status(429).json({ error: "Please wait a few minutes before commenting again." });
+  }
+
+  const [comment] = await db
+    .insert(socialPostCommentsTable)
+    .values({
+      postId,
+      visitorId,
+      authorName: "Guest",
+      content,
+    })
+    .returning({
+      id: socialPostCommentsTable.id,
+      postId: socialPostCommentsTable.postId,
+      authorName: socialPostCommentsTable.authorName,
+      content: socialPostCommentsTable.content,
+      createdAt: socialPostCommentsTable.createdAt,
+    });
+  return res.status(201).json(comment);
+});
+
+router.put("/public/posts/:postId/like", async (req, res) => {
+  const postId = positiveId(req.params.postId);
+  if (!postId) return res.status(400).json({ error: "Invalid post ID." });
+  const parsed = PublicSetPostLikeBody.safeParse(req.body);
+  if (!parsed.success) {
+    return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid like request." });
+  }
+  const [post] = await db
+    .select({ id: socialPostsTable.id })
+    .from(socialPostsTable)
+    .where(eq(socialPostsTable.id, postId))
+    .limit(1);
+  if (!post) return res.status(404).json({ error: "Post not found." });
+
+  if (parsed.data.liked) {
+    await db
+      .insert(socialPostLikesTable)
+      .values({ postId, visitorId: parsed.data.visitorId })
+      .onConflictDoNothing();
+  } else {
+    await db
+      .delete(socialPostLikesTable)
+      .where(
+        and(
+          eq(socialPostLikesTable.postId, postId),
+          eq(socialPostLikesTable.visitorId, parsed.data.visitorId),
+        ),
+      );
+  }
+
+  const [count] = await db
+    .select({ count: sql<number>`count(*)::int` })
+    .from(socialPostLikesTable)
+    .where(eq(socialPostLikesTable.postId, postId));
+  return res.json({
+    liked: parsed.data.liked,
+    likeCount: count?.count ?? 0,
+  });
+});
+
+export default router;

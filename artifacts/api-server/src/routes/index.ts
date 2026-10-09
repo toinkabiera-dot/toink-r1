@@ -14,6 +14,7 @@ import fuelLevelsRouter from "./fuel-levels";
 import notificationsRouter from "./notifications";
 import bloggerRouter from "./blogger";
 import accountsRouter from "./accounts";
+import postsRouter from "./posts";
 
 const router: IRouter = Router();
 
@@ -31,5 +32,6 @@ router.use(fuelLevelsRouter);
 router.use(notificationsRouter);
   router.use(bloggerRouter);
 router.use(accountsRouter);
+router.use(postsRouter);
 
 export default router;
