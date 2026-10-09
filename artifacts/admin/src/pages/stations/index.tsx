@@ -180,8 +180,8 @@ export default function Stations() {
       <div className="flex flex-col gap-8">
         <div className="flex flex-row justify-between items-start sm:items-center gap-3 sm:gap-4">
           <div className="min-w-0">
-            <h1 className="text-3xl font-bold text-foreground">Stations</h1>
-            <p className="text-muted-foreground mt-1">Manage network locations</p>
+            <h1 className="font-bold text-foreground text-[24px]">Stations</h1>
+            <p className="text-muted-foreground mt-1 text-[12px]">Manage network locations</p>
           </div>
           {(isMaster || permissions.addStation) && (
             <Button 
@@ -286,7 +286,6 @@ export default function Stations() {
           )}
         </div>
       </div>
-
       {/* Create Dialog */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
         <DialogContent className="neumorphic border-none sm:max-w-[425px]">
@@ -331,7 +330,6 @@ export default function Stations() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
       {/* Edit Dialog */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
         <DialogContent className="neumorphic border-none sm:max-w-[425px]">
@@ -374,7 +372,6 @@ export default function Stations() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
       {/* Token Edit Dialog — master admin only */}
       <Dialog open={isTokenEditOpen} onOpenChange={setIsTokenEditOpen}>
         <DialogContent className="neumorphic border-none sm:max-w-[360px]">
@@ -414,7 +411,6 @@ export default function Stations() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-
       {/* Delete Alert */}
       <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
         <AlertDialogContent className="neumorphic border-none">

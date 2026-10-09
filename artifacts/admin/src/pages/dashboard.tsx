@@ -414,7 +414,7 @@ function LiveFeed() {
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex items-center justify-between gap-2 text-[14px]">
         <h2 className="text-2xl font-bold text-foreground">Live Feed</h2>
         <span className="flex items-center gap-1 text-[11px] text-muted-foreground bg-green-100 border border-green-200 rounded-full px-2 py-0.5">
           <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
@@ -1010,8 +1010,8 @@ export default function Dashboard() {
     <Layout>
       <div className="flex flex-col gap-8">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Command Center</h1>
-          <p className="text-muted-foreground mt-1">Network performance overview</p>
+          <h1 className="font-bold text-foreground text-[24px]">Command Center</h1>
+          <p className="text-muted-foreground mt-1 text-[12px]">Network performance overview</p>
         </div>
 
         {/* ── Existing 4 KPI cards (unchanged) ─────────────────────── */}
