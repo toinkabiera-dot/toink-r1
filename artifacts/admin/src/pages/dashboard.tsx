@@ -1017,10 +1017,15 @@ export default function Dashboard() {
         {/* ── Existing 4 KPI cards (unchanged) ─────────────────────── */}
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
           {loadingDashboard ? (
-            Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-32 neumorphic rounded-3xl" />)
+            Array(4).fill(0).map((_, i) => (
+              <Skeleton
+                key={i}
+                className={`neumorphic rounded-3xl ${i === 0 ? "h-[100px] w-full max-w-[315px] mx-auto md:h-32 md:max-w-none md:mx-0" : "h-32"}`}
+              />
+            ))
           ) : dashboard ? (
             <>
-              <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" />
+              <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" compactOnMobile />
               <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-green-500" />
               <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" />
               <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" />
@@ -1175,17 +1180,17 @@ export default function Dashboard() {
 }
 
 // ─── Original KPI card — animated ────────────────────────────────────────────
-function KpiCard({ title, value, icon: Icon, color }: { title: string; value: number | string; icon: any; color: string }) {
+function KpiCard({ title, value, icon: Icon, color, compactOnMobile = false }: { title: string; value: number | string; icon: any; color: string; compactOnMobile?: boolean }) {
   const num = typeof value === "number" ? value : 0;
   const animated = useCountUp(num);
   const display = typeof value === "number" ? Math.round(animated).toLocaleString() : value;
   return (
-    <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
+    <div className={`neumorphic flex flex-col justify-between relative overflow-hidden ${compactOnMobile ? "h-[100px] w-full max-w-[315px] mx-auto p-4 md:h-32 md:w-full md:max-w-none md:mx-0 md:p-6" : "h-32 p-6"}`}>
       <div className="flex justify-between items-start relative z-10">
-        <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
+        <p className={`${compactOnMobile ? "text-xs md:text-sm" : "text-sm"} font-medium text-muted-foreground uppercase tracking-wider`}>{title}</p>
         <Icon className={`w-5 h-5 ${color}`} />
       </div>
-      <p className="text-3xl font-bold text-foreground relative z-10">{display}</p>
+      <p className={`${compactOnMobile ? "text-2xl md:text-3xl" : "text-3xl"} font-bold text-foreground relative z-10`}>{display}</p>
       <Icon className={`absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
     </div>
   );
