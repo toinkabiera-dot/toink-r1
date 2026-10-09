@@ -26,7 +26,7 @@ function SectionCard({ icon, title, description, children }: {
           {icon}
         </div>
         <div>
-          <h2 className="text-lg font-bold text-foreground">{title}</h2>
+          <h2 className="font-bold text-foreground text-[16px]">{title}</h2>
           <p className="text-sm text-muted-foreground mt-0.5">{description}</p>
         </div>
       </div>
@@ -98,7 +98,7 @@ export default function PointRates() {
     <Layout>
       <div className="flex flex-col gap-6">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Point Rate Settings</h1>
+          <h1 className="font-bold text-foreground text-[24px]">Point Rate Settings</h1>
           <p className="text-muted-foreground mt-1">Adjust fuel-to-points multipliers — changes sync instantly to all stations and the Customer Web</p>
         </div>
 
