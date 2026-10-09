@@ -162,8 +162,8 @@ export default function RewardsPage() {
       <div className="flex flex-col gap-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h1 className="text-3xl font-bold text-foreground">Rewards Management</h1>
-            <p className="text-muted-foreground mt-1">Add, edit, and manage loyalty rewards visible to customers</p>
+            <h1 className="font-bold text-foreground text-[24px]">Rewards Management</h1>
+            <p className="text-muted-foreground mt-1 text-[12px]">Add, edit, and manage loyalty rewards visible to customers</p>
           </div>
           <Button
             onClick={openAdd}
@@ -236,7 +236,6 @@ export default function RewardsPage() {
           </div>
         )}
       </div>
-
       {/* Add/Edit Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? "Edit Reward" : "Add New Reward"}>
         <div className="space-y-4">
@@ -271,7 +270,6 @@ export default function RewardsPage() {
           </Button>
         </div>
       </Modal>
-
       {/* Delete Confirm Modal */}
       <Modal open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title="Delete Reward">
         <div className="space-y-4">
