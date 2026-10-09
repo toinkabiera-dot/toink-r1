@@ -6,11 +6,15 @@ import {
   ArrowLeft,
   ArrowRight,
   ArrowUpRight,
+  CalendarDays,
+  Check,
   ChevronDown,
+  ChevronLeft,
+  ChevronRight,
   Fuel,
   MapPin,
+  Menu,
   RotateCw,
-  SlidersHorizontal,
   Users,
 } from "lucide-react";
 import {
@@ -21,12 +25,52 @@ import {
 } from "@workspace/api-client-react";
 import type { ListAdminTransactionsParams } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
+import { Button } from "@/components/ui/button";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/lib/auth";
 import { scopeStations } from "@/lib/station-scope";
 import { Skeleton } from "@/components/ui/skeleton";
 
 const PAGE_SIZE = 25;
 const PH_TIME_ZONE = "Asia/Manila";
+
+function philippinesBusinessDate(): string {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone: PH_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+    hour: "2-digit",
+    hourCycle: "h23",
+  }).formatToParts(new Date());
+  const part = (type: string) => parts.find(item => item.type === type)?.value ?? "";
+  const date = new Date(Date.UTC(Number(part("year")), Number(part("month")) - 1, Number(part("day"))));
+  if (Number(part("hour")) >= 13) date.setUTCDate(date.getUTCDate() + 1);
+  return ymd(date);
+}
+
+function monthDate(year: number, month: number, day = 1): Date {
+  return new Date(Date.UTC(year, month, day, 12));
+}
+
+function ymd(date: Date): string {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(date.getUTCDate()).padStart(2, "0")}`;
+}
+
+function formatBusinessDate(value: string, options: Intl.DateTimeFormatOptions): string {
+  const [year, month, day] = value.split("-").map(Number);
+  return new Intl.DateTimeFormat("en-PH", { timeZone: "UTC", ...options }).format(
+    new Date(Date.UTC(year, month - 1, day, 12)),
+  );
+}
+
+function firstWeekday(year: number, month: number): number {
+  return monthDate(year, month, 1).getUTCDay();
+}
+
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+}
 
 function formatTransactionDate(value: string): { date: string; time: string } {
   const date = new Date(value);
@@ -50,17 +94,25 @@ function formatTransactionDate(value: string): { date: string; time: string } {
 export default function Transactions() {
   const [, setLocation] = useLocation();
   const { isAuthenticated } = useAuth();
+  const initialToday = useMemo(() => philippinesBusinessDate(), []);
+  const [selectedDates, setSelectedDates] = useState<Set<string>>(() => new Set([initialToday]));
+  const [calendarMonth, setCalendarMonth] = useState(() => {
+    const [year, month] = initialToday.split("-").map(Number);
+    return monthDate(year, month - 1);
+  });
   const [stationId, setStationId] = useState<number | undefined>(undefined);
   const [page, setPage] = useState(0);
+  const [stationMenuOpen, setStationMenuOpen] = useState(false);
 
   const { data: stationsData = [], isLoading: stationsLoading, isError: stationsError, refetch: refetchStations } =
     useListStations({ query: { queryKey: getListStationsQueryKey(), enabled: isAuthenticated } });
   const stations = useMemo(() => scopeStations(stationsData), [stationsData]);
   const params = useMemo<ListAdminTransactionsParams>(() => ({
+    dates: Array.from(selectedDates).sort().join(","),
     ...(stationId === undefined ? {} : { stationId }),
     limit: PAGE_SIZE,
     offset: page * PAGE_SIZE,
-  }), [stationId, page]);
+  }), [selectedDates, stationId, page]);
   const {
     data,
     isLoading,
@@ -71,6 +123,24 @@ export default function Transactions() {
     query: { queryKey: getListAdminTransactionsQueryKey(params), enabled: isAuthenticated },
   });
 
+  const monthYear = calendarMonth.getUTCFullYear();
+  const monthIndex = calendarMonth.getUTCMonth();
+  const monthLabel = new Intl.DateTimeFormat("en-PH", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(calendarMonth);
+  const days = daysInMonth(monthYear, monthIndex);
+  const calendarCells: (string | null)[] = [
+    ...Array.from({ length: firstWeekday(monthYear, monthIndex) }, () => null),
+    ...Array.from({ length: days }, (_, index) => ymd(monthDate(monthYear, monthIndex, index + 1))),
+  ];
+  while (calendarCells.length % 7 !== 0) calendarCells.push(null);
+  const monthDates = Array.from(
+    { length: days },
+    (_, index) => ymd(monthDate(monthYear, monthIndex, index + 1)),
+  );
+  const selectedInMonth = monthDates.filter(date => selectedDates.has(date)).length;
   const total = data?.total ?? 0;
   const transactions = data?.transactions ?? [];
   const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -83,6 +153,32 @@ export default function Transactions() {
   useEffect(() => {
     if (!isAuthenticated) setLocation("/login");
   }, [isAuthenticated, setLocation]);
+
+  function toggleDate(date: string) {
+    setPage(0);
+    setSelectedDates(previous => {
+      const next = new Set(previous);
+      if (next.has(date)) next.delete(date);
+      else next.add(date);
+      return next;
+    });
+  }
+
+  function updateCalendarMonth(delta: number) {
+    setCalendarMonth(current => monthDate(current.getUTCFullYear(), current.getUTCMonth() + delta));
+  }
+
+  function selectDisplayedMonth(select: boolean) {
+    setPage(0);
+    setSelectedDates(previous => {
+      const next = new Set(previous);
+      for (const date of monthDates) {
+        if (select) next.add(date);
+        else next.delete(date);
+      }
+      return next;
+    });
+  }
 
   if (!isAuthenticated) return null;
 
@@ -106,63 +202,191 @@ export default function Transactions() {
           </div>
         </header>
 
-        <section className="flex justify-end">
-          <aside className="neumorphic flex w-full flex-col gap-4 p-4 sm:p-5 xl:max-w-[300px]" style={{ transform: "none" }}>
-            <div className="flex items-center gap-3">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#d7e5e8] text-[#315c62]">
-                <SlidersHorizontal className="h-4 w-4" />
-              </div>
-              <div>
-                <h2 className="text-base font-bold text-foreground">Ledger scope</h2>
-                <p className="text-xs text-muted-foreground">Narrow the activity feed</p>
-              </div>
-            </div>
-            <label htmlFor="transaction-station-filter" className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">
-              Station
-            </label>
-            <div className="relative">
-              <MapPin className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-primary" />
-              <select
-                id="transaction-station-filter"
-                value={stationId === undefined ? "" : String(stationId)}
-                onChange={event => {
-                  setStationId(event.target.value ? Number(event.target.value) : undefined);
-                  setPage(0);
-                }}
-                data-testid="select-transaction-station"
-                className="h-11 w-full appearance-none rounded-xl border border-border/70 bg-background pl-10 pr-9 text-sm font-semibold outline-none"
+        <section className="flex flex-wrap items-center justify-end gap-3">
+          <Popover open={stationMenuOpen} onOpenChange={setStationMenuOpen}>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                aria-label={`Filter by station. Current selection: ${selectedStationName}`}
+                data-testid="button-transaction-station-menu"
+                className="h-10 max-w-full rounded-xl px-3"
               >
-                <option value="">All stations</option>
-                {stations.map(station => <option key={station.id} value={station.id}>{station.name}</option>)}
-              </select>
-              <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            </div>
-            {stationsLoading ? (
-              <Skeleton className="h-4 w-40" />
-            ) : stationsError ? (
-              <div className="flex items-center justify-between gap-2 rounded-lg bg-destructive/5 px-3 py-2 text-xs text-destructive">
-                <span>Station list unavailable</span>
-                <button type="button" onClick={() => void refetchStations()} data-testid="button-retry-stations" className="font-bold underline">Retry</button>
+                <Menu className="h-4 w-4 text-primary" />
+                <span>Station</span>
+                <span className="max-w-[150px] truncate font-semibold">{selectedStationName}</span>
+                <ChevronDown className="h-4 w-4 text-muted-foreground" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              side="bottom"
+              data-testid="menu-transaction-station"
+              className="w-[300px] max-w-[calc(100vw-2rem)] p-2"
+            >
+              <div className="px-2 pb-2 pt-1">
+                <h2 className="text-sm font-bold text-foreground">Choose station</h2>
+                <p className="mt-0.5 text-xs text-muted-foreground">Only stations assigned to your account are available.</p>
               </div>
-            ) : (
-              <p className="text-xs leading-relaxed text-muted-foreground">
-                Viewing <span className="font-semibold text-foreground">{selectedStationName}</span>. Access is limited to stations assigned to your account.
-              </p>
-            )}
-            <div className="mt-auto rounded-xl border border-border/60 bg-background/55 p-3">
-              <div className="flex items-center justify-between gap-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                <span>Current query</span>
-                <span className="h-1.5 w-1.5 rounded-full bg-[#4d8c79]" />
+              <div className="max-h-64 space-y-1 overflow-y-auto">
+                <button
+                  type="button"
+                  aria-pressed={stationId === undefined}
+                  onClick={() => {
+                    setStationId(undefined);
+                    setPage(0);
+                    setStationMenuOpen(false);
+                  }}
+                  data-testid="option-transaction-station-all"
+                  className="flex min-h-10 w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold hover:bg-muted"
+                >
+                  All stations
+                  <Check className={`h-4 w-4 text-primary ${stationId === undefined ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />
+                </button>
+                {stationsLoading ? (
+                  <div className="space-y-2 p-2">
+                    <Skeleton className="h-8 w-full" />
+                    <Skeleton className="h-8 w-full" />
+                  </div>
+                ) : stationsError ? (
+                  <div className="flex items-center justify-between gap-2 rounded-lg bg-destructive/5 px-3 py-2 text-xs text-destructive">
+                    <span>Station list unavailable</span>
+                    <button type="button" onClick={() => void refetchStations()} data-testid="button-retry-stations" className="font-bold underline">Retry</button>
+                  </div>
+                ) : stations.map(station => (
+                  <button
+                    key={station.id}
+                    type="button"
+                    aria-pressed={stationId === station.id}
+                    onClick={() => {
+                      setStationId(station.id);
+                      setPage(0);
+                      setStationMenuOpen(false);
+                    }}
+                    data-testid={`option-transaction-station-${station.id}`}
+                    className="flex min-h-10 w-full items-center justify-between gap-3 rounded-lg px-3 text-left text-sm hover:bg-muted"
+                  >
+                    <span className="truncate">{station.name}</span>
+                    <Check className={`h-4 w-4 shrink-0 text-primary ${stationId === station.id ? "opacity-100" : "opacity-0"}`} aria-hidden="true" />
+                  </button>
+                ))}
               </div>
-              <div className="mt-2 flex items-center gap-2 text-xs font-semibold text-foreground">
-                <Activity className="h-3.5 w-3.5 text-primary" />
-                All business dates
+            </PopoverContent>
+          </Popover>
+
+          <Popover>
+            <PopoverTrigger asChild>
+              <Button
+                type="button"
+                variant="outline"
+                aria-label={`Custom date filter. ${selectedDates.size === 0 ? "All dates" : `${selectedDates.size} selected`}`}
+                data-testid="button-transaction-date-menu"
+                className="h-10 rounded-xl px-3"
+              >
+                <Menu className="h-4 w-4 text-primary" />
+                <span>Custom date</span>
+                <span className="text-xs font-semibold text-muted-foreground">
+                  {selectedDates.size === 0 ? "All dates" : `${selectedDates.size} selected`}
+                </span>
+                <ChevronDown className="h-4 w-4 text-muted-foreground" />
+              </Button>
+            </PopoverTrigger>
+            <PopoverContent
+              align="end"
+              side="bottom"
+              data-testid="menu-transaction-custom-date"
+              className="w-[350px] max-w-[calc(100vw-2rem)] p-3"
+            >
+              <div className="mb-2 flex items-center gap-2">
+                <CalendarDays className="h-4 w-4 text-primary" />
+                <div>
+                  <h2 className="text-sm font-bold text-foreground">Custom business dates</h2>
+                  <p className="text-[11px] text-muted-foreground">Choose one or more dates</p>
+                </div>
               </div>
-              <div className="mt-1 flex items-center gap-2 truncate text-xs text-muted-foreground">
-                <MapPin className="h-3.5 w-3.5 shrink-0" />{selectedStationName}
+              <div className="mb-2 flex items-center justify-between">
+                <button
+                  type="button"
+                  aria-label="Previous month"
+                  onClick={() => updateCalendarMonth(-1)}
+                  data-testid="button-calendar-previous-month"
+                  className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                ><ChevronLeft className="h-4 w-4" /></button>
+                <div className="text-center">
+                  <h3 className="text-sm font-bold text-foreground" data-testid="text-calendar-month">{monthLabel}</h3>
+                  <p className="text-[10px] text-muted-foreground">{selectedInMonth} selected this month</p>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Next month"
+                  onClick={() => updateCalendarMonth(1)}
+                  data-testid="button-calendar-next-month"
+                  className="grid h-8 w-8 place-items-center rounded-lg text-muted-foreground hover:bg-muted hover:text-foreground"
+                ><ChevronRight className="h-4 w-4" /></button>
               </div>
-            </div>
-          </aside>
+              <div className="grid grid-cols-7 gap-1">
+                {["S", "M", "T", "W", "T", "F", "S"].map((weekday, index) => (
+                  <div key={`${weekday}-${index}`} className="grid h-7 place-items-center text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
+                    {weekday}
+                  </div>
+                ))}
+                {calendarCells.map((date, index) => {
+                  if (!date) return <div key={`blank-${index}`} aria-hidden="true" className="h-8" />;
+                  const selected = selectedDates.has(date);
+                  const isToday = date === initialToday;
+                  return (
+                    <button
+                      key={date}
+                      type="button"
+                      aria-label={`${formatBusinessDate(date, { weekday: "long", month: "long", day: "numeric", year: "numeric" })}${selected ? ", selected" : ""}`}
+                      aria-pressed={selected}
+                      onClick={() => toggleDate(date)}
+                      data-testid={`button-business-date-${date}`}
+                      className={`relative grid h-8 place-items-center rounded-lg text-xs font-semibold transition-colors ${
+                        selected
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-foreground hover:bg-primary/10"
+                      } ${isToday && !selected ? "ring-1 ring-primary/45" : ""}`}
+                    >
+                      {Number(date.slice(-2))}
+                      {isToday && <span className={`absolute bottom-0.5 h-1 w-1 rounded-full ${selected ? "bg-primary-foreground" : "bg-primary"}`} />}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-2 flex items-center justify-end gap-1 border-t border-border/50 pt-2">
+                <button
+                  type="button"
+                  onClick={() => selectDisplayedMonth(true)}
+                  aria-label={`Select all dates in ${monthLabel}`}
+                  data-testid="button-select-all-dates"
+                  className="rounded-lg px-2 py-1.5 text-xs font-bold text-primary hover:bg-primary/10"
+                >Select all</button>
+                <button
+                  type="button"
+                  onClick={() => selectDisplayedMonth(false)}
+                  aria-label={`Unselect all dates in ${monthLabel}`}
+                  data-testid="button-unselect-all-dates"
+                  className="rounded-lg px-2 py-1.5 text-xs font-bold text-muted-foreground hover:bg-muted"
+                >Unselect all</button>
+              </div>
+              <div className="mt-2 flex items-center justify-between gap-2 border-t border-border/50 pt-2 text-[11px] text-muted-foreground">
+                <span data-testid="text-selected-transaction-dates">
+                  {selectedDates.size === 0
+                    ? "No dates selected · showing all available dates"
+                    : `${selectedDates.size} date${selectedDates.size === 1 ? "" : "s"} selected`}
+                </span>
+                {selectedDates.size > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => { setSelectedDates(new Set()); setPage(0); }}
+                    data-testid="button-clear-date-selection"
+                    className="font-semibold text-primary hover:underline"
+                  >Clear dates</button>
+                )}
+              </div>
+            </PopoverContent>
+          </Popover>
         </section>
 
         <section className="neumorphic overflow-hidden" style={{ transform: "none" }}>
@@ -208,14 +432,14 @@ export default function Transactions() {
               <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-muted text-muted-foreground"><Users className="h-5 w-5" /></div>
               <h3 className="font-bold text-foreground">No transactions found</h3>
               <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                {stationId === undefined
-                  ? "There is no transaction activity yet."
-                  : `No activity matches ${selectedStationName}.`}
+                {selectedDates.size > 0 || stationId !== undefined
+                  ? "No activity matches the selected date and station filters."
+                  : "There is no transaction activity yet."}
               </p>
-              {stationId !== undefined && (
+              {(selectedDates.size > 0 || stationId !== undefined) && (
                 <button
                   type="button"
-                  onClick={() => { setStationId(undefined); setPage(0); }}
+                  onClick={() => { setSelectedDates(new Set()); setStationId(undefined); setPage(0); }}
                   data-testid="button-reset-transaction-filters"
                   className="mt-4 rounded-xl border border-border bg-card px-4 py-2 text-sm font-bold text-foreground hover:bg-muted"
                 >Reset filters</button>
