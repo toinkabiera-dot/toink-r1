@@ -46,7 +46,7 @@ export function NotificationCenter() {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!r.ok) return;
-      const { items } = (await r.json()) as { items: FeedItem[] };
+      const { items } = (await r.json()) as { items: NotificationFeedItem[] };
       const clearedId = getStoredNotificationId(NOTIFICATION_CLEARED_THROUGH_KEY);
       const visible = (items ?? []).filter(n => n.id > clearedId);
       setNotifications(visible);
@@ -216,7 +216,7 @@ export function NotificationCenter() {
       {popup && (
         <div className="fixed top-16 right-4 z-50 w-72 neumorphic rounded-2xl p-4 shadow-2xl">
           <div className="flex items-start gap-2.5">
-            <span className="text-xl leading-none mt-0.5">{eventEmoji(popup.type)}</span>
+            <span className="text-xl leading-none mt-0.5">{notificationEmoji(popup.type)}</span>
             <div className="flex-1 min-w-0">
               <p className="font-bold text-sm text-foreground leading-tight">{popup.title}</p>
               <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{popup.body}</p>
