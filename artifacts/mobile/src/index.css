@@ -272,6 +272,10 @@ button::before,
   box-shadow: inset 1px 1px 0 var(--neo-bevel-light), inset -1px -1px 0 var(--neo-bevel-dark);
 }
 
+.fuel-level-edit-control::before {
+  display: none;
+}
+
 .primary-glow {
   box-shadow: var(--shadow-sm);
 }
