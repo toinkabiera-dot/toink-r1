@@ -286,6 +286,21 @@ router.post(
     if (!bucket) {
       return res.status(503).json({ error: "Firebase media storage is unavailable." });
     }
+    try {
+      const [bucketExists] = await bucket.exists();
+      if (!bucketExists) {
+        return res.status(503).json({
+          error:
+            "The configured Firebase Storage bucket was not found. Create a Storage bucket in this Firebase project, or set VITE_FIREBASE_STORAGE_BUCKET to the exact name of an existing bucket, then retry.",
+        });
+      }
+    } catch (error) {
+      logger.error({ err: error }, "Firebase Storage bucket preflight failed");
+      return res.status(503).json({
+        error:
+          "Firebase Storage could not access the configured bucket. Check that the bucket exists and the Firebase service account has Storage access.",
+      });
+    }
 
     const mediaKey = `social-posts/${randomUUID()}.${supported.extension}`;
     const file = bucket.file(mediaKey);
@@ -325,6 +340,22 @@ router.post(
       await file.delete({ ignoreNotFound: true }).catch(() => {});
       if (bytesWritten > MAX_MEDIA_BYTES) {
         return res.status(413).json({ error: "Media files must be 100 MB or smaller." });
+      }
+      const errorCode =
+        error && typeof error === "object" && "code" in error
+          ? Number((error as { code?: unknown }).code)
+          : undefined;
+      if (errorCode === 404) {
+        return res.status(503).json({
+          error:
+            "The configured Firebase Storage bucket was not found. Create a Storage bucket in this Firebase project, or set VITE_FIREBASE_STORAGE_BUCKET to the exact name of an existing bucket, then retry.",
+        });
+      }
+      if (errorCode === 403) {
+        return res.status(503).json({
+          error:
+            "Firebase Storage denied this upload. Check that the Firebase service account has permission to write to the configured bucket.",
+        });
       }
       logger.error({ err: error }, "Social post media upload failed");
       return res.status(500).json({ error: "Media upload failed. Please try again." });
