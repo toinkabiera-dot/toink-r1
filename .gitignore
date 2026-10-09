@@ -7,6 +7,9 @@ out-tsc
 *.tsbuildinfo
 .expo
 .expo-shared
+android-wrappers/.gradle/
+android-wrappers/**/build/
+android-wrappers/local.properties
 
 # dependencies
 node_modules
