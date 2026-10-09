@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  LayoutDashboard, Store, Users, BarChart3, Bell, Settings, Zap, Gift,
+  LayoutDashboard, Store, Users, BarChart3, Bell, Settings, Zap, Gift, ReceiptText,
   Smartphone, UserCog, Gauge, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu, Newspaper,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -49,6 +49,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/stations",  label: "Stations",  icon: Store },
     { href: "/customers", label: "Customers", icon: Users },
+    { href: "/transactions", label: "Transactions", icon: ReceiptText },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
     { href: "/notifications", label: "Notifications", icon: Bell, masterOnly: true },
   ];
@@ -411,6 +412,7 @@ export function Layout({ children }: LayoutProps) {
               { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, isAccount: false },
               { href: "/stations",  label: "Stations",  icon: Store,           isAccount: false },
               { href: "/customers", label: "Customers", icon: Users,           isAccount: false },
+              { href: "/transactions", label: "Transactions", icon: ReceiptText, isAccount: false },
               { href: "/analytics", label: "Analytics", icon: BarChart3,       isAccount: false },
               ...(isMaster
                 ? [{ href: "__notifications__", label: "Notifications", icon: Bell, isAccount: false }]

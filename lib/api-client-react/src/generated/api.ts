@@ -2274,7 +2274,7 @@ export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminD
 
 
 
-export const getListAdminTransactionsUrl = (params: ListAdminTransactionsParams,) => {
+export const getListAdminTransactionsUrl = (params?: ListAdminTransactionsParams,) => {
   const normalizedParams = new URLSearchParams();
 
   Object.entries(params || {}).forEach(([key, value]) => {
@@ -2293,7 +2293,7 @@ export const getListAdminTransactionsUrl = (params: ListAdminTransactionsParams,
  * Returns transaction details filtered by selected business dates and optional station, with pagination.
  * @summary Search admin transaction history
  */
-export const listAdminTransactions = async (params: ListAdminTransactionsParams, options?: RequestInit): Promise<AdminTransactionSearchResponse> => {
+export const listAdminTransactions = async (params?: ListAdminTransactionsParams, options?: RequestInit): Promise<AdminTransactionSearchResponse> => {
 
   return customFetch<AdminTransactionSearchResponse>(getListAdminTransactionsUrl(params),
   {
@@ -2315,7 +2315,7 @@ export const getListAdminTransactionsQueryKey = (params?: ListAdminTransactionsP
     }
 
 
-export const getListAdminTransactionsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminTransactions>>, TError = ErrorType<ErrorResponse>>(params: ListAdminTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+export const getListAdminTransactionsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminTransactions>>, TError = ErrorType<ErrorResponse>>(params?: ListAdminTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 ) => {
 
 const {query: queryOptions, request: requestOptions} = options ?? {};
@@ -2342,7 +2342,7 @@ export type ListAdminTransactionsQueryError = ErrorType<ErrorResponse>
  */
 
 export function useListAdminTransactions<TData = Awaited<ReturnType<typeof listAdminTransactions>>, TError = ErrorType<ErrorResponse>>(
- params: ListAdminTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+ params?: ListAdminTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
 
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 

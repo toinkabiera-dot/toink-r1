@@ -763,11 +763,10 @@ paths:
             minimum: 1
         - name: dates
           in: query
-          required: true
-          description: Comma-separated Philippines business dates (YYYY-MM-DD); discontiguous dates are supported.
+          description: Comma-separated Philippines business dates (YYYY-MM-DD); discontiguous dates are supported. Omit or leave empty to include all dates.
           schema:
             type: string
-            minLength: 10
+            minLength: 0
             maxLength: 4026
         - name: limit
           in: query

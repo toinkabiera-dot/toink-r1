@@ -1028,7 +1028,7 @@ export default function Dashboard() {
               <>
                 <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" compactOnMobile onClick={() => setLocation("/stations")} />
                 <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-green-500" compactOnMobile onClick={() => setLocation("/customers")} />
-                <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" compactOnMobile />
+                <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" compactOnMobile onClick={() => setLocation("/transactions")} />
                 <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" compactOnMobile />
                 <KpiCard title="Redeem"                value="—"                                 icon={TrendingDown} color="text-red-500" compactOnMobile />
                 <KpiCard title="Approve"               value="—"                                 icon={Check}        color="text-green-500" compactOnMobile />
@@ -1202,7 +1202,8 @@ function KpiCard({ title, value, icon: Icon, color, compactOnMobile = false, onC
       <button
         type="button"
         onClick={onClick}
-        aria-label={`${title}: ${display}. View stations`}
+        aria-label={`${title}: ${display}. View ${title.toLowerCase()}`}
+        data-testid={`card-dashboard-${title.toLowerCase().replace(/\s+/g, "-")}`}
         className={`${className} cursor-pointer text-left text-inherit transition-shadow hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2`}
       >
         {content}

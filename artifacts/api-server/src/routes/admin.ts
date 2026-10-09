@@ -711,18 +711,19 @@ router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Pro
   }
 
   const { stationId, dates: datesParam, limit, offset } = parsedQuery.data;
-  const requestedDates = [...new Set(datesParam.split(",").map(date => date.trim()))].sort();
+  const requestedDates = datesParam?.trim()
+    ? [...new Set(datesParam.split(",").map(date => date.trim()))].sort()
+    : [];
   const validDate = (date: string) => {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
     const parsed = new Date(`${date}T00:00:00.000Z`);
     return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
   };
   if (
-    requestedDates.length === 0 ||
     requestedDates.length > 366 ||
     requestedDates.some(date => !validDate(date))
   ) {
-    res.status(400).json({ error: "Choose between 1 and 366 valid business dates" });
+    res.status(400).json({ error: "Choose up to 366 valid business dates" });
     return;
   }
 
@@ -732,21 +733,23 @@ router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Pro
     return;
   }
 
-  const dateIntervals = requestedDates.map(date => businessDayBounds(date));
-  const mergedIntervals: { start: Date; end: Date }[] = [];
-  for (const interval of dateIntervals) {
-    const previous = mergedIntervals[mergedIntervals.length - 1];
-    if (previous && previous.end.getTime() + 1 === interval.start.getTime()) {
-      previous.end = interval.end;
-    } else {
-      mergedIntervals.push({ ...interval });
+  const conditions = [];
+  if (requestedDates.length > 0) {
+    const dateIntervals = requestedDates.map(date => businessDayBounds(date));
+    const mergedIntervals: { start: Date; end: Date }[] = [];
+    for (const interval of dateIntervals) {
+      const previous = mergedIntervals[mergedIntervals.length - 1];
+      if (previous && previous.end.getTime() + 1 === interval.start.getTime()) {
+        previous.end = interval.end;
+      } else {
+        mergedIntervals.push({ ...interval });
+      }
     }
+    const dateConditions = mergedIntervals.map(({ start, end }) =>
+      and(gte(transactionsTable.createdAt, start), lte(transactionsTable.createdAt, end))
+    );
+    conditions.push(or(...dateConditions)!);
   }
-
-  const dateConditions = mergedIntervals.map(({ start, end }) =>
-    and(gte(transactionsTable.createdAt, start), lte(transactionsTable.createdAt, end))
-  );
-  const conditions = [or(...dateConditions)!];
   if (stationId !== undefined) conditions.push(eq(transactionsTable.stationId, stationId));
   if (req.admin?.accountType !== "master") {
     conditions.push(inArray(transactionsTable.stationId, allowedStations));

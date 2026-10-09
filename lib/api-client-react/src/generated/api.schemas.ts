@@ -684,11 +684,11 @@ export type ListAdminTransactionsParams = {
  */
 stationId?: number;
 /**
- * Comma-separated Philippines business dates (YYYY-MM-DD); discontiguous dates are supported.
- * @minLength 10
+ * Comma-separated Philippines business dates (YYYY-MM-DD); discontiguous dates are supported. Omit or leave empty to include all dates.
+ * @minLength 0
  * @maxLength 4026
  */
-dates: string;
+dates?: string;
 /**
  * @minimum 1
  * @maximum 100

@@ -638,7 +638,7 @@ export const GetAdminDashboardResponse = zod.object({
  * @summary Search admin transaction history
  */
 
-export const listAdminTransactionsQueryDatesMin = 10;
+export const listAdminTransactionsQueryDatesMin = 0;
 export const listAdminTransactionsQueryDatesMax = 4026;
 
 export const listAdminTransactionsQueryLimitDefault = 50;
@@ -651,7 +651,7 @@ export const listAdminTransactionsQueryOffsetMin = 0;
 
 export const ListAdminTransactionsQueryParams = zod.object({
   "stationId": zod.coerce.number().min(1).optional(),
-  "dates": zod.coerce.string().min(listAdminTransactionsQueryDatesMin).max(listAdminTransactionsQueryDatesMax).describe('Comma-separated Philippines business dates (YYYY-MM-DD); discontiguous dates are supported.'),
+  "dates": zod.coerce.string().min(listAdminTransactionsQueryDatesMin).max(listAdminTransactionsQueryDatesMax).optional().describe('Comma-separated Philippines business dates (YYYY-MM-DD); discontiguous dates are supported. Omit or leave empty to include all dates.'),
   "limit": zod.coerce.number().min(1).max(listAdminTransactionsQueryLimitMax).default(listAdminTransactionsQueryLimitDefault),
   "offset": zod.coerce.number().min(listAdminTransactionsQueryOffsetMin).default(listAdminTransactionsQueryOffsetDefault)
 })
