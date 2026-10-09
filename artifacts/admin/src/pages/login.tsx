@@ -86,7 +86,7 @@ export default function Login() {
   return (
     <div className="login-shell min-h-screen bg-background flex flex-col items-center justify-center p-4">
       <div className="login-card w-full max-w-md neumorphic p-8 md:p-12 flex flex-col items-center">
-        <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-20 h-20 object-contain drop-shadow-md mb-6" />
+        <img src="/admin/r1-login-logo.png" alt="R1 Loyalty" className="w-20 h-20 object-contain drop-shadow-md mb-6" />
         
         <div className="w-full text-center mb-8">
           <p className="text-[10px] font-bold uppercase tracking-[.22em] text-primary mb-2">R1 Loyalty · Operations</p>
