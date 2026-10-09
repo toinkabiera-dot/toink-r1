@@ -1049,7 +1049,7 @@ export default function Customers() {
 
                       {/* Phone */}
                       <td className={tdClass}>
-                        <span className="font-mono text-foreground text-[10px]">{customer.phone}</span>
+                        <span className="font-mono text-foreground text-[14px]">{customer.phone}</span>
                       </td>
 
                       {/* Customer Name */}
