@@ -1,13 +1,14 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
 import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
-import { db, customersTable, transactionsTable, staffTable, pointRatesTable } from "@workspace/db";
+import { db, customersTable, earnApprovalsTable, transactionsTable, staffTable, pointRatesTable } from "@workspace/db";
 import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
 import { requireStation } from "../middleware/requireStation";
 import { sendPushNotification } from "../lib/fcm";
 import { truncatePoints } from "../lib/points";
 
 const router = Router();
+const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
 
 async function calcPoints(fuelType: string, amount: number): Promise<number> {
   // Use live rates from DB; fall back to defaults if not seeded yet
@@ -34,8 +35,7 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   const stationId = req.verifiedStation!.stationId;
   const { staffId, fuelType, amount } = parsed.data;
 
-  // Offline-sync duplicate protection: if client supplies an idempotencyKey,
-  // return the existing transaction instead of inserting a duplicate.
+  // Offline retries must return the original transaction or pending approval.
   const idempotencyKey = typeof req.body.idempotencyKey === "string" && req.body.idempotencyKey.trim()
     ? req.body.idempotencyKey.trim()
     : null;
@@ -58,24 +58,137 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
           staffName: staffRow[0]?.fullName ?? null,
         },
         newBalance: existing[0].balanceAfter,
+        pendingApproval: false,
+        approvalId: null,
+        pointsPending: null,
         deduplicated: true,
       });
+    }
+
+    const [existingApproval] = await db
+      .select()
+      .from(earnApprovalsTable)
+      .where(eq(earnApprovalsTable.idempotencyKey, idempotencyKey))
+      .limit(1);
+    if (existingApproval) {
+      if (existingApproval.status === "rejected") {
+        return res.status(409).json({ error: "This earn request was rejected and cannot be retried with the same key" });
+      }
+      if (existingApproval.status === "pending") {
+        const [customer] = await db
+          .select({ points: customersTable.points })
+          .from(customersTable)
+          .where(eq(customersTable.id, customerId))
+          .limit(1);
+        return res.json({
+          transaction: null,
+          newBalance: customer?.points ?? 0,
+          pendingApproval: true,
+          approvalId: existingApproval.id,
+          pointsPending: existingApproval.pointsEarned,
+          deduplicated: true,
+        });
+      }
+      if (existingApproval.transactionId) {
+        const [transaction] = await db
+          .select()
+          .from(transactionsTable)
+          .where(eq(transactionsTable.id, existingApproval.transactionId))
+          .limit(1);
+        const [cust] = await db.select().from(customersTable).where(eq(customersTable.id, customerId)).limit(1);
+        const [staffRow] = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
+        return res.json({
+          transaction: transaction ? {
+            ...transaction,
+            customerName: cust?.fullName ?? null,
+            customerPhone: cust?.phone ?? null,
+            customerQrCode: cust?.qrCode ?? null,
+            staffName: staffRow?.fullName ?? null,
+          } : null,
+          newBalance: transaction?.balanceAfter ?? cust?.points ?? 0,
+          pendingApproval: false,
+          approvalId: existingApproval.id,
+          pointsPending: null,
+          deduplicated: true,
+        });
+      }
     }
   }
 
   const pointsEarned = await calcPoints(fuelType, amount);
+  const submittedAt = new Date();
+  const duplicateCutoff = new Date(submittedAt.getTime() - DUPLICATE_WINDOW_MS);
   const earned = await db.transaction(async (tx) => {
-    // The relative update obtains a row lock and returns the post-update balance.
-    // This serializes earn, redeem, and master transaction reversal operations.
+    // Serialize earns for a customer before checking recent activity, so two
+    // simultaneous matching requests cannot both bypass the approval queue.
     const [customer] = await tx
+      .select()
+      .from(customersTable)
+      .where(eq(customersTable.id, customerId))
+      .for("update")
+      .limit(1);
+    if (!customer) return { kind: "not_found" as const };
+
+    const matchConditions = [
+      eq(transactionsTable.customerId, customerId),
+      eq(transactionsTable.stationId, stationId),
+      eq(transactionsTable.staffId, staffId),
+      eq(transactionsTable.type, "earn"),
+      eq(transactionsTable.fuelType, fuelType),
+      eq(transactionsTable.amount, amount),
+      gte(transactionsTable.createdAt, duplicateCutoff),
+    ];
+    const [matchedTransaction] = await tx
+      .select({ id: transactionsTable.id })
+      .from(transactionsTable)
+      .where(and(...matchConditions))
+      .orderBy(desc(transactionsTable.createdAt))
+      .limit(1);
+
+    const [matchedApproval] = matchedTransaction ? [] : await tx
+      .select({ id: earnApprovalsTable.id })
+      .from(earnApprovalsTable)
+      .where(and(
+        eq(earnApprovalsTable.customerId, customerId),
+        eq(earnApprovalsTable.stationId, stationId),
+        eq(earnApprovalsTable.staffId, staffId),
+        eq(earnApprovalsTable.fuelType, fuelType),
+        eq(earnApprovalsTable.amount, amount),
+        eq(earnApprovalsTable.status, "pending"),
+        gte(earnApprovalsTable.createdAt, duplicateCutoff),
+      ))
+      .orderBy(desc(earnApprovalsTable.createdAt))
+      .limit(1);
+
+    if (matchedTransaction || matchedApproval) {
+      const [approval] = await tx.insert(earnApprovalsTable).values({
+        stationId,
+        customerId,
+        staffId,
+        fuelType,
+        amount,
+        pointsEarned,
+        idempotencyKey,
+        matchedTransactionId: matchedTransaction?.id ?? null,
+        matchedApprovalId: matchedApproval?.id ?? null,
+        createdAt: submittedAt,
+      }).returning();
+      return {
+        kind: "pending" as const,
+        customer,
+        approval,
+      };
+    }
+
+    const [updatedCustomer] = await tx
       .update(customersTable)
       .set({
         points: sql`trunc((${customersTable.points} + ${pointsEarned})::numeric, 3)::real`,
-        lastUpdatedDate: new Date(),
+        lastUpdatedDate: submittedAt,
       })
       .where(eq(customersTable.id, customerId))
       .returning();
-    if (!customer) return { kind: "not_found" as const };
+    if (!updatedCustomer) return { kind: "not_found" as const };
 
     const [transaction] = await tx.insert(transactionsTable).values({
       stationId,
@@ -85,14 +198,25 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
       fuelType,
       amount,
       pointsEarned,
-      balanceAfter: customer.points,
+      balanceAfter: updatedCustomer.points,
       idempotencyKey,
     }).returning();
 
-    return { kind: "earned" as const, customer, transaction };
+    return { kind: "earned" as const, customer: updatedCustomer, transaction };
   });
 
   if (earned.kind === "not_found") return res.status(404).json({ error: "Customer not found" });
+
+  if (earned.kind === "pending") {
+    return res.json({
+      transaction: null,
+      newBalance: earned.customer.points,
+      pendingApproval: true,
+      approvalId: earned.approval.id,
+      pointsPending: pointsEarned,
+    });
+  }
+
   const { customer, transaction } = earned;
 
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
@@ -106,6 +230,9 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
       staffName: staffRow[0]?.fullName ?? null,
     },
     newBalance: customer.points,
+    pendingApproval: false,
+    approvalId: null,
+    pointsPending: null,
   });
 });
 

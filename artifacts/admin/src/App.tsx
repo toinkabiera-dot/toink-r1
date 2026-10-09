@@ -21,6 +21,7 @@ import Subaccounts from "@/pages/subaccounts/index";
 import FuelLevelDashboard from "@/pages/fuel-level/index";
 import Posts from "@/pages/posts/index";
 import Transactions from "@/pages/transactions/index";
+import EarnApprovals from "@/pages/approvals/index";
 import {
   getAdminAccessToken,
   getAdminRefreshToken,
@@ -103,6 +104,7 @@ function Router() {
       <Route path="/stations/:id" component={StationDetail} />
       <Route path="/customers" component={Customers} />
       <Route path="/transactions" component={Transactions} />
+      <Route path="/approvals" component={EarnApprovals} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/notifications" component={NotificationsPage} />
       <Route path="/point-rates" component={PointRates} />

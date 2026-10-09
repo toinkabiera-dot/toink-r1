@@ -443,11 +443,12 @@ export const EarnPointsBody = zod.object({
   "stationId": zod.number(),
   "staffId": zod.number(),
   "fuelType": zod.enum(['unleaded', 'diesel', 'premium']),
-  "amount": zod.number()
+  "amount": zod.number(),
+  "idempotencyKey": zod.string().uuid().optional()
 })
 
 export const EarnPointsResponse = zod.object({
-  "transaction": zod.object({
+  "transaction": zod.union([zod.object({
   "id": zod.number(),
   "stationId": zod.number(),
   "customerId": zod.number(),
@@ -462,8 +463,11 @@ export const EarnPointsResponse = zod.object({
   "pointsEarned": zod.number(),
   "balanceAfter": zod.number(),
   "createdAt": zod.coerce.date()
-}),
-  "newBalance": zod.number()
+}),zod.null()]),
+  "newBalance": zod.number(),
+  "pendingApproval": zod.boolean(),
+  "approvalId": zod.number().nullable(),
+  "pointsPending": zod.number().nullable()
 })
 
 
@@ -597,6 +601,7 @@ export const GetAdminDashboardResponse = zod.object({
   "totalTransactionsToday": zod.number(),
   "totalPointsIssued": zod.number(),
   "totalPointsRedeemed": zod.number(),
+  "pendingEarnApprovals": zod.number(),
   "transactionsByFuel": zod.array(zod.object({
   "fuelType": zod.string(),
   "count": zod.number(),
@@ -630,6 +635,157 @@ export const GetAdminDashboardResponse = zod.object({
   "balanceAfter": zod.number(),
   "createdAt": zod.coerce.date()
 })).optional()
+})
+
+
+/**
+ * @summary List duplicate earn approvals visible to the current admin
+ */
+export const listAdminEarnApprovalsQueryStatusDefault = `pending`;
+export const listAdminEarnApprovalsQueryLimitDefault = 100;
+export const listAdminEarnApprovalsQueryLimitMax = 100;
+
+
+
+export const ListAdminEarnApprovalsQueryParams = zod.object({
+  "status": zod.enum(['pending', 'approved', 'rejected', 'all']).default(listAdminEarnApprovalsQueryStatusDefault),
+  "limit": zod.coerce.number().min(1).max(listAdminEarnApprovalsQueryLimitMax).default(listAdminEarnApprovalsQueryLimitDefault)
+})
+
+export const ListAdminEarnApprovalsResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "stationName": zod.string(),
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "staffId": zod.number(),
+  "staffName": zod.string(),
+  "fuelType": zod.enum(['unleaded', 'diesel', 'premium']),
+  "amount": zod.number(),
+  "pointsEarned": zod.number(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "createdAt": zod.coerce.date(),
+  "matchedTransactionId": zod.number().nullable(),
+  "matchedApprovalId": zod.number().nullable(),
+  "transactionId": zod.number().nullable(),
+  "decidedAt": zod.coerce.date().nullable(),
+  "decidedById": zod.number().nullable(),
+  "decidedByUsername": zod.string().nullable(),
+  "decidedByName": zod.string().nullable(),
+  "decidedByType": zod.union([zod.literal('master'),zod.literal('sub'),zod.literal(null)]).nullable()
+})),
+  "pendingCount": zod.number(),
+  "total": zod.number()
+})
+
+
+/**
+ * @summary Approve a pending duplicate earn and award its points
+ */
+
+
+
+export const ApproveAdminEarnApprovalParams = zod.object({
+  "approvalId": zod.coerce.number().min(1)
+})
+
+export const ApproveAdminEarnApprovalResponse = zod.object({
+  "approval": zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "stationName": zod.string(),
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "staffId": zod.number(),
+  "staffName": zod.string(),
+  "fuelType": zod.enum(['unleaded', 'diesel', 'premium']),
+  "amount": zod.number(),
+  "pointsEarned": zod.number(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "createdAt": zod.coerce.date(),
+  "matchedTransactionId": zod.number().nullable(),
+  "matchedApprovalId": zod.number().nullable(),
+  "transactionId": zod.number().nullable(),
+  "decidedAt": zod.coerce.date().nullable(),
+  "decidedById": zod.number().nullable(),
+  "decidedByUsername": zod.string().nullable(),
+  "decidedByName": zod.string().nullable(),
+  "decidedByType": zod.union([zod.literal('master'),zod.literal('sub'),zod.literal(null)]).nullable()
+}),
+  "transaction": zod.union([zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "customerId": zod.number(),
+  "customerName": zod.string().nullish(),
+  "customerPhone": zod.string().nullish(),
+  "customerQrCode": zod.string().nullish(),
+  "staffId": zod.number(),
+  "staffName": zod.string().nullish(),
+  "type": zod.enum(['earn', 'redeem']),
+  "fuelType": zod.string().nullish(),
+  "amount": zod.number().nullish(),
+  "pointsEarned": zod.number(),
+  "balanceAfter": zod.number(),
+  "createdAt": zod.coerce.date()
+}),zod.null()]),
+  "newBalance": zod.number()
+})
+
+
+/**
+ * @summary Reject a pending duplicate earn without awarding points
+ */
+
+
+
+export const RejectAdminEarnApprovalParams = zod.object({
+  "approvalId": zod.coerce.number().min(1)
+})
+
+export const RejectAdminEarnApprovalResponse = zod.object({
+  "approval": zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "stationName": zod.string(),
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "staffId": zod.number(),
+  "staffName": zod.string(),
+  "fuelType": zod.enum(['unleaded', 'diesel', 'premium']),
+  "amount": zod.number(),
+  "pointsEarned": zod.number(),
+  "status": zod.enum(['pending', 'approved', 'rejected']),
+  "createdAt": zod.coerce.date(),
+  "matchedTransactionId": zod.number().nullable(),
+  "matchedApprovalId": zod.number().nullable(),
+  "transactionId": zod.number().nullable(),
+  "decidedAt": zod.coerce.date().nullable(),
+  "decidedById": zod.number().nullable(),
+  "decidedByUsername": zod.string().nullable(),
+  "decidedByName": zod.string().nullable(),
+  "decidedByType": zod.union([zod.literal('master'),zod.literal('sub'),zod.literal(null)]).nullable()
+}),
+  "transaction": zod.union([zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "customerId": zod.number(),
+  "customerName": zod.string().nullish(),
+  "customerPhone": zod.string().nullish(),
+  "customerQrCode": zod.string().nullish(),
+  "staffId": zod.number(),
+  "staffName": zod.string().nullish(),
+  "type": zod.enum(['earn', 'redeem']),
+  "fuelType": zod.string().nullish(),
+  "amount": zod.number().nullish(),
+  "pointsEarned": zod.number(),
+  "balanceAfter": zod.number(),
+  "createdAt": zod.coerce.date()
+}),zod.null()]),
+  "newBalance": zod.number()
 })
 
 

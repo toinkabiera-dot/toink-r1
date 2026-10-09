@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  LayoutDashboard, Store, Users, BarChart3, Bell, Settings, Zap, Gift, ReceiptText,
+  LayoutDashboard, Store, Users, BarChart3, Bell, Settings, Zap, Gift, ReceiptText, ClipboardCheck,
   Smartphone, UserCog, Gauge, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu, Newspaper,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -50,6 +50,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/stations",  label: "Stations",  icon: Store },
     { href: "/customers", label: "Customers", icon: Users },
     { href: "/transactions", label: "Transactions", icon: ReceiptText },
+    { href: "/approvals", label: "Approvals", icon: ClipboardCheck },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
     { href: "/notifications", label: "Notifications", icon: Bell, masterOnly: true },
   ];

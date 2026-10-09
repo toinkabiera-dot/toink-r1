@@ -298,6 +298,7 @@ export interface EarnInput {
   staffId: number;
   fuelType: EarnInputFuelType;
   amount: number;
+  idempotencyKey?: string;
 }
 
 export interface RedeemInput {
@@ -342,6 +343,89 @@ export interface TransactionResult {
   newBalance: number;
 }
 
+export interface EarnPointsResponse {
+  transaction: Transaction | null;
+  newBalance: number;
+  pendingApproval: boolean;
+  /** @nullable */
+  approvalId: number | null;
+  /** @nullable */
+  pointsPending: number | null;
+}
+
+export type AdminEarnApprovalFuelType = typeof AdminEarnApprovalFuelType[keyof typeof AdminEarnApprovalFuelType];
+
+
+export const AdminEarnApprovalFuelType = {
+  unleaded: 'unleaded',
+  diesel: 'diesel',
+  premium: 'premium',
+} as const;
+
+export type AdminEarnApprovalStatus = typeof AdminEarnApprovalStatus[keyof typeof AdminEarnApprovalStatus];
+
+
+export const AdminEarnApprovalStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+} as const;
+
+/**
+ * @nullable
+ */
+export type AdminEarnApprovalDecidedByType = typeof AdminEarnApprovalDecidedByType[keyof typeof AdminEarnApprovalDecidedByType] | null;
+
+
+export const AdminEarnApprovalDecidedByType = {
+  master: 'master',
+  sub: 'sub',
+} as const;
+
+export interface AdminEarnApproval {
+  id: number;
+  stationId: number;
+  stationName: string;
+  customerId: number;
+  customerName: string;
+  customerPhone: string;
+  staffId: number;
+  staffName: string;
+  fuelType: AdminEarnApprovalFuelType;
+  amount: number;
+  pointsEarned: number;
+  status: AdminEarnApprovalStatus;
+  createdAt: string;
+  /** @nullable */
+  matchedTransactionId: number | null;
+  /** @nullable */
+  matchedApprovalId: number | null;
+  /** @nullable */
+  transactionId: number | null;
+  /** @nullable */
+  decidedAt: string | null;
+  /** @nullable */
+  decidedById: number | null;
+  /** @nullable */
+  decidedByUsername: string | null;
+  /** @nullable */
+  decidedByName: string | null;
+  /** @nullable */
+  decidedByType: AdminEarnApprovalDecidedByType;
+}
+
+export interface AdminEarnApprovalListResponse {
+  items: AdminEarnApproval[];
+  pendingCount: number;
+  total: number;
+}
+
+export interface AdminEarnApprovalActionResponse {
+  approval: AdminEarnApproval;
+  transaction: Transaction | null;
+  newBalance: number;
+}
+
 export interface FuelStat {
   fuelType: string;
   count: number;
@@ -370,6 +454,7 @@ export interface DashboardSummary {
   totalTransactionsToday: number;
   totalPointsIssued: number;
   totalPointsRedeemed: number;
+  pendingEarnApprovals: number;
   transactionsByFuel: FuelStat[];
   monthlySalesHistory: MonthlySalesPoint[];
   recentTransactions?: Transaction[];
@@ -677,6 +762,25 @@ limit?: number;
 dateFrom?: string;
 dateTo?: string;
 };
+
+export type ListAdminEarnApprovalsParams = {
+status?: ListAdminEarnApprovalsStatus;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+};
+
+export type ListAdminEarnApprovalsStatus = typeof ListAdminEarnApprovalsStatus[keyof typeof ListAdminEarnApprovalsStatus];
+
+
+export const ListAdminEarnApprovalsStatus = {
+  pending: 'pending',
+  approved: 'approved',
+  rejected: 'rejected',
+  all: 'all',
+} as const;
 
 export type ListAdminTransactionsParams = {
 /**

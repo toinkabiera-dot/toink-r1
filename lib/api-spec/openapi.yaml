@@ -605,7 +605,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/TransactionResult"
+                $ref: "#/components/schemas/EarnPointsResponse"
 
   /customers/{customerId}/redeem:
     post:
@@ -746,6 +746,121 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/DashboardSummary"
+
+  /admin/earn-approvals:
+    get:
+      operationId: listAdminEarnApprovals
+      tags: [admin, transactions]
+      summary: List duplicate earn approvals visible to the current admin
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            type: string
+            enum: [pending, approved, rejected, all]
+            default: pending
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 100
+      responses:
+        "200":
+          description: Approval queue and visible pending count
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEarnApprovalListResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/earn-approvals/{approvalId}/approve:
+    post:
+      operationId: approveAdminEarnApproval
+      tags: [admin, transactions]
+      summary: Approve a pending duplicate earn and award its points
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: approvalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Earn approved and points credited
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEarnApprovalActionResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Station is outside the current admin's access
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Approval is no longer pending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/earn-approvals/{approvalId}/reject:
+    post:
+      operationId: rejectAdminEarnApproval
+      tags: [admin, transactions]
+      summary: Reject a pending duplicate earn without awarding points
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: approvalId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: Earn rejected and retained in approval history
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminEarnApprovalActionResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Station is outside the current admin's access
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Approval is no longer pending
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /admin/transactions/search:
     get:
@@ -1898,6 +2013,9 @@ components:
           enum: [unleaded, diesel, premium]
         amount:
           type: number
+        idempotencyKey:
+          type: string
+          format: uuid
 
     RedeemInput:
       type: object
@@ -1954,10 +2072,126 @@ components:
         newBalance:
           type: integer
 
+    EarnPointsResponse:
+      type: object
+      required: [transaction, newBalance, pendingApproval, approvalId, pointsPending]
+      properties:
+        transaction:
+          anyOf:
+            - $ref: "#/components/schemas/Transaction"
+            - type: "null"
+        newBalance:
+          type: number
+        pendingApproval:
+          type: boolean
+        approvalId:
+          type: ["integer", "null"]
+        pointsPending:
+          type: ["number", "null"]
+
+    AdminEarnApproval:
+      type: object
+      required:
+        - id
+        - stationId
+        - stationName
+        - customerId
+        - customerName
+        - customerPhone
+        - staffId
+        - staffName
+        - fuelType
+        - amount
+        - pointsEarned
+        - status
+        - createdAt
+        - matchedTransactionId
+        - matchedApprovalId
+        - transactionId
+        - decidedAt
+        - decidedById
+        - decidedByUsername
+        - decidedByName
+        - decidedByType
+      properties:
+        id:
+          type: integer
+        stationId:
+          type: integer
+        stationName:
+          type: string
+        customerId:
+          type: integer
+        customerName:
+          type: string
+        customerPhone:
+          type: string
+        staffId:
+          type: integer
+        staffName:
+          type: string
+        fuelType:
+          type: string
+          enum: [unleaded, diesel, premium]
+        amount:
+          type: number
+        pointsEarned:
+          type: number
+        status:
+          type: string
+          enum: [pending, approved, rejected]
+        createdAt:
+          type: string
+          format: date-time
+        matchedTransactionId:
+          type: ["integer", "null"]
+        matchedApprovalId:
+          type: ["integer", "null"]
+        transactionId:
+          type: ["integer", "null"]
+        decidedAt:
+          type: ["string", "null"]
+          format: date-time
+        decidedById:
+          type: ["integer", "null"]
+        decidedByUsername:
+          type: ["string", "null"]
+        decidedByName:
+          type: ["string", "null"]
+        decidedByType:
+          type: ["string", "null"]
+          enum: [master, sub, null]
+
+    AdminEarnApprovalListResponse:
+      type: object
+      required: [items, pendingCount, total]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/AdminEarnApproval"
+        pendingCount:
+          type: integer
+        total:
+          type: integer
+
+    AdminEarnApprovalActionResponse:
+      type: object
+      required: [approval, transaction, newBalance]
+      properties:
+        approval:
+          $ref: "#/components/schemas/AdminEarnApproval"
+        transaction:
+          anyOf:
+            - $ref: "#/components/schemas/Transaction"
+            - type: "null"
+        newBalance:
+          type: number
+
     # ── Admin schemas ─────────────────────────────────────────────────
     DashboardSummary:
       type: object
-      required: [currentMonth, totalStations, totalCustomers, totalTransactionsToday, totalPointsIssued, totalPointsRedeemed, transactionsByFuel, monthlySalesHistory]
+      required: [currentMonth, totalStations, totalCustomers, totalTransactionsToday, totalPointsIssued, totalPointsRedeemed, pendingEarnApprovals, transactionsByFuel, monthlySalesHistory]
       properties:
         currentMonth:
           type: string
@@ -1970,6 +2204,8 @@ components:
         totalPointsIssued:
           type: integer
         totalPointsRedeemed:
+          type: integer
+        pendingEarnApprovals:
           type: integer
         transactionsByFuel:
           type: array

@@ -1,12 +1,12 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useRoute, useLocation } from 'wouter';
 import { getStationSession, getStaffSession } from '@/lib/session';
 import { useEarnPoints, EarnInputFuelType } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Clock3, Loader2 } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
 import { formatPoints, truncatePoints } from '@/lib/points';
 
@@ -34,6 +34,8 @@ export default function EarnPoints() {
   const [fuelType, setFuelType] = useState<EarnInputFuelType>('unleaded');
   const [liters, setLiters] = useState('');
   const [earnedPoints, setEarnedPoints] = useState<number | null>(null);
+  const [pendingApprovalPoints, setPendingApprovalPoints] = useState<number | null>(null);
+  const earnRequestRef = useRef<{ signature: string; key: string } | null>(null);
 
   const earnMutation = useEarnPoints();
 
@@ -52,6 +54,10 @@ export default function EarnPoints() {
     }
 
     try {
+      const signature = `${customerId}|${station.stationId}|${staff.staffId}|${fuelType}|${Number(liters)}`;
+      if (!earnRequestRef.current || earnRequestRef.current.signature !== signature) {
+        earnRequestRef.current = { signature, key: crypto.randomUUID() };
+      }
       const result = await earnMutation.mutateAsync({
         customerId,
         data: {
@@ -59,13 +65,44 @@ export default function EarnPoints() {
           staffId: staff.staffId,
           fuelType,
           amount: Number(liters),
+          idempotencyKey: earnRequestRef.current.key,
         }
       });
-      setEarnedPoints(result.transaction.pointsEarned);
+      earnRequestRef.current = null;
+      if (result.pendingApproval) {
+        setPendingApprovalPoints(Number(result.pointsPending ?? 0));
+      } else if (result.transaction) {
+        setEarnedPoints(result.transaction.pointsEarned);
+      } else {
+        throw new Error('Earn response did not include a transaction or pending approval');
+      }
     } catch (e) {
       toast({ title: "Error", description: "Failed to award points.", variant: "destructive" });
     }
   };
+
+  if (pendingApprovalPoints !== null) {
+    return (
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center p-8 gap-8">
+        <div className="neumorphic rounded-3xl p-10 flex flex-col items-center gap-4 w-full max-w-sm text-center">
+          <div className="w-20 h-20 rounded-full bg-amber-500/15 flex items-center justify-center">
+            <Clock3 className="w-10 h-10 text-amber-600" />
+          </div>
+          <p className="text-foreground font-bold text-xl">Awaiting admin approval</p>
+          <p className="text-5xl font-black text-foreground">{formatPoints(pendingApprovalPoints)} pts</p>
+          <p className="text-muted-foreground text-sm">
+            This repeat earn is on hold. No points have been added to the customer's balance yet.
+          </p>
+        </div>
+        <Button
+          onClick={() => setLocation(`/customers/${customerId}`)}
+          className="w-full h-16 rounded-full bg-primary text-primary-foreground text-xl font-bold primary-glow border-none"
+        >
+          Done
+        </Button>
+      </div>
+    );
+  }
 
   if (earnedPoints !== null) {
     return (

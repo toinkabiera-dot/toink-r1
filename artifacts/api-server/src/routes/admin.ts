@@ -9,7 +9,7 @@ import {
 } from "../lib/cutoff";
 import fs from "fs";
 import path from "path";
-import { db, stationsTable, customersTable, transactionsTable, staffTable, customerNameEditsTable, auditLogTable, deletedCustomersTable } from "@workspace/db";
+import { db, stationsTable, customersTable, transactionsTable, earnApprovalsTable, staffTable, customerNameEditsTable, auditLogTable, deletedCustomersTable } from "@workspace/db";
 import { verifyAdminToken } from "../lib/jwt";
 import {
   AdminVerifyPasswordBody,
@@ -479,13 +479,30 @@ router.get("/admin/redemptions", requireAdminAuth, async (req, res) => {
   }
 });
 
-router.get("/admin/dashboard", requireAdminAuth, async (_req, res) => {
+router.get("/admin/dashboard", requireAdminAuth, async (req, res) => {
   // "Today" = current PH business day (starts at 13:00 PST yesterday)
   const todayStart = currentBusinessDayStart();
 
   const [totalStationsRow] = await db.select({ count: sql<number>`count(*)::int` }).from(stationsTable);
   const [totalCustomersRow] = await db.select({ count: sql<number>`count(*)::int` }).from(customersTable);
   const [txTodayRow] = await db.select({ count: sql<number>`count(*)::int` }).from(transactionsTable).where(gte(transactionsTable.createdAt, todayStart));
+  let pendingEarnApprovals = 0;
+  if (req.admin?.accountType === "master") {
+    const [row] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(earnApprovalsTable)
+      .where(eq(earnApprovalsTable.status, "pending"));
+    pendingEarnApprovals = row?.count ?? 0;
+  } else if (req.admin?.allowedStations.length) {
+    const [row] = await db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(earnApprovalsTable)
+      .where(and(
+        eq(earnApprovalsTable.status, "pending"),
+        inArray(earnApprovalsTable.stationId, req.admin.allowedStations),
+      ));
+    pendingEarnApprovals = row?.count ?? 0;
+  }
 
   const pointsRows = await db.select({
     type: transactionsTable.type,
@@ -623,6 +640,7 @@ router.get("/admin/dashboard", requireAdminAuth, async (_req, res) => {
     totalTransactionsToday: txTodayRow?.count ?? 0,
     totalPointsIssued,
     totalPointsRedeemed,
+    pendingEarnApprovals,
     transactionsByFuel: fuelStats.map(r => ({
       fuelType: r.fuelType ?? "unknown",
       count: r.count,

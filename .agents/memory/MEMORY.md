@@ -6,7 +6,6 @@
 - [Offline sync idempotency](offline-idempotency.md) — earn/redeem accept optional idempotencyKey; duplicate submissions return original transaction instead of double-crediting.
 - [Station performance endpoint](station-performance.md) — GET /stations/:stationId/performance returns daily/monthly breakdown scoped to that station's own transactions.
 - [API server stale dist after route edits](api-server-stale-build.md) — restart the api-server workflow (rebuilds bundle) before curl-testing newly added Express routes.
-- [New-features routes already complete](new-features-routes.md) — all 5 new tables have full CRUD + public endpoints in artifacts/api-server/src/routes/new-features.ts; do not duplicate.
 - [Fuel Level & Shift Log module](fuel-level-module.md) — new module added without touching existing code; offline sync, SVG gauges, shift auto-fill patterns.
 - [Imported monorepo setup](imported-monorepo-setup.md) — imported pnpm workspaces may have no dependencies or dev schema; install from lockfile and push the existing Drizzle schema before testing.
 - [Lightweight Charts conditional scales](lightweight-charts-conditional-scales.md) — only configure custom price scales that have visible series; hidden legend states remove unused scales.
@@ -17,3 +16,4 @@
 - [Analytics earned-points card](analytics-earned-points-card.md) — summary card is gross earnings; the performance chart and station breakdowns remain net.
 - [Checkerboard logo backgrounds](checkerboard-logo-backgrounds.md) — inspect alpha first; remove only border-connected background to preserve enclosed white logo details.
 - [Guest post comments](social-post-comments.md) — customer post comments display as Guest and collect no name or sign-in.
+- [Duplicate earn approvals](duplicate-earn-approvals.md) — repeat earns wait uncredited for review; station access and reviewer identity are enforced and audited.

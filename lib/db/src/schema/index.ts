@@ -146,6 +146,32 @@ export const adminSubaccountsTable = pgTable("admin_subaccounts", {
 
 export type AdminSubaccount = typeof adminSubaccountsTable.$inferSelect;
 
+// Earns that match a recent same-customer purchase stay here until an admin
+// approves them. They are not transaction rows, so they cannot affect balances
+// or transaction totals while pending.
+export const earnApprovalsTable = pgTable("earn_approvals", {
+  id: serial("id").primaryKey(),
+  stationId: integer("station_id").references(() => stationsTable.id).notNull(),
+  customerId: integer("customer_id").references(() => customersTable.id).notNull(),
+  staffId: integer("staff_id").references(() => staffTable.id).notNull(),
+  fuelType: text("fuel_type", { enum: ["unleaded", "diesel", "premium"] }).notNull(),
+  amount: real("amount").notNull(),
+  pointsEarned: real("points_earned").notNull(),
+  idempotencyKey: text("idempotency_key").unique(),
+  status: text("status", { enum: ["pending", "approved", "rejected"] }).default("pending").notNull(),
+  matchedTransactionId: integer("matched_transaction_id").references(() => transactionsTable.id),
+  matchedApprovalId: integer("matched_approval_id"),
+  transactionId: integer("transaction_id").references(() => transactionsTable.id).unique(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  decidedAt: timestamp("decided_at"),
+  decidedById: integer("decided_by_id"),
+  decidedByUsername: text("decided_by_username"),
+  decidedByName: text("decided_by_name"),
+  decidedByType: text("decided_by_type", { enum: ["master", "sub"] }),
+});
+
+export type EarnApproval = typeof earnApprovalsTable.$inferSelect;
+
 // ── BLOGGER WEBSITE SETTINGS ────────────────────────────────────────────────
 
 export const bloggerSettingsTable = pgTable("blogger_settings", {

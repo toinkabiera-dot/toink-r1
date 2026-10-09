@@ -25,6 +25,8 @@ import type {
   AdminBatchPointsInput,
   AdminBatchPointsResult,
   AdminCustomer,
+  AdminEarnApprovalActionResponse,
+  AdminEarnApprovalListResponse,
   AdminExportCustomersParams,
   AdminExportRow,
   AdminFuelPointsCalendarResponse,
@@ -48,6 +50,7 @@ import type {
   CustomerUpdate,
   DashboardSummary,
   EarnInput,
+  EarnPointsResponse,
   ErrorResponse,
   FindCustomerByPhoneParams,
   GetAdminAnalyticsParams,
@@ -57,6 +60,7 @@ import type {
   HealthStatus,
   ListAdminCustomerNameEditsParams,
   ListAdminCustomersParams,
+  ListAdminEarnApprovalsParams,
   ListAdminTransactionsParams,
   ListCustomersParams,
   PinVerifyInput,
@@ -1822,9 +1826,9 @@ export const getEarnPointsUrl = (customerId: number,) => {
  * @summary Earn points for a fuel purchase
  */
 export const earnPoints = async (customerId: number,
-    earnInput: EarnInput, options?: RequestInit): Promise<TransactionResult> => {
+    earnInput: EarnInput, options?: RequestInit): Promise<EarnPointsResponse> => {
 
-  return customFetch<TransactionResult>(getEarnPointsUrl(customerId),
+  return customFetch<EarnPointsResponse>(getEarnPointsUrl(customerId),
   {
     ...options,
     method: 'POST',
@@ -2273,6 +2277,230 @@ export function useGetAdminDashboard<TData = Awaited<ReturnType<typeof getAdminD
 
 
 
+
+export const getListAdminEarnApprovalsUrl = (params?: ListAdminEarnApprovalsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/earn-approvals?${stringifiedParams}` : `/api/admin/earn-approvals`
+}
+
+/**
+ * @summary List duplicate earn approvals visible to the current admin
+ */
+export const listAdminEarnApprovals = async (params?: ListAdminEarnApprovalsParams, options?: RequestInit): Promise<AdminEarnApprovalListResponse> => {
+
+  return customFetch<AdminEarnApprovalListResponse>(getListAdminEarnApprovalsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminEarnApprovalsQueryKey = (params?: ListAdminEarnApprovalsParams,) => {
+    return [
+    `/api/admin/earn-approvals`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminEarnApprovalsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminEarnApprovals>>, TError = ErrorType<ErrorResponse>>(params?: ListAdminEarnApprovalsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminEarnApprovals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminEarnApprovalsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminEarnApprovals>>> = ({ signal }) => listAdminEarnApprovals(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminEarnApprovals>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminEarnApprovalsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminEarnApprovals>>>
+export type ListAdminEarnApprovalsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List duplicate earn approvals visible to the current admin
+ */
+
+export function useListAdminEarnApprovals<TData = Awaited<ReturnType<typeof listAdminEarnApprovals>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListAdminEarnApprovalsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminEarnApprovals>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminEarnApprovalsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApproveAdminEarnApprovalUrl = (approvalId: number,) => {
+
+
+
+
+  return `/api/admin/earn-approvals/${approvalId}/approve`
+}
+
+/**
+ * @summary Approve a pending duplicate earn and award its points
+ */
+export const approveAdminEarnApproval = async (approvalId: number, options?: RequestInit): Promise<AdminEarnApprovalActionResponse> => {
+
+  return customFetch<AdminEarnApprovalActionResponse>(getApproveAdminEarnApprovalUrl(approvalId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getApproveAdminEarnApprovalMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveAdminEarnApproval>>, TError,{approvalId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveAdminEarnApproval>>, TError,{approvalId: number}, TContext> => {
+
+const mutationKey = ['approveAdminEarnApproval'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveAdminEarnApproval>>, {approvalId: number}> = (props) => {
+          const {approvalId} = props ?? {};
+
+          return  approveAdminEarnApproval(approvalId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveAdminEarnApprovalMutationResult = NonNullable<Awaited<ReturnType<typeof approveAdminEarnApproval>>>
+
+    export type ApproveAdminEarnApprovalMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Approve a pending duplicate earn and award its points
+ */
+export const useApproveAdminEarnApproval = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveAdminEarnApproval>>, TError,{approvalId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof approveAdminEarnApproval>>,
+        TError,
+        {approvalId: number},
+        TContext
+      > => {
+      return useMutation(getApproveAdminEarnApprovalMutationOptions(options));
+    }
+
+export const getRejectAdminEarnApprovalUrl = (approvalId: number,) => {
+
+
+
+
+  return `/api/admin/earn-approvals/${approvalId}/reject`
+}
+
+/**
+ * @summary Reject a pending duplicate earn without awarding points
+ */
+export const rejectAdminEarnApproval = async (approvalId: number, options?: RequestInit): Promise<AdminEarnApprovalActionResponse> => {
+
+  return customFetch<AdminEarnApprovalActionResponse>(getRejectAdminEarnApprovalUrl(approvalId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRejectAdminEarnApprovalMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectAdminEarnApproval>>, TError,{approvalId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof rejectAdminEarnApproval>>, TError,{approvalId: number}, TContext> => {
+
+const mutationKey = ['rejectAdminEarnApproval'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof rejectAdminEarnApproval>>, {approvalId: number}> = (props) => {
+          const {approvalId} = props ?? {};
+
+          return  rejectAdminEarnApproval(approvalId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RejectAdminEarnApprovalMutationResult = NonNullable<Awaited<ReturnType<typeof rejectAdminEarnApproval>>>
+
+    export type RejectAdminEarnApprovalMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Reject a pending duplicate earn without awarding points
+ */
+export const useRejectAdminEarnApproval = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof rejectAdminEarnApproval>>, TError,{approvalId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof rejectAdminEarnApproval>>,
+        TError,
+        {approvalId: number},
+        TContext
+      > => {
+      return useMutation(getRejectAdminEarnApprovalMutationOptions(options));
+    }
 
 export const getListAdminTransactionsUrl = (params?: ListAdminTransactionsParams,) => {
   const normalizedParams = new URLSearchParams();
