@@ -284,18 +284,44 @@ async function downloadAsImage(name: string, qrCode: string, stationName: string
   ctx.lineWidth = 2;
   ctx.stroke();
 
-  // Brand mark and header.
+  let brandLogo: HTMLImageElement | null = null;
+  try {
+    brandLogo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png');
+  } catch {
+    // Keep the pass downloadable if the logo asset is temporarily unavailable.
+  }
+
+  // Brand logo and header.
   roundedRect(78, 78, 104, 104, 24);
-  ctx.fillStyle = RED;
+  ctx.fillStyle = WHITE;
   ctx.fill();
   ctx.strokeStyle = GOLD;
   ctx.lineWidth = 3;
   ctx.stroke();
-  ctx.fillStyle = WHITE;
-  ctx.font = 'bold 48px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('R1', 130, 130);
+  ctx.save();
+  roundedRect(84, 84, 92, 92, 18);
+  ctx.clip();
+  if (brandLogo) {
+    const logoScale = Math.min(84 / brandLogo.naturalWidth, 84 / brandLogo.naturalHeight);
+    const logoWidth = brandLogo.naturalWidth * logoScale;
+    const logoHeight = brandLogo.naturalHeight * logoScale;
+    ctx.drawImage(
+      brandLogo,
+      130 - logoWidth / 2,
+      130 - logoHeight / 2,
+      logoWidth,
+      logoHeight,
+    );
+  } else {
+    ctx.fillStyle = RED;
+    ctx.fillRect(84, 84, 92, 92);
+    ctx.fillStyle = WHITE;
+    ctx.font = 'bold 48px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('R1', 130, 130);
+  }
+  ctx.restore();
 
   ctx.textAlign = 'left';
   ctx.fillStyle = GOLD;
@@ -351,6 +377,37 @@ async function downloadAsImage(name: string, qrCode: string, stationName: string
     color: { dark: BLACK, light: WHITE },
   });
   ctx.drawImage(qrCanvas, (W - QR) / 2, 474, QR, QR);
+
+  // Small centered brand mark, backed by white for contrast against QR modules.
+  const logoBadgeSize = 136;
+  const logoBadgeX = (W - logoBadgeSize) / 2;
+  const logoBadgeY = 474 + (QR - logoBadgeSize) / 2;
+  roundedRect(logoBadgeX, logoBadgeY, logoBadgeSize, logoBadgeSize, 22);
+  ctx.fillStyle = WHITE;
+  ctx.fill();
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+
+  if (brandLogo) {
+    const qrLogoSize = 104;
+    const qrLogoScale = Math.min(qrLogoSize / brandLogo.naturalWidth, qrLogoSize / brandLogo.naturalHeight);
+    const qrLogoWidth = brandLogo.naturalWidth * qrLogoScale;
+    const qrLogoHeight = brandLogo.naturalHeight * qrLogoScale;
+    ctx.drawImage(
+      brandLogo,
+      W / 2 - qrLogoWidth / 2,
+      474 + QR / 2 - qrLogoHeight / 2,
+      qrLogoWidth,
+      qrLogoHeight,
+    );
+  } else {
+    ctx.fillStyle = RED;
+    ctx.font = 'bold 42px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('R1', W / 2, 474 + QR / 2);
+  }
 
   ctx.fillStyle = RED;
   ctx.font = 'bold 18px sans-serif';
