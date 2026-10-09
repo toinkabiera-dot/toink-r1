@@ -965,9 +965,9 @@ export default function Customers() {
         </div>
 
         {/* Desktop table (md and up) */}
-        <div className="hidden md:block neumorphic p-0 overflow-hidden rounded-3xl">
+        <div className="hidden md:block w-full min-w-0 neumorphic p-0 overflow-hidden rounded-3xl">
           <div className="overflow-x-auto">
-            <table className="w-full text-sm text-left">
+            <table className="w-max min-w-full text-sm text-left">
               <thead className="border-b border-border/50">
                 <tr className="bg-background/40">
                   {isMaster && (
