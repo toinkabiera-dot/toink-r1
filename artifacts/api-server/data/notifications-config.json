@@ -6,6 +6,13 @@
   "fuelThreshold": 800,
   "history": [
     {
+      "id": 3,
+      "title": "👤 New Customer Registered",
+      "body": "cal \\ (09099123455) registered online.",
+      "type": "new_customer",
+      "timestamp": 1791556059215
+    },
+    {
       "id": 2,
       "title": "📱 New Device Logged In",
       "body": "A new device connected to station \"demo\" (Windows PC).",

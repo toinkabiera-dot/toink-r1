@@ -217,7 +217,7 @@ main .neumorphic:hover {
   margin-inline: auto;
 }
 .desktop-main .neumorphic { border-radius: 1.35rem; }
-.desktop-main main { scrollbar-gutter: stable; }
+.desktop-main main { scrollbar-gutter: stable both-edges; }
 .home-lookup { min-width: 0; }
 
 @media (min-width: 768px) {
