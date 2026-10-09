@@ -691,9 +691,6 @@ export default function Analytics() {
                     }}
                     className="h-11 min-w-[190px] px-3 rounded-2xl neumorphic-inset border-none bg-background text-sm font-semibold text-foreground"
                   />
-                  <span className="text-[10px] font-semibold text-muted-foreground">
-                    {formatCalendarMonth(calendarMonth)}
-                  </span>
                 </div>
                 <button
                   type="button"
