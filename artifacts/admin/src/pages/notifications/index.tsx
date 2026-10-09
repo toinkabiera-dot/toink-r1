@@ -1,6 +1,18 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useEffect, useRef, useState } from "react";
-import { AlertCircle, Bell, Clock3, Loader2 } from "lucide-react";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Bell,
+  BellRing,
+  Clock3,
+  Gift,
+  Loader2,
+  Smartphone,
+  Store,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { Layout } from "@/components/layout";
 import { useAuth, getAdminToken } from "@/lib/auth";
 import { getCurrentFCMToken, initFCM } from "@/lib/fcm";
@@ -15,6 +27,21 @@ import {
   type NotificationFeedItem,
   publishUnreadNotificationCount,
 } from "@/lib/notifications";
+
+const notificationIcons: Record<string, { Icon: LucideIcon; tone: string }> = {
+  new_customer: { Icon: Users, tone: "bg-sky-500/10 text-sky-700 ring-sky-500/20 dark:text-sky-300" },
+  new_station: { Icon: Store, tone: "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300" },
+  fuel_low: { Icon: AlertTriangle, tone: "bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300" },
+  new_device: { Icon: Smartphone, tone: "bg-violet-500/10 text-violet-700 ring-violet-500/20 dark:text-violet-300" },
+  redemption: { Icon: Gift, tone: "bg-rose-500/10 text-rose-700 ring-rose-500/20 dark:text-rose-300" },
+};
+
+function titleWithoutNotificationEmoji(item: NotificationFeedItem): string {
+  const emoji = notificationEmoji(item.type);
+  return item.title.startsWith(emoji)
+    ? item.title.slice(emoji.length).trimStart()
+    : item.title;
+}
 
 export default function NotificationsPage() {
   const { isAuthenticated, isMaster } = useAuth();
@@ -173,31 +200,34 @@ export default function NotificationsPage() {
   return (
     <Layout>
       <div className="flex flex-col gap-6">
-        <header className="flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="neumorphic flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl">
-              <Bell className="h-6 w-6 text-primary" />
+        <header className="flex items-center justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-3 sm:gap-4">
+            <div className="neumorphic relative flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-primary/15 via-primary/5 to-background ring-1 ring-primary/15 sm:h-14 sm:w-14">
+              <BellRing className="h-5 w-5 text-primary sm:h-6 sm:w-6" strokeWidth={2.1} />
+              {unreadCount > 0 && (
+                <span className="absolute right-2 top-2 h-2.5 w-2.5 rounded-full bg-primary ring-2 ring-card" aria-hidden="true" />
+              )}
             </div>
             <div>
-              <h1 className="text-2xl font-bold text-foreground sm:text-3xl">Notifications</h1>
+              <h1 className="whitespace-nowrap text-xl font-bold text-foreground sm:text-2xl md:text-3xl">Notifications</h1>
               <p className="mt-1 hidden text-sm text-muted-foreground md:block">
                 Recent system updates for your loyalty program.
               </p>
             </div>
           </div>
-          <div className="neumorphic min-w-24 rounded-2xl px-4 py-2.5 text-right">
-            <p className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+          <div className="neumorphic flex shrink-0 items-center gap-1.5 rounded-xl px-3 py-2 sm:min-w-24 sm:flex-col sm:gap-0 sm:rounded-2xl sm:px-4 sm:py-2.5 sm:text-right">
+            <p className="text-[9px] font-bold uppercase tracking-widest text-muted-foreground sm:text-[10px]">
               Unread
             </p>
-            <p className="text-xl font-black text-foreground">{unreadCount}</p>
+            <p className="text-base font-black text-foreground sm:text-xl">{unreadCount}</p>
           </div>
         </header>
 
         {deviceRegistration === "unregistered" && (
           <section className="neumorphic flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
             <div className="flex items-start gap-3">
-              <div className="neumorphic-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-xl">
-                <Bell className="h-5 w-5 text-primary" />
+              <div className="neumorphic-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/5 text-primary ring-1 ring-primary/10">
+                <BellRing className="h-5 w-5" strokeWidth={2.1} />
               </div>
               <div>
                 <h2 className="font-bold text-foreground">Admin push notifications</h2>
@@ -247,8 +277,8 @@ export default function NotificationsPage() {
                 This list refreshes automatically.
               </p>
             </div>
-            <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Clock3 className="h-3.5 w-3.5" />
+            <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-background/80 px-2.5 py-1.5 text-xs text-muted-foreground">
+              <Clock3 className="h-3.5 w-3.5 text-primary" />
               <span>{notifications.length} {notifications.length === 1 ? "notification" : "notifications"}</span>
             </div>
           </div>
@@ -270,8 +300,8 @@ export default function NotificationsPage() {
             </div>
           ) : notifications.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
-              <div className="neumorphic-inset mb-3 flex h-14 w-14 items-center justify-center rounded-full">
-                <Bell className="h-6 w-6 text-muted-foreground/50" />
+              <div className="neumorphic-inset mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/5 text-primary/70 ring-1 ring-primary/10">
+                <BellRing className="h-6 w-6" strokeWidth={1.9} />
               </div>
               <p className="font-semibold text-foreground">No notifications yet</p>
               <p className="mt-1 max-w-sm text-sm text-muted-foreground">
@@ -283,6 +313,10 @@ export default function NotificationsPage() {
               {notifications.map(item => {
                 const isUnread = item.id > lastSeenId;
                 const date = new Date(item.timestamp);
+                const { Icon, tone } = notificationIcons[item.type] ?? {
+                  Icon: Bell,
+                  tone: "bg-primary/10 text-primary ring-primary/20",
+                };
                 return (
                   <article
                     key={item.id}
@@ -292,11 +326,11 @@ export default function NotificationsPage() {
                   >
                     <div className="flex items-start justify-between gap-3">
                       <div className="flex min-w-0 items-start gap-2.5">
-                        <span className="mt-0.5 text-lg leading-none" aria-hidden="true">
-                          {notificationEmoji(item.type)}
-                        </span>
+                        <div className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl shadow-sm ring-1 ${tone}`} aria-hidden="true">
+                          <Icon className="h-[18px] w-[18px]" strokeWidth={2.1} />
+                        </div>
                         <div className="min-w-0">
-                          <h3 className="font-semibold leading-snug text-foreground">{item.title}</h3>
+                          <h3 className="font-semibold leading-snug text-foreground">{titleWithoutNotificationEmoji(item)}</h3>
                           <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
                             {item.body}
                           </p>

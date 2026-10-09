@@ -304,7 +304,7 @@ export function TradingSalesChart({
         </div>
       </div>
       <div ref={scrollRef} className="w-full overflow-x-auto pb-1">
-        <div className="h-[320px] min-w-[760px]">
+        <div className="h-[240px] min-w-[570px] sm:h-[320px] sm:min-w-[760px]">
           <canvas ref={canvasRef} aria-label="Monthly all-station fuel sales line chart" />
         </div>
       </div>
