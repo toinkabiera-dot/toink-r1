@@ -1027,7 +1027,7 @@ export default function Dashboard() {
             ) : dashboard ? (
               <>
                 <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" compactOnMobile onClick={() => setLocation("/stations")} />
-                <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-green-500" compactOnMobile />
+                <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-green-500" compactOnMobile onClick={() => setLocation("/customers")} />
                 <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" compactOnMobile />
                 <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" compactOnMobile />
                 <KpiCard title="Redeem"                value="—"                                 icon={TrendingDown} color="text-red-500" compactOnMobile />
