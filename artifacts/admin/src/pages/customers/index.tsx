@@ -997,8 +997,7 @@ export default function Customers() {
                       Total Points <SortIcon col="points" />
                     </button>
                   </th>
-                  <th className="px-3 py-3 font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap text-[8px]">Points 
-                  Added Today</th>
+                  <th className="px-3 py-3 font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap text-[8px]">Pts Added Today</th>
                   <th className={thClass}>Staff (Today)</th>
                   <th className={thClass}>Station</th>
                   {canEditCustomers && (
