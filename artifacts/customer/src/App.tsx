@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import QRCode from 'qrcode';
-import { ArrowLeft, Home, Gift, Info, UserPlus, RefreshCw, Fuel, Truck, Sparkles, Zap } from 'lucide-react';
+import { ArrowLeft, Home, Gift, Info, UserPlus, RefreshCw, Fuel, Truck, Sparkles, Zap, MapPin, Download } from 'lucide-react';
 import './index.css';
 import MessengerBanner from '@/components/MessengerBanner';
 import CustomerPostsFeed from '@/components/CustomerPostsFeed';
@@ -291,7 +291,7 @@ async function downloadAsImage(name: string, qrCode: string, stationName: string
   const stY = nameY + 36;
   ctx.fillStyle = MUTED;
   ctx.font = '15px sans-serif';
-  ctx.fillText(stationName ? `📍 ${stationName}` : '📍 R1 Station', W / 2, stY);
+  ctx.fillText(stationName || 'R1 Station', W / 2, stY);
 
   // ── QR code in neumorphic inset ────────────────────────────────────────────
   const QR = 240, QPAD = 20;
@@ -383,7 +383,8 @@ function HomeTab() {
   }
 
   return (
-    <div className="flex flex-col gap-5">
+    <div className="home-tab flex flex-col gap-5">
+      <div className="home-lookup flex flex-col gap-5">
       <div className="text-center pt-2">
         <h2 className="text-xl font-bold text-foreground">Find Your Profile</h2>
         <p className="text-sm text-muted-foreground mt-1">Search by full name or phone number</p>
@@ -432,7 +433,7 @@ function HomeTab() {
 
           {/* Station name */}
           <p className="text-sm font-semibold text-muted-foreground text-center tracking-wide">
-            📍 {selected.station_name ?? 'R1 Station'}
+            {selected.station_name ?? 'R1 Station'}
           </p>
 
           {/* QR code */}
@@ -459,7 +460,7 @@ function HomeTab() {
             onClick={() => downloadAsImage(selected.full_name, selected.qr_code, selected.station_name)}
             className="w-full h-12 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
           >
-            ⬇ Download as Image
+            <Download className="w-4 h-4" /> Download as Image
           </button>
 
           {/* Search again */}
@@ -471,6 +472,7 @@ function HomeTab() {
           </button>
         </div>
       )}
+      </div>
 
       <CustomerPostsFeed />
     </div>
@@ -480,9 +482,9 @@ function HomeTab() {
 // ── REWARDS TAB ───────────────────────────────────────────────────────────
 
 function rewardBadge(pts: number): { label: string; cls: string } {
-  if (pts >= 50000) return { label: '💎 EXCLUSIVE', cls: 'bg-purple-100 text-purple-700' };
-  if (pts >= 10000) return { label: '🔥 POPULAR',   cls: 'bg-orange-100 text-orange-700' };
-  return               { label: '🎁 REWARD',       cls: 'bg-green-100  text-green-700'  };
+  if (pts >= 50000) return { label: 'EXCLUSIVE', cls: 'bg-purple-100 text-purple-700' };
+  if (pts >= 10000) return { label: 'POPULAR',   cls: 'bg-orange-100 text-orange-700' };
+  return               { label: 'REWARD',       cls: 'bg-green-100  text-green-700'  };
 }
 
 function RewardsTab() {
@@ -528,7 +530,7 @@ function RewardsTab() {
         <div className="flex justify-center py-10"><Spinner /></div>
       ) : rewards.length === 0 ? (
         <div className="neumorphic py-14 flex flex-col items-center gap-3 text-muted-foreground">
-          <span className="text-5xl">🎁</span>
+          <Gift className="h-10 w-10 text-primary/60" aria-hidden="true" />
           <p className="font-bold text-base text-foreground">No rewards available yet</p>
           <p className="text-sm">Check back soon!</p>
         </div>
@@ -589,7 +591,7 @@ function RewardsTab() {
                     </>
                   ) : (
                     <div className="flex flex-col items-center justify-center gap-3 py-20 text-white/50">
-                      <span className="text-6xl">🎁</span>
+                      <Gift className="h-12 w-12" aria-hidden="true" />
                       <span className="font-semibold text-sm">No image yet</span>
                     </div>
                   )}
@@ -609,7 +611,7 @@ function RewardsTab() {
                   )}
                   {/* Footer line */}
                   <div className="flex items-center gap-2 pt-3 border-t border-muted/30">
-                    <span className="text-xs">📍</span>
+                    <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                     <span className="text-xs text-muted-foreground font-medium">Redeem at any R1 Fuel Station</span>
                   </div>
                 </div>
@@ -812,7 +814,7 @@ function RegisterTab() {
     return (
       <div className="flex flex-col items-center gap-5 py-4">
         <div className="text-center">
-          <div className="text-4xl mb-2">🎉</div>
+          <div className="mb-2 text-xs font-extrabold uppercase tracking-[.22em] text-primary">Registration complete</div>
           <h2 className="text-xl font-bold text-foreground">Welcome, {success.full_name}!</h2>
           <p className="text-sm text-muted-foreground mt-1">You're now a member of the R1 Loyalty Program</p>
         </div>
@@ -836,7 +838,7 @@ function RegisterTab() {
             onClick={() => { downloadQR(success.qr_code, success.full_name); }}
             className="w-full h-12 rounded-full bg-primary text-white font-bold primary-glow"
           >
-            ⬇ Download QR Code
+            <Download className="mx-auto mr-2 inline-block h-4 w-4" /> Download QR Code
           </button>
         </div>
 
@@ -906,7 +908,7 @@ function RegisterTab() {
           disabled={loading}
           className="w-full h-14 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 disabled:opacity-60 hover:bg-red-500 transition-colors mt-2"
         >
-          {loading ? <Spinner /> : '📝 Register Now'}
+          {loading ? <Spinner /> : 'Register Now'}
         </button>
       </form>
     </div>
@@ -962,10 +964,43 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
+  function selectTab(nextTab: TabId) {
+    if (infoPage) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('info');
+      window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
+      setInfoPage(null);
+    }
+    setTab(nextTab);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
   if (infoPage) {
     return (
-      <div className="min-h-[100dvh] flex flex-col bg-background max-w-md mx-auto relative">
-        <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10">
+      <div className="customer-shell min-h-[100dvh] flex flex-col bg-background relative">
+        <aside className="desktop-rail" aria-label="Customer portal navigation">
+          <div className="flex items-center gap-3 px-3 mb-10">
+            <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="h-11 w-11 object-contain" />
+            <div>
+              <p className="brand-wordmark text-lg font-extrabold text-foreground">R1 Loyalty</p>
+              <p className="text-xs text-muted-foreground">Customer Portal</p>
+            </div>
+          </div>
+          <p className="px-4 pb-3 text-[10px] font-bold uppercase tracking-[.2em] text-muted-foreground">Explore</p>
+          <nav className="flex flex-col gap-2">
+            {TABS.map(t => (
+              <button key={t.id} type="button" onClick={() => selectTab(t.id)} className="desktop-nav-button flex items-center text-sm font-semibold text-muted-foreground">
+                <t.icon className="h-5 w-5" aria-hidden="true" />{t.label}
+              </button>
+            ))}
+          </nav>
+          <div className="mt-auto neumorphic rounded-2xl p-4">
+            <p className="text-xs font-bold text-foreground">R1 Fuel &amp; Oil</p>
+            <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Your loyalty profile, rewards and station updates.</p>
+          </div>
+        </aside>
+        <div className="desktop-main flex min-h-[100dvh] flex-col">
+        <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10 md:hidden">
           <button
             type="button"
             onClick={closeInfoPage}
@@ -979,18 +1014,59 @@ export default function App() {
             <p className="text-xs text-muted-foreground leading-tight">Customer Portal</p>
           </div>
         </header>
-        <main className="flex-1 overflow-y-auto px-4 py-4">
-          <LegalInfoPage page={infoPage} />
-          <LegalFooter onNavigate={openInfoPage} />
+        <header className="desktop-toolbar">
+          <div>
+            <p className="text-xs font-bold uppercase tracking-[.16em] text-muted-foreground">R1 Loyalty · Customer portal</p>
+            <h1 className="desktop-page-title mt-1 text-xl font-extrabold text-foreground">Information</h1>
+          </div>
+          <button type="button" onClick={closeInfoPage} className="neumorphic inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-bold text-foreground hover:text-primary">
+            <ArrowLeft className="h-4 w-4" /> Back to portal
+          </button>
+        </header>
+        <main className="flex-1 overflow-y-auto px-4 py-4 desktop-content-wrap">
+          <div className="desktop-workspace">
+            <LegalInfoPage page={infoPage} />
+            <LegalFooter onNavigate={openInfoPage} />
+          </div>
         </main>
+        </div>
       </div>
     );
   }
 
   return (
-    <div className="min-h-[100dvh] flex flex-col bg-background max-w-md mx-auto relative">
+    <div className="customer-shell min-h-[100dvh] flex flex-col bg-background relative">
+      <aside className="desktop-rail" aria-label="Customer portal navigation">
+        <div className="flex items-center gap-3 px-3 mb-10">
+          <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="h-11 w-11 object-contain" />
+          <div>
+            <p className="brand-wordmark text-lg font-extrabold text-foreground">R1 Loyalty</p>
+            <p className="text-xs text-muted-foreground">Customer Portal</p>
+          </div>
+        </div>
+        <p className="px-4 pb-3 text-[10px] font-bold uppercase tracking-[.2em] text-muted-foreground">Explore</p>
+        <nav className="flex flex-col gap-2">
+          {TABS.map(t => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => selectTab(t.id)}
+              aria-current={tab === t.id ? 'page' : undefined}
+              className="desktop-nav-button flex items-center text-sm font-semibold text-muted-foreground"
+            >
+              <t.icon className="h-5 w-5" aria-hidden="true" />
+              {t.label}
+            </button>
+          ))}
+        </nav>
+        <div className="mt-auto neumorphic rounded-2xl p-4">
+          <p className="text-xs font-bold text-foreground">R1 Fuel &amp; Oil</p>
+          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Your loyalty profile, rewards and station updates.</p>
+        </div>
+      </aside>
+      <div className="desktop-main flex min-h-[100dvh] flex-col">
       {/* Header */}
-      <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10">
+      <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10 md:hidden">
         <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" />
         <div className="flex-1">
           <h1 className="text-base font-bold text-foreground leading-tight">R1 Loyalty</h1>
@@ -1005,16 +1081,44 @@ export default function App() {
         </button>
       </header>
 
+      <header className="desktop-toolbar">
+        <div>
+          <p className="text-xs font-bold uppercase tracking-[.16em] text-muted-foreground">R1 Loyalty · Customer portal</p>
+          <h1 className="desktop-page-title mt-1 text-xl font-extrabold text-foreground">{TABS.find(item => item.id === tab)?.label}</h1>
+        </div>
+        <div className="flex items-center gap-3">
+          <span className="text-sm font-semibold text-muted-foreground">R1 Fuel &amp; Oil</span>
+          <button
+            type="button"
+            onClick={handleRefresh}
+            aria-label="Refresh app"
+            className="neumorphic flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:text-primary"
+          >
+            <RefreshCw className={`h-4 w-4 ${refreshSpinning ? 'animate-spin' : ''}`} />
+          </button>
+        </div>
+      </header>
+
       {/* In-app browser warning (Messenger / Facebook WebView) */}
       <MessengerBanner />
 
+      <nav className="tablet-nav neumorphic hidden" aria-label="Customer portal navigation">
+        {TABS.map(t => (
+          <button key={t.id} type="button" onClick={() => selectTab(t.id)} aria-current={tab === t.id ? 'page' : undefined} className={`desktop-nav-button flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold ${tab === t.id ? 'text-primary' : 'text-muted-foreground'}`}>
+            <t.icon className="h-4 w-4" aria-hidden="true" />{t.label}
+          </button>
+        ))}
+      </nav>
+
       {/* Content */}
-      <main className="flex-1 overflow-y-auto px-4 py-4 pb-24">
-        {tab === 'home' && <HomeTab />}
-        {tab === 'rewards' && <RewardsTab />}
-        {tab === 'mechanics' && <MechanicsTab />}
-        {tab === 'register' && <RegisterTab />}
-        <LegalFooter onNavigate={openInfoPage} />
+      <main className="flex-1 overflow-y-auto px-4 py-4 pb-24 desktop-content-wrap">
+        <div className="desktop-workspace">
+          {tab === 'home' && <HomeTab />}
+          {tab === 'rewards' && <RewardsTab />}
+          {tab === 'mechanics' && <MechanicsTab />}
+          {tab === 'register' && <RegisterTab />}
+          <LegalFooter onNavigate={openInfoPage} />
+        </div>
       </main>
 
       {/* Bottom nav */}
@@ -1022,7 +1126,7 @@ export default function App() {
         {TABS.map(t => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => selectTab(t.id)}
             className={`flex-1 flex flex-col items-center gap-0.5 py-2 rounded-2xl transition-all ${
               tab === t.id
                 ? 'neumorphic-inset text-primary'
@@ -1034,6 +1138,7 @@ export default function App() {
           </button>
         ))}
       </nav>
+      </div>
     </div>
   );
 }

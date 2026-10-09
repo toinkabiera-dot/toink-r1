@@ -1,4 +1,5 @@
-/*Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera*/
+/* R1 Customer portal — cloud-blue slate with a confident fuel-red signal */
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Manrope:wght@500;600;700;800&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
@@ -26,50 +27,75 @@
 }
 
 :root {
-  --background: 220 14% 96%;
-  --foreground: 220 20% 15%;
-  --border: 220 13% 88%;
-  --card: 220 14% 98%;
-  --card-foreground: 220 20% 15%;
-  --primary: 0 90% 60%;
+  --background: 216 26% 93%;
+  --foreground: 218 28% 19%;
+  --border: 216 18% 83%;
+  --card: 216 26% 95%;
+  --card-foreground: 218 28% 19%;
+  --primary: 350 77% 44%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 220 14% 90%;
-  --secondary-foreground: 220 20% 25%;
-  --muted: 220 13% 91%;
-  --muted-foreground: 220 10% 50%;
-  --accent: 220 14% 92%;
-  --accent-foreground: 220 20% 20%;
+  --secondary: 216 20% 88%;
+  --secondary-foreground: 218 24% 24%;
+  --muted: 216 18% 88%;
+  --muted-foreground: 218 13% 40%;
+  --accent: 216 22% 89%;
+  --accent-foreground: 218 25% 21%;
   --destructive: 0 84% 55%;
   --destructive-foreground: 0 0% 100%;
-  --ring: 0 90% 60%;
+  --ring: 350 77% 44%;
   --radius: 1rem;
-  --app-font-sans: 'Inter', system-ui, sans-serif;
+  --app-font-sans: 'DM Sans', system-ui, sans-serif;
+  --neu-shadow-dark: rgba(143, 157, 178, .62);
+  --neu-shadow-light: rgba(255, 255, 255, .88);
+}
+
+.dark {
+  --background: 218 25% 15%;
+  --foreground: 215 25% 92%;
+  --border: 218 18% 27%;
+  --card: 218 24% 18%;
+  --card-foreground: 215 25% 92%;
+  --primary: 350 76% 59%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 218 20% 23%;
+  --secondary-foreground: 215 22% 90%;
+  --muted: 218 19% 23%;
+  --muted-foreground: 215 13% 68%;
+  --accent: 218 19% 25%;
+  --accent-foreground: 215 22% 90%;
+  --destructive: 0 72% 55%;
+  --destructive-foreground: 0 0% 100%;
+  --ring: 350 76% 59%;
+  --neu-shadow-dark: rgba(8, 13, 22, .52);
+  --neu-shadow-light: rgba(255, 255, 255, .035);
 }
 
 @layer base {
   * { @apply border-border box-border; }
-  body { @apply font-sans antialiased bg-background text-foreground; }
+  body { @apply font-sans antialiased bg-background text-foreground; min-width: 320px; }
+  button, a, input, select, textarea { -webkit-tap-highlight-color: transparent; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+    outline: 3px solid hsl(var(--primary) / .58);
+    outline-offset: 3px;
+  }
 }
 
 /* Neumorphic utilities matching mobile app */
 .neumorphic {
   background: hsl(var(--background));
-  box-shadow:
-    6px 6px 14px rgba(163, 177, 198, 0.6),
-    -6px -6px 14px rgba(255, 255, 255, 0.8);
+  box-shadow: 8px 8px 18px var(--neu-shadow-dark), -8px -8px 18px var(--neu-shadow-light),
+    inset 1px 1px 0 rgba(255,255,255,.42);
   border-radius: 1.25rem;
 }
 
 .neumorphic-inset {
   background: hsl(var(--background));
-  box-shadow:
-    inset 4px 4px 8px rgba(163, 177, 198, 0.5),
-    inset -4px -4px 8px rgba(255, 255, 255, 0.7);
+  box-shadow: inset 5px 5px 10px var(--neu-shadow-dark), inset -5px -5px 10px var(--neu-shadow-light);
   border-radius: 1rem;
 }
 
 .primary-glow {
-  box-shadow: 0 6px 20px rgba(245, 56, 56, 0.35);
+  box-shadow: 0 8px 18px hsl(var(--primary) / .24), inset 0 1px 0 rgba(255,255,255,.18);
 }
 
 .reward-media-frame {
@@ -175,4 +201,82 @@ main .neumorphic:hover {
   box-shadow:
     10px 10px 26px rgba(163, 177, 198, 0.72),
     -10px -10px 26px rgba(255, 255, 255, 0.95);
+}
+
+/* Desktop app shell: a familiar app rail, focused toolbar and spacious work area. */
+.customer-shell { width: 100%; }
+.desktop-rail, .desktop-toolbar { display: none; }
+.desktop-main { min-width: 0; }
+.brand-wordmark { font-family: 'Manrope', sans-serif; letter-spacing: -.035em; }
+.desktop-workspace {
+  width: min(100%, 1360px);
+  margin-inline: auto;
+}
+.desktop-main .neumorphic { border-radius: 1.35rem; }
+.desktop-main main { scrollbar-gutter: stable; }
+.home-lookup { min-width: 0; }
+
+@media (min-width: 768px) {
+  .customer-shell { min-height: 100dvh; }
+  .desktop-main { min-height: 100dvh; }
+  .desktop-toolbar { display: flex; }
+  .customer-shell > .desktop-main > nav.fixed { display: none; }
+}
+
+@media (min-width: 1024px) {
+  .customer-shell { display: grid; grid-template-columns: 252px minmax(0, 1fr); }
+  .desktop-rail {
+    display: flex;
+    position: sticky; top: 0; height: 100dvh; align-self: start;
+    flex-direction: column; padding: 28px 18px 20px;
+    background: linear-gradient(160deg, hsl(var(--background)), hsl(var(--secondary) / .72));
+    border-right: 1px solid hsl(var(--border) / .72);
+  }
+  .desktop-main { min-width: 0; }
+  .desktop-toolbar {
+    height: 86px; position: sticky; top: 0; z-index: 20;
+    align-items: center; justify-content: space-between;
+    padding: 0 clamp(26px, 4vw, 64px);
+    background: hsl(var(--background) / .88);
+    backdrop-filter: blur(16px);
+    border-bottom: 1px solid hsl(var(--border) / .62);
+  }
+  .desktop-content-wrap { padding: 30px clamp(26px, 4vw, 64px) 48px; }
+  .desktop-workspace { max-width: 1320px; }
+  .desktop-workspace:has(form.neumorphic) { max-width: 820px; }
+  .desktop-workspace:has(.space-y-5) { max-width: 1280px; }
+  .desktop-main main .text-center.pt-2 { text-align: left; padding-top: 0; }
+  .desktop-main main .text-center.pt-2 h2 { font-family: 'Manrope', sans-serif; font-size: 1.8rem; letter-spacing: -.04em; }
+  .desktop-main main .space-y-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr)); gap: 24px; }
+  .desktop-main main .space-y-5 > * { margin-top: 0; }
+  .home-tab { display: grid; grid-template-columns: minmax(0, .92fr) minmax(380px, 1.08fr); align-items: start; gap: 28px; }
+  .home-lookup { position: sticky; top: 114px; }
+  .desktop-nav-button {
+    min-height: 52px; justify-content: flex-start; gap: 14px; padding-inline: 18px;
+    border-radius: 0 18px 18px 0; transition: background-color .2s ease, color .2s ease, transform .2s ease;
+  }
+  .desktop-nav-button[aria-current="page"] {
+    color: hsl(var(--primary)); background: hsl(var(--primary) / .09);
+    box-shadow: inset 3px 0 hsl(var(--primary)), 5px 5px 12px var(--neu-shadow-dark), -4px -4px 10px var(--neu-shadow-light);
+  }
+  .desktop-nav-button:not([aria-current="page"]):hover { background: hsl(var(--accent)); transform: translateX(2px); }
+  .desktop-page-title { font-family: 'Manrope', sans-serif; letter-spacing: -.035em; }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .tablet-nav {
+    position: sticky; top: 85px; z-index: 15; display: flex; gap: 8px;
+    margin: 0 24px; padding: 8px; border-radius: 18px;
+  }
+  .desktop-rail { display: none; }
+  .desktop-content-wrap { padding: 24px; }
+}
+
+@media (max-width: 767px) {
+  .desktop-rail, .desktop-toolbar, .tablet-nav { display: none !important; }
+  .customer-shell { max-width: 28rem; margin-inline: auto; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
 }
