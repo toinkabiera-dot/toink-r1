@@ -361,39 +361,6 @@ function HomeTab() {
   const [selected, setSelected] = useState<Customer | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dlBtnRef = useRef<HTMLButtonElement>(null);
-  const [bloggerUrl, setBloggerUrl] = useState('');
-
-
-  useEffect(() => {
-    let active = true;
-    const loadBloggerUrl = async () => {
-      try {
-        const response = await fetch(`${BASE}/api/public/blogger-settings`, { cache: 'no-store' });
-        const data = await response.json() as { blogUrl?: string };
-        if (active && data.blogUrl) setBloggerUrl(data.blogUrl);
-      } catch {}
-    };
-
-    loadBloggerUrl();
-    const interval = window.setInterval(loadBloggerUrl, 5000);
-    const handleStorage = () => loadBloggerUrl();
-    window.addEventListener('storage', handleStorage);
-
-    let channel: BroadcastChannel | null = null;
-    try {
-      channel = new BroadcastChannel('r1-blogger-settings');
-      channel.onmessage = (event) => {
-        if (active && typeof event.data?.blogUrl === 'string') setBloggerUrl(event.data.blogUrl);
-      };
-    } catch {}
-
-    return () => {
-      active = false;
-      window.clearInterval(interval);
-      window.removeEventListener('storage', handleStorage);
-      channel?.close();
-    };
-  }, []);
 
   const BASE = '';
 
@@ -506,40 +473,6 @@ function HomeTab() {
       )}
 
       <CustomerPostsFeed />
-
-      {/* ── Blog Section ────────────────────────────────────────────────── */}
-      <div className="neumorphic p-5 flex flex-col gap-4">
-        {/* Header row */}
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="font-bold text-foreground text-base flex items-center gap-2">
-            📰 Latest from Our Blog
-          </h3>
-          {/* Attribution note — satisfies Google's embedding guidelines */}
-          <span className="text-[11px] text-muted-foreground leading-tight text-right shrink-0">
-            Content from<br />our official blog
-          </span>
-        </div>
-
-        {/* iframe embed — replace the src URL below with your public Blogger URL */}
-        <div className="rounded-2xl overflow-hidden neumorphic-inset">
-          <iframe
-            src={bloggerUrl || 'about:blank'}
-            title="R1 Loyalty Official Blog"
-            loading="lazy"
-            style={{ width: '100%', height: '480px', border: 'none', display: 'block' }}
-          />
-        </div>
-
-        {/* View Full Blog button — replace href with your public Blogger URL */}
-        <a
-          href={bloggerUrl || '#'}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="w-full h-12 rounded-full bg-primary text-white font-bold text-sm primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
-        >
-          📖 View Full Blog
-        </a>
-      </div>
     </div>
   );
 }
