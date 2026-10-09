@@ -1,9 +1,3 @@
 uploads = []
 generated = []
-
-[[outputs]]
-id = "_czjX6I2gR-JZHdRZ6xSn"
-uri = "file://attached_assets/sample-a-cardlist.png"
-type = "image"
-title = "Option A — Card list + in-app reader"
-description = "Tap a card → full post opens inside the app with a back button"
+outputs = []

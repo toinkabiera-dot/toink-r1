@@ -728,7 +728,7 @@ router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Pro
     return;
   }
 
-  const { stationId, dates: datesParam, limit, offset } = parsedQuery.data;
+  const { stationId, dates: datesParam, type, limit, offset } = parsedQuery.data;
   const requestedDates = datesParam?.trim()
     ? [...new Set(datesParam.split(",").map(date => date.trim()))].sort()
     : [];
@@ -769,6 +769,7 @@ router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Pro
     conditions.push(or(...dateConditions)!);
   }
   if (stationId !== undefined) conditions.push(eq(transactionsTable.stationId, stationId));
+  if (type !== undefined) conditions.push(eq(transactionsTable.type, type));
   if (req.admin?.accountType !== "master") {
     conditions.push(inArray(transactionsTable.stationId, allowedStations));
   }

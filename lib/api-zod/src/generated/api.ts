@@ -808,6 +808,7 @@ export const listAdminTransactionsQueryOffsetMin = 0;
 export const ListAdminTransactionsQueryParams = zod.object({
   "stationId": zod.coerce.number().min(1).optional(),
   "dates": zod.coerce.string().min(listAdminTransactionsQueryDatesMin).max(listAdminTransactionsQueryDatesMax).optional().describe('Comma-separated Philippines business dates (YYYY-MM-DD); discontiguous dates are supported. Omit or leave empty to include all dates.'),
+  "type": zod.enum(['earn', 'redeem']).optional().describe('Filter transactions by movement type.'),
   "limit": zod.coerce.number().min(1).max(listAdminTransactionsQueryLimitMax).default(listAdminTransactionsQueryLimitDefault),
   "offset": zod.coerce.number().min(listAdminTransactionsQueryOffsetMin).default(listAdminTransactionsQueryOffsetDefault)
 })

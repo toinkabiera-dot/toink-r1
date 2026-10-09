@@ -95,7 +95,13 @@ export default function Transactions() {
   const [, setLocation] = useLocation();
   const { isAuthenticated } = useAuth();
   const initialToday = useMemo(() => philippinesBusinessDate(), []);
-  const [selectedDates, setSelectedDates] = useState<Set<string>>(() => new Set([initialToday]));
+  const [transactionType, setTransactionType] = useState<ListAdminTransactionsParams["type"]>(() => {
+    const requestedType = new URLSearchParams(window.location.search).get("type");
+    return requestedType === "earn" || requestedType === "redeem" ? requestedType : undefined;
+  });
+  const [selectedDates, setSelectedDates] = useState<Set<string>>(() =>
+    transactionType === undefined ? new Set([initialToday]) : new Set(),
+  );
   const [calendarMonth, setCalendarMonth] = useState(() => {
     const [year, month] = initialToday.split("-").map(Number);
     return monthDate(year, month - 1);
@@ -110,9 +116,10 @@ export default function Transactions() {
   const params = useMemo<ListAdminTransactionsParams>(() => ({
     dates: Array.from(selectedDates).sort().join(","),
     ...(stationId === undefined ? {} : { stationId }),
+    ...(transactionType === undefined ? {} : { type: transactionType }),
     limit: PAGE_SIZE,
     offset: page * PAGE_SIZE,
-  }), [selectedDates, stationId, page]);
+  }), [selectedDates, stationId, transactionType, page]);
   const {
     data,
     isLoading,
@@ -191,14 +198,35 @@ export default function Transactions() {
               <span className="h-2 w-2 rounded-sm bg-primary" />
               Network operations / ledger
             </div>
-            <h1 className="text-3xl font-bold text-foreground">Transactions</h1>
+            <h1 className="text-3xl font-bold text-foreground">
+              {transactionType === "redeem" ? "Redeem transactions" : transactionType === "earn" ? "Earn transactions" : "Transactions"}
+            </h1>
             <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">
-              Search customer point movement across your station network.
+              {transactionType === "redeem"
+                ? "Review customer redemptions across your station network."
+                : transactionType === "earn"
+                  ? "Review customer point earnings across your station network."
+                  : "Search customer point movement across your station network."}
             </p>
           </div>
-          <div className="flex items-center gap-2 self-start rounded-xl border border-border/70 bg-card/70 px-3 py-2 text-xs font-semibold text-muted-foreground sm:self-auto">
-            <Activity className="h-4 w-4 text-primary" />
-            Philippines business dates
+          <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+            {transactionType !== undefined && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTransactionType(undefined);
+                  setPage(0);
+                  setLocation("/transactions");
+                }}
+                className="rounded-xl border border-primary/20 bg-primary/5 px-3 py-2 text-xs font-bold text-primary hover:bg-primary/10"
+              >
+                Show all transaction types
+              </button>
+            )}
+            <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-card/70 px-3 py-2 text-xs font-semibold text-muted-foreground">
+              <Activity className="h-4 w-4 text-primary" />
+              Philippines business dates
+            </div>
           </div>
         </header>
 
@@ -432,14 +460,20 @@ export default function Transactions() {
               <div className="mb-3 grid h-12 w-12 place-items-center rounded-2xl bg-muted text-muted-foreground"><Users className="h-5 w-5" /></div>
               <h3 className="font-bold text-foreground">No transactions found</h3>
               <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                {selectedDates.size > 0 || stationId !== undefined
-                  ? "No activity matches the selected date and station filters."
+                {selectedDates.size > 0 || stationId !== undefined || transactionType !== undefined
+                  ? "No activity matches the selected filters."
                   : "There is no transaction activity yet."}
               </p>
-              {(selectedDates.size > 0 || stationId !== undefined) && (
+              {(selectedDates.size > 0 || stationId !== undefined || transactionType !== undefined) && (
                 <button
                   type="button"
-                  onClick={() => { setSelectedDates(new Set()); setStationId(undefined); setPage(0); }}
+                  onClick={() => {
+                    setSelectedDates(new Set());
+                    setStationId(undefined);
+                    setTransactionType(undefined);
+                    setPage(0);
+                    setLocation("/transactions");
+                  }}
                   data-testid="button-reset-transaction-filters"
                   className="mt-4 rounded-xl border border-border bg-card px-4 py-2 text-sm font-bold text-foreground hover:bg-muted"
                 >Reset filters</button>

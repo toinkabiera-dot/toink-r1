@@ -4,7 +4,6 @@ import {
   Heart,
   Loader2,
   MessageCircle,
-  RefreshCw,
   Send,
   Share2,
 } from "lucide-react";
@@ -74,7 +73,6 @@ export default function CustomerPostsFeed() {
   const [visitorId] = useState(getVisitorId);
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [loading, setLoading] = useState(true);
-  const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [activeCommentPost, setActiveCommentPost] = useState<number | null>(null);
@@ -85,9 +83,8 @@ export default function CustomerPostsFeed() {
   const [likeBusyPost, setLikeBusyPost] = useState<number | null>(null);
   const [shareMessage, setShareMessage] = useState("");
 
-  async function loadPosts(isRefresh = false) {
-    if (isRefresh) setRefreshing(true);
-    else setLoading(true);
+  async function loadPosts() {
+    setLoading(true);
     setLoadError("");
     try {
       const response = await fetch(
@@ -101,7 +98,6 @@ export default function CustomerPostsFeed() {
       setLoadError(error instanceof Error ? error.message : "Could not load posts.");
     } finally {
       setLoading(false);
-      setRefreshing(false);
     }
   }
 
@@ -241,31 +237,7 @@ export default function CustomerPostsFeed() {
   }
 
   return (
-    <section className="flex flex-col gap-3" aria-labelledby="customer-posts-heading">
-      <div className="neumorphic rounded-3xl p-4 flex items-center justify-between gap-3">
-        <div className="min-w-0">
-          <h3 id="customer-posts-heading" className="font-bold text-foreground text-base">
-            R1 Posts &amp; Reminders
-          </h3>
-          <p className="text-xs text-muted-foreground mt-1">
-            Updates from R1 Fuel &amp; Oil
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => void loadPosts(true)}
-          disabled={refreshing || loading}
-          aria-label="Refresh posts"
-          className="neumorphic w-10 h-10 shrink-0 rounded-full flex items-center justify-center text-muted-foreground hover:text-primary disabled:opacity-50"
-        >
-          {refreshing ? (
-            <Loader2 className="w-4 h-4 animate-spin" />
-          ) : (
-            <RefreshCw className="w-4 h-4" />
-          )}
-        </button>
-      </div>
-
+    <section className="flex flex-col gap-3" aria-label="R1 posts and reminders">
       {shareMessage && (
         <p className="text-xs text-center text-emerald-700" role="status">
           {shareMessage}
@@ -281,7 +253,7 @@ export default function CustomerPostsFeed() {
           <p className="text-sm text-destructive">{loadError}</p>
           <button
             type="button"
-            onClick={() => void loadPosts(true)}
+            onClick={() => void loadPosts()}
             className="text-sm font-semibold text-primary underline"
           >
             Try again

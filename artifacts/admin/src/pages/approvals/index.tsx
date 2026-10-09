@@ -255,7 +255,7 @@ export default function Approvals() {
               <span className="h-2 w-2 rounded-sm bg-primary" /> Network operations / point integrity
             </div>
             <h1 className="text-3xl font-bold text-foreground">Earn approvals</h1>
-            <p className="mt-1.5 max-w-xl text-sm text-muted-foreground">
+            <p className="mt-1.5 hidden max-w-xl text-sm text-muted-foreground sm:block">
               Review repeat fuel earns before points enter a customer balance. Every decision stays on the record.
             </p>
           </div>
@@ -264,34 +264,34 @@ export default function Approvals() {
           </div>
         </header>
 
-        <section className="grid gap-3 sm:grid-cols-[1.35fr_1fr_1fr]">
-          <div className="relative overflow-hidden rounded-2xl bg-[#263d3a] px-5 py-4 text-[#f1f0e9] shadow-[0_8px_20px_rgba(38,61,58,.16)]">
+        <section className="grid grid-cols-3 gap-2 sm:grid-cols-[1.35fr_1fr_1fr] sm:gap-3">
+          <div className="relative min-w-0 overflow-hidden rounded-2xl bg-[#263d3a] px-2.5 py-3 text-[#f1f0e9] shadow-[0_8px_20px_rgba(38,61,58,.16)] sm:px-5 sm:py-4">
             <div className="absolute -right-3 -top-8 h-28 w-28 rounded-full border border-white/10" />
             <div className="absolute -right-1 -top-6 h-20 w-20 rounded-full border border-white/10" />
-            <div className="relative flex items-center justify-between gap-4">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-[.16em] text-[#c7d4cd]">Awaiting review</p>
-                <p className="mt-1 font-mono text-3xl font-bold tracking-tight" data-testid="text-approvals-pending-count">{query.isLoading ? "—" : pendingCount}</p>
-                <p className="mt-1 text-[11px] text-[#c7d4cd]">Pending held earns across your stations</p>
+            <div className="relative flex min-w-0 items-center justify-between gap-2 sm:gap-4">
+              <div className="min-w-0">
+                <p className="text-[9px] font-bold uppercase leading-tight tracking-[.12em] text-[#c7d4cd] sm:text-[10px] sm:tracking-[.16em]">Awaiting review</p>
+                <p className="mt-1 font-mono text-2xl font-bold tracking-tight sm:text-3xl" data-testid="text-approvals-pending-count">{query.isLoading ? "—" : pendingCount}</p>
+                <p className="mt-1 text-[9px] leading-snug text-[#c7d4cd] sm:text-[11px]">Pending held earns across your stations</p>
               </div>
-              <div className="grid h-12 w-12 place-items-center rounded-2xl bg-white/10"><Clock3 className="h-5 w-5 text-[#e1c987]" /></div>
+              <div className="hidden h-12 w-12 place-items-center rounded-2xl bg-white/10 sm:grid"><Clock3 className="h-5 w-5 text-[#e1c987]" /></div>
             </div>
           </div>
-          <div className="flex items-center justify-between rounded-2xl border border-border/70 bg-card/80 px-4 py-4">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.14em] text-muted-foreground">Decision history</p>
-              <p className="mt-1 font-mono text-2xl font-bold text-foreground" data-testid="text-approvals-history-count">{query.isLoading ? "—" : historyCount}</p>
-              <p className="text-[11px] text-muted-foreground">Resolved records in this list</p>
+          <div className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-border/70 bg-card/80 px-2.5 py-3 sm:px-4 sm:py-4">
+            <div className="min-w-0">
+              <p className="text-[9px] font-bold uppercase leading-tight tracking-[.1em] text-muted-foreground sm:text-[10px] sm:tracking-[.14em]">Decision history</p>
+              <p className="mt-1 font-mono text-xl font-bold text-foreground sm:text-2xl" data-testid="text-approvals-history-count">{query.isLoading ? "—" : historyCount}</p>
+              <p className="text-[9px] leading-snug text-muted-foreground sm:text-[11px]">Resolved records in this list</p>
             </div>
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#e8e6da] text-[#75663f]"><History className="h-4.5 w-4.5" /></div>
+            <div className="hidden h-10 w-10 place-items-center rounded-xl bg-[#e8e6da] text-[#75663f] sm:grid"><History className="h-4.5 w-4.5" /></div>
           </div>
-          <div className="flex items-center justify-between rounded-2xl border border-border/70 bg-card/80 px-4 py-4">
-            <div>
-              <p className="text-[10px] font-bold uppercase tracking-[.14em] text-muted-foreground">Review standard</p>
-              <p className="mt-1 text-sm font-bold text-foreground">One decision. Clear trail.</p>
-              <p className="text-[11px] text-muted-foreground">Approvals credit stored points only</p>
+          <div className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-border/70 bg-card/80 px-2.5 py-3 sm:px-4 sm:py-4">
+            <div className="min-w-0">
+              <p className="text-[9px] font-bold uppercase leading-tight tracking-[.1em] text-muted-foreground sm:text-[10px] sm:tracking-[.14em]">Review standard</p>
+              <p className="mt-1 text-[10px] font-bold leading-tight text-foreground sm:text-sm">One decision. Clear trail.</p>
+              <p className="text-[9px] leading-snug text-muted-foreground sm:text-[11px]">Approvals credit stored points only</p>
             </div>
-            <div className="grid h-10 w-10 place-items-center rounded-xl bg-[#f1e2df] text-[#a64b40]"><Activity className="h-4.5 w-4.5" /></div>
+            <div className="hidden h-10 w-10 place-items-center rounded-xl bg-[#f1e2df] text-[#a64b40] sm:grid"><Activity className="h-4.5 w-4.5" /></div>
           </div>
         </section>
 

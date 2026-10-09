@@ -883,6 +883,12 @@ paths:
             type: string
             minLength: 0
             maxLength: 4026
+        - name: type
+          in: query
+          description: Filter transactions by movement type.
+          schema:
+            type: string
+            enum: [earn, redeem]
         - name: limit
           in: query
           schema:

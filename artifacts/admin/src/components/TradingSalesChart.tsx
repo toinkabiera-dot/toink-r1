@@ -265,21 +265,24 @@ export function TradingSalesChart({
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Current Month</p>
-          <p className="mt-1 font-black text-primary text-[16px]">{formatLiters(currentMonthTotal)}</p>
-          <p className="text-xs text-muted-foreground">{formatMonth(currentMonth)}</p>
+      <div className="grid grid-cols-3 gap-2 sm:gap-3">
+        <div className="min-w-0 rounded-2xl border border-border/60 bg-background/60 p-2.5 sm:p-4">
+          <p className="text-[9px] font-bold uppercase leading-tight tracking-[.06em] text-muted-foreground sm:text-[10px] sm:tracking-wider">Current Month</p>
+          <p className="mt-1 truncate font-black text-primary text-[12px] sm:text-[16px]">{formatLiters(currentMonthTotal)}</p>
+          <p className="truncate text-[10px] leading-tight text-muted-foreground sm:text-xs">{formatMonth(currentMonth)}</p>
         </div>
-        <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Top Station · Visible Period</p>
-          <p className="mt-1 truncate font-black text-foreground text-[16px]">{topStation?.stationName ?? "No sales yet"}</p>
-          <p className="text-xs font-semibold text-muted-foreground">{topStation ? formatLiters(topStation.total) : "0 L"}</p>
+        <div className="min-w-0 rounded-2xl border border-border/60 bg-background/60 p-2.5 sm:p-4">
+          <p className="text-[9px] font-bold uppercase leading-tight tracking-[.06em] text-muted-foreground sm:text-[10px] sm:tracking-wider">
+            <span className="sm:hidden">Top Station</span>
+            <span className="hidden sm:inline">Top Station · Visible Period</span>
+          </p>
+          <p className="mt-1 truncate font-black text-foreground text-[12px] sm:text-[16px]">{topStation?.stationName ?? "No sales yet"}</p>
+          <p className="truncate text-[10px] font-semibold leading-tight text-muted-foreground sm:text-xs">{topStation ? formatLiters(topStation.total) : "0 L"}</p>
         </div>
-        <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
-          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">All-Time High</p>
-          <p className="mt-1 font-black text-foreground text-[16px]">{allTimeHigh ? formatMonth(allTimeHigh.month) : "No sales yet"}</p>
-          <p className="text-xs font-semibold text-muted-foreground">{allTimeHigh ? formatLiters(allTimeHigh.total) : "0 L"}</p>
+        <div className="min-w-0 rounded-2xl border border-border/60 bg-background/60 p-2.5 sm:p-4">
+          <p className="text-[9px] font-bold uppercase leading-tight tracking-[.06em] text-muted-foreground sm:text-[10px] sm:tracking-wider">All-Time High</p>
+          <p className="mt-1 truncate font-black text-foreground text-[12px] sm:text-[16px]">{allTimeHigh ? formatMonth(allTimeHigh.month) : "No sales yet"}</p>
+          <p className="truncate text-[10px] font-semibold leading-tight text-muted-foreground sm:text-xs">{allTimeHigh ? formatLiters(allTimeHigh.total) : "0 L"}</p>
         </div>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">

@@ -794,6 +794,10 @@ stationId?: number;
  */
 dates?: string;
 /**
+ * Filter transactions by movement type.
+ */
+type?: ListAdminTransactionsType;
+/**
  * @minimum 1
  * @maximum 100
  */
@@ -803,6 +807,14 @@ limit?: number;
  */
 offset?: number;
 };
+
+export type ListAdminTransactionsType = typeof ListAdminTransactionsType[keyof typeof ListAdminTransactionsType];
+
+
+export const ListAdminTransactionsType = {
+  earn: 'earn',
+  redeem: 'redeem',
+} as const;
 
 export type GetAlertsParams = {
 limit?: number;
