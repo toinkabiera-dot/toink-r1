@@ -153,11 +153,10 @@ export default function Dashboard() {
 
   return (
     <div className="dashboard-page min-h-[100dvh] flex flex-col bg-background">
-
       {/* ── Sticky top bar (Facebook-style) ── */}
       <div className="dashboard-topbar sticky top-0 z-10 px-4 pt-4 pb-3 flex items-center justify-between bg-background rounded-b-[26px]">
         <div>
-          <p className="dashboard-section-label text-[10px] font-extrabold uppercase tracking-[0.2em] text-primary">Station</p>
+          <p className="dashboard-section-label text-[10px] font-extrabold uppercase tracking-[0.2em] text-primary">R1 Station</p>
           <p className="text-[21px] font-black text-foreground leading-tight mt-0.5">{station?.stationName || 'Loading...'}</p>
         </div>
         <div className="flex items-center gap-2">
@@ -202,7 +201,6 @@ export default function Dashboard() {
           </div>
         </div>
       </div>
-
       {/* ── Hero: Find / Scan card ── */}
       <div className="px-4 pt-5 pb-4">
         <div className="dashboard-main-action rounded-[28px] p-5 flex flex-col items-center gap-3.5">
@@ -221,7 +219,6 @@ export default function Dashboard() {
           </Link>
         </div>
       </div>
-
       {/* ── Shortcuts card (4 actions) — pure neumorphic / soft UI icons ── */}
       <div className="px-4 pb-4">
         <div className="dashboard-shortcuts rounded-[26px] px-2 py-3 grid grid-cols-4 gap-1">
@@ -273,10 +270,8 @@ export default function Dashboard() {
           ))}
         </div>
       </div>
-
       {/* ── Divider ── */}
       <div className="mx-4 mb-3 h-px bg-gradient-to-r from-transparent via-border to-transparent" />
-
       {/* ── Search bar ── */}
       <div className="dashboard-search-wrap px-4 pb-3 relative">
         <Search className="absolute left-8 top-1/2 -translate-y-1/2 w-5 h-5 text-primary z-[1]" />
@@ -287,7 +282,6 @@ export default function Dashboard() {
           placeholder="Search name or phone..."
         />
       </div>
-
       {/* ── Customers section ── */}
       <div className="flex-1 flex flex-col px-4">
         <div className="flex justify-between items-center py-2.5">
@@ -339,7 +333,6 @@ export default function Dashboard() {
           )}
         </div>
       </div>
-
     </div>
   );
 }
