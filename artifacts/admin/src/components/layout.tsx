@@ -50,6 +50,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/stations",  label: "Stations",  icon: Store },
     { href: "/customers", label: "Customers", icon: Users },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
+    { href: "/notifications", label: "Notifications", icon: Bell, masterOnly: true },
   ];
 
   const accountItems = [
@@ -100,12 +101,14 @@ export function Layout({ children }: LayoutProps) {
     label,
     icon: Icon,
     isActive,
+    badge = 0,
     isAccountChild = false,
   }: {
     href: string;
     label: string;
     icon: React.ElementType;
     isActive: boolean;
+    badge?: number;
     isAccountChild?: boolean;
   }) => (
     <Link href={href}>
@@ -135,6 +138,15 @@ export function Layout({ children }: LayoutProps) {
         >
           {label}
         </span>
+        {badge > 0 && (
+          <span
+            className={`flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-black text-primary-foreground ${
+              sidebarExpanded ? "ml-auto" : "absolute right-1 top-1"
+            }`}
+          >
+            {badge > 9 ? "9+" : badge}
+          </span>
+        )}
 
         {/* Floating tooltip — visible when collapsed */}
         {!sidebarExpanded && (
@@ -243,6 +255,7 @@ export function Layout({ children }: LayoutProps) {
                   label={item.label}
                   icon={item.icon}
                   isActive={isActive}
+                  badge={item.href === "/notifications" ? notificationUnreadCount : 0}
                 />
               );
             })}

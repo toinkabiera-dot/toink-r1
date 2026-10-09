@@ -3,7 +3,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import { Bell, X } from "lucide-react";
 import { initFCM, listenForegroundMessages, type FCMMessage } from "@/lib/fcm";
 import { useAuth, getAdminToken } from "@/lib/auth";
-import { Link, useLocation } from "wouter";
+import { useLocation } from "wouter";
 import {
   ADMIN_NOTIFICATION_READ_EVENT,
   getStoredNotificationId,
@@ -158,21 +158,6 @@ export function NotificationCenter() {
 
   return (
     <>
-      {location !== "/notifications" && (
-        <Link
-          href="/notifications"
-          aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
-          className="fixed right-4 top-4 z-50 hidden h-11 w-11 items-center justify-center rounded-2xl neumorphic text-foreground transition-colors hover:text-primary md:flex"
-        >
-          <Bell className="h-5 w-5" />
-          {unread > 0 && (
-            <span className="absolute -right-1 -top-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-black text-primary-foreground">
-              {unread > 9 ? "9+" : unread}
-            </span>
-          )}
-        </Link>
-      )}
-
       {showPushPrompt && (
         <div className="fixed top-20 right-4 z-40 w-80 neumorphic rounded-2xl p-4 shadow-2xl">
           <div className="flex items-start gap-3">
