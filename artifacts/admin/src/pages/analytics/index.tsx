@@ -363,8 +363,8 @@ export default function Analytics() {
       <div className="flex flex-col gap-6">
         {/* Header */}
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Analytics</h1>
-          <p className="text-muted-foreground mt-1">Sales & loyalty performance across all stations</p>
+          <h1 className="font-bold text-foreground text-[24px]">Analytics</h1>
+          <p className="text-muted-foreground mt-1 text-[12px]">Sales & loyalty performance across all stations</p>
         </div>
 
         {/* ── Filters ──────────────────────────────────────────────────── */}
