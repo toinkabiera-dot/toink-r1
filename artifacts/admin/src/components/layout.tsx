@@ -149,7 +149,7 @@ export function Layout({ children }: LayoutProps) {
           MOBILE — fixed top bar (unchanged)
           ══════════════════════════════════════════════════════════════════ */}
       <header className="r1-mobile-header md:hidden fixed top-0 left-0 right-0 z-40 h-14 bg-card border-b border-border/50 shadow-sm flex items-center px-4 gap-3">
-        <img src="/admin/r1-mobile-header-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
+        <img src="/admin/r1-mobile-header-logo.png" alt="R1 Loyalty" className="w-10 h-10 object-contain" />
         <h1 className="text-base font-bold text-foreground flex-1">HQ Admin</h1>
         <button
           onClick={handleRefresh}
