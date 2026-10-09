@@ -634,6 +634,54 @@ export const GetAdminDashboardResponse = zod.object({
 
 
 /**
+ * Returns transaction details filtered by selected business dates and optional station, with pagination.
+ * @summary Search admin transaction history
+ */
+
+export const listAdminTransactionsQueryDatesMin = 10;
+export const listAdminTransactionsQueryDatesMax = 4026;
+
+export const listAdminTransactionsQueryLimitDefault = 50;
+export const listAdminTransactionsQueryLimitMax = 100;
+
+export const listAdminTransactionsQueryOffsetDefault = 0;
+export const listAdminTransactionsQueryOffsetMin = 0;
+
+
+
+export const ListAdminTransactionsQueryParams = zod.object({
+  "stationId": zod.coerce.number().min(1).optional(),
+  "dates": zod.coerce.string().min(listAdminTransactionsQueryDatesMin).max(listAdminTransactionsQueryDatesMax).describe('Comma-separated Philippines business dates (YYYY-MM-DD); discontiguous dates are supported.'),
+  "limit": zod.coerce.number().min(1).max(listAdminTransactionsQueryLimitMax).default(listAdminTransactionsQueryLimitDefault),
+  "offset": zod.coerce.number().min(listAdminTransactionsQueryOffsetMin).default(listAdminTransactionsQueryOffsetDefault)
+})
+
+export const listAdminTransactionsResponseTotalMin = 0;
+
+
+
+export const ListAdminTransactionsResponse = zod.object({
+  "transactions": zod.array(zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "stationName": zod.string().nullable(),
+  "customerId": zod.number(),
+  "staffId": zod.number(),
+  "type": zod.enum(['earn', 'redeem']),
+  "fuelType": zod.string().nullable(),
+  "amount": zod.number().nullable(),
+  "pointsEarned": zod.number(),
+  "balanceAfter": zod.number(),
+  "createdAt": zod.coerce.date(),
+  "staffName": zod.string().nullable(),
+  "customerName": zod.string().nullable(),
+  "customerPhone": zod.string().nullable()
+})),
+  "total": zod.number().min(listAdminTransactionsResponseTotalMin)
+})
+
+
+/**
  * @summary Correct a historical transaction and reconcile customer points
  */
 

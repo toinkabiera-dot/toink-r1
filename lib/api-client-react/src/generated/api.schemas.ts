@@ -152,6 +152,43 @@ export interface AdminPointsAdjust {
   delta: number;
 }
 
+export type AdminTransactionSearchItemType = typeof AdminTransactionSearchItemType[keyof typeof AdminTransactionSearchItemType];
+
+
+export const AdminTransactionSearchItemType = {
+  earn: 'earn',
+  redeem: 'redeem',
+} as const;
+
+export interface AdminTransactionSearchItem {
+  id: number;
+  stationId: number;
+  /** @nullable */
+  stationName: string | null;
+  customerId: number;
+  staffId: number;
+  type: AdminTransactionSearchItemType;
+  /** @nullable */
+  fuelType: string | null;
+  /** @nullable */
+  amount: number | null;
+  pointsEarned: number;
+  balanceAfter: number;
+  createdAt: string;
+  /** @nullable */
+  staffName: string | null;
+  /** @nullable */
+  customerName: string | null;
+  /** @nullable */
+  customerPhone: string | null;
+}
+
+export interface AdminTransactionSearchResponse {
+  transactions: AdminTransactionSearchItem[];
+  /** @minimum 0 */
+  total: number;
+}
+
 /**
  * @nullable
  */
@@ -639,6 +676,28 @@ export type GetStationTransactionsParams = {
 limit?: number;
 dateFrom?: string;
 dateTo?: string;
+};
+
+export type ListAdminTransactionsParams = {
+/**
+ * @minimum 1
+ */
+stationId?: number;
+/**
+ * Comma-separated Philippines business dates (YYYY-MM-DD); discontiguous dates are supported.
+ * @minLength 10
+ * @maxLength 4026
+ */
+dates: string;
+/**
+ * @minimum 1
+ * @maximum 100
+ */
+limit?: number;
+/**
+ * @minimum 0
+ */
+offset?: number;
 };
 
 export type GetAlertsParams = {

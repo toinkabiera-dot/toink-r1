@@ -21,6 +21,8 @@ import {
   ListAdminCustomerNameEditsResponse,
   GetAdminFuelPointsCalendarQueryParams,
   GetAdminFuelPointsCalendarResponse,
+  ListAdminTransactionsQueryParams,
+  ListAdminTransactionsResponse,
   CorrectAdminTransactionBody,
   CorrectAdminTransactionParams,
 } from "@workspace/api-zod";
@@ -700,7 +702,96 @@ router.get("/admin/fuel-stats", async (req, res) => {
   return res.json(result);
 });
 
-// ── Filterable transaction feed (dashboard Live Feed) ────────────────────────
+// ── Paginated transaction search ─────────────────────────────────────────────
+router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Promise<void> => {
+  const parsedQuery = ListAdminTransactionsQueryParams.safeParse(req.query);
+  if (!parsedQuery.success) {
+    res.status(400).json({ error: "Invalid transaction search filters" });
+    return;
+  }
+
+  const { stationId, dates: datesParam, limit, offset } = parsedQuery.data;
+  const requestedDates = [...new Set(datesParam.split(",").map(date => date.trim()))].sort();
+  const validDate = (date: string) => {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+    const parsed = new Date(`${date}T00:00:00.000Z`);
+    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+  };
+  if (
+    requestedDates.length === 0 ||
+    requestedDates.length > 366 ||
+    requestedDates.some(date => !validDate(date))
+  ) {
+    res.status(400).json({ error: "Choose between 1 and 366 valid business dates" });
+    return;
+  }
+
+  const allowedStations = req.admin?.allowedStations ?? [];
+  if (req.admin?.accountType !== "master" && allowedStations.length === 0) {
+    res.json(ListAdminTransactionsResponse.parse({ transactions: [], total: 0 }));
+    return;
+  }
+
+  const dateIntervals = requestedDates.map(date => businessDayBounds(date));
+  const mergedIntervals: { start: Date; end: Date }[] = [];
+  for (const interval of dateIntervals) {
+    const previous = mergedIntervals[mergedIntervals.length - 1];
+    if (previous && previous.end.getTime() + 1 === interval.start.getTime()) {
+      previous.end = interval.end;
+    } else {
+      mergedIntervals.push({ ...interval });
+    }
+  }
+
+  const dateConditions = mergedIntervals.map(({ start, end }) =>
+    and(gte(transactionsTable.createdAt, start), lte(transactionsTable.createdAt, end))
+  );
+  const conditions = [or(...dateConditions)!];
+  if (stationId !== undefined) conditions.push(eq(transactionsTable.stationId, stationId));
+  if (req.admin?.accountType !== "master") {
+    conditions.push(inArray(transactionsTable.stationId, allowedStations));
+  }
+  const where = and(...conditions);
+
+  const [rows, countRows] = await Promise.all([
+    db
+      .select({
+        id: transactionsTable.id,
+        stationId: transactionsTable.stationId,
+        stationName: stationsTable.name,
+        customerId: transactionsTable.customerId,
+        staffId: transactionsTable.staffId,
+        type: transactionsTable.type,
+        fuelType: transactionsTable.fuelType,
+        amount: transactionsTable.amount,
+        pointsEarned: transactionsTable.pointsEarned,
+        balanceAfter: transactionsTable.balanceAfter,
+        createdAt: transactionsTable.createdAt,
+        staffName: staffTable.fullName,
+        customerName: customersTable.fullName,
+        customerPhone: customersTable.phone,
+      })
+      .from(transactionsTable)
+      .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))
+      .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+      .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
+      .where(where)
+      .orderBy(desc(transactionsTable.createdAt))
+      .limit(limit)
+      .offset(offset),
+    db
+      .select({ total: sql<number>`count(*)::int` })
+      .from(transactionsTable)
+      .where(where),
+  ]);
+
+  res.json(ListAdminTransactionsResponse.parse({
+    transactions: rows,
+    total: Number(countRows[0]?.total ?? 0),
+  }));
+});
+
+// ── Filterable transaction feed (legacy dashboard data helper) ────────────────
 // GET /admin/transactions?stationId=&dateFrom=YYYY-MM-DD&dateTo=YYYY-MM-DD&limit=50
 router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
   const { stationId: stationIdStr, dateFrom, dateTo, limit: limitStr } = req.query as {
