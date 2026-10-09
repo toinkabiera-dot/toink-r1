@@ -8,6 +8,6 @@ This project builds three Android WebView APKs that open the live R1 Loyalty pag
 | Staff Mobile | `com.r1gasstation.mobile` | `https://r1loyalty.com/mobile/` |
 | Admin | `com.r1gasstation.admin` | `https://r1loyalty.com/admin/` |
 
-The apps require an internet connection. The staff app supports camera permission for the scanner. Web push notifications are not supported inside these basic WebView wrappers.
+The apps require an internet connection. Only the staff app requests camera access for scanning. The admin app supports file selection and sends CSV exports to Android Downloads. Web push notifications are not supported inside these basic WebView wrappers.
 
 Run `bash scripts/build-android-apks.sh` from the workspace root to build debug-signed APKs into `dist/apk/`. These APKs can be sideloaded for testing, but are not Play Store release builds.

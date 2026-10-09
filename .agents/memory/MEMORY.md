@@ -17,3 +17,4 @@
 - [Checkerboard logo backgrounds](checkerboard-logo-backgrounds.md) — inspect alpha first; remove only border-connected background to preserve enclosed white logo details.
 - [Guest post comments](social-post-comments.md) — customer post comments display as Guest and collect no name or sign-in.
 - [Duplicate earn approvals](duplicate-earn-approvals.md) — repeat earns wait uncredited for review; station access and reviewer identity are enforced and audited.
+- [Android SDK bootstrap](android-sdk-bootstrap.md) — when the package catalog lacks the SDK, compose it from Nixpkgs with explicit license acceptance.
