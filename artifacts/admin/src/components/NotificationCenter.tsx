@@ -1,9 +1,8 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useState, useEffect, useCallback, useRef } from "react";
-import { Bell, X } from "lucide-react";
+import { X } from "lucide-react";
 import { initFCM, listenForegroundMessages, type FCMMessage } from "@/lib/fcm";
 import { useAuth, getAdminToken } from "@/lib/auth";
-import { useLocation } from "wouter";
 import {
   ADMIN_NOTIFICATION_READ_EVENT,
   getStoredNotificationId,
@@ -17,13 +16,8 @@ import {
 
 export function NotificationCenter() {
   const { isMaster } = useAuth();
-  const [location] = useLocation();
   const [notifications, setNotifications] = useState<NotificationFeedItem[]>([]);
   const [popup, setPopup] = useState<NotificationFeedItem | null>(null);
-  const [permission, setPermission] = useState<NotificationPermission | "unsupported">(
-    () => ("Notification" in window ? Notification.permission : "unsupported"),
-  );
-  const [pushSetup, setPushSetup] = useState<"idle" | "loading" | "enabled" | "error">("idle");
   const [lastSeenId, setLastSeenId] = useState<number>(() =>
     getStoredNotificationId(NOTIFICATION_LAST_SEEN_KEY),
   );
@@ -80,11 +74,9 @@ export function NotificationCenter() {
   useEffect(() => {
     if (!isMaster) return;
 
-    if ("Notification" in window) setPermission(Notification.permission);
-
     // Keep the foreground FCM listener alive for browsers that already have
-    // permission. Permission itself is requested only from the visible button
-    // below because browsers require a user gesture for this prompt.
+    // permission. Permission requests happen on the Notifications page, where
+    // the browser setup and blocked-permission guidance are shown.
     let unsub: (() => void) | undefined;
     if ("Notification" in window && Notification.permission === "granted") {
       try {
@@ -98,9 +90,6 @@ export function NotificationCenter() {
       // Reconnect an already-authorized browser after reload without showing
       // another permission prompt.
       initFCM()
-        .then((token) => {
-          if (token) setPushSetup("enabled");
-        })
         .catch(() => {});
     }
 
@@ -134,69 +123,8 @@ export function NotificationCenter() {
 
   if (!isMaster) return null;
 
-  const showPushPrompt = location === "/dashboard" && pushSetup !== "enabled";
-
-  const enablePush = async () => {
-    setPushSetup("loading");
-    try {
-      const token = await initFCM();
-      if (token) {
-        setPermission("granted");
-        setPushSetup("enabled");
-      } else if ("Notification" in window) {
-        setPermission(Notification.permission);
-        setPushSetup("error");
-      } else {
-        setPermission("unsupported");
-        setPushSetup("error");
-      }
-    } catch {
-      if ("Notification" in window) setPermission(Notification.permission);
-      setPushSetup("error");
-    }
-  };
-
   return (
     <>
-      {showPushPrompt && (
-        <div className="fixed top-20 right-4 z-40 w-80 neumorphic rounded-2xl p-4 shadow-2xl">
-          <div className="flex items-start gap-3">
-            <Bell className="w-5 h-5 text-primary shrink-0 mt-0.5" />
-            <div className="min-w-0 flex-1">
-              <p className="font-bold text-sm text-foreground">Enable Admin notifications</p>
-              {permission === "denied" ? (
-                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                  Notifications are blocked. Use the lock icon beside the address bar to allow them, then try again.
-                </p>
-              ) : permission === "unsupported" ? (
-                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                  This browser does not support push notifications. Open Admin Web in a current browser.
-                </p>
-              ) : (
-                <p className="text-xs text-muted-foreground mt-1 leading-relaxed">
-                  Get alerts for new customers, redemptions, low fuel, devices, and stations.
-                </p>
-              )}
-              {permission !== "denied" && permission !== "unsupported" && (
-                <button
-                  type="button"
-                  onClick={enablePush}
-                  disabled={pushSetup === "loading"}
-                  className="mt-3 rounded-xl bg-primary px-3 py-2 text-xs font-bold text-primary-foreground disabled:opacity-60"
-                >
-                  {pushSetup === "loading" ? "Enabling…" : "Allow notifications"}
-                </button>
-              )}
-              {pushSetup === "error" && permission !== "denied" && (
-                <p className="text-[11px] text-destructive font-medium mt-2">
-                  Setup did not finish. Check permission and try again.
-                </p>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-
       {/* ── Foreground popup toast ─────────────────────────────────────────── */}
       {popup && (
         <div className="fixed top-16 right-4 z-50 w-72 neumorphic rounded-2xl p-4 shadow-2xl">
