@@ -1040,13 +1040,10 @@ export default function Customers() {
               <thead className="border-b border-border/50">
                 <tr className="bg-background/40">
                   {isMaster && (
-                    <th className={`${thClass} rounded-tl-3xl w-10`}>
-                      <Checkbox
-                        checked={allVisibleSelected}
-                        onCheckedChange={toggleSelectAll}
-                        disabled={!customers?.length}
-                      />
-                    </th>
+                    <th
+                      className={`${thClass} rounded-tl-3xl w-10`}
+                      aria-label="Customer selection"
+                    />
                   )}
                   <th className={thClass}>QR ID</th>
                   <th className={thClass}>
