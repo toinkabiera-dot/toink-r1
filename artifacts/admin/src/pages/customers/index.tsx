@@ -1042,14 +1042,14 @@ export default function Customers() {
 
                       {/* QR ID */}
                       <td className={tdClass}>
-                        <span className="font-mono text-xs bg-background px-2 py-1 rounded-lg text-muted-foreground border border-border/50">
+                        <span className="font-mono bg-background px-2 py-1 rounded-lg text-muted-foreground border border-border/50 text-[8px]">
                           {customer.qrCode}
                         </span>
                       </td>
 
                       {/* Phone */}
                       <td className={tdClass}>
-                        <span className="font-mono text-sm text-foreground">{customer.phone}</span>
+                        <span className="font-mono text-foreground text-[10px]">{customer.phone}</span>
                       </td>
 
                       {/* Customer Name */}
@@ -1081,7 +1081,7 @@ export default function Customers() {
                       {/* Total Points */}
                       <td className={tdClass}>
                         <div className="flex items-baseline gap-1">
-                          <span className="text-lg font-black text-primary">{Number(customer.points).toFixed(3)}</span>
+                          <span className="font-black text-primary text-[12px]">{Number(customer.points).toFixed(3)}</span>
                           <span className="text-xs text-muted-foreground font-semibold">pts</span>
                         </div>
                       </td>
