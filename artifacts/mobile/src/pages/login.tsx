@@ -155,7 +155,7 @@ export default function Login() {
       <div className="w-full max-w-sm neumorphic p-8">
         <div className="mb-8 text-center">
           <img
-            src="/r1-logo.png"
+            src={`${import.meta.env.BASE_URL}r1-mobile-header-logo.png`}
             alt="R1 Fuel/Oil Logo"
             className="soft-icon-shadow w-24 h-24 mx-auto mb-4 object-contain"
           />
