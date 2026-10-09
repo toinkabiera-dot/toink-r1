@@ -1041,10 +1041,26 @@ export default function Dashboard() {
               <h2 className="text-xl font-bold text-foreground">Fuel Sales</h2>
               <p className="text-xs text-muted-foreground mt-0.5">Liters sold by fuel type</p>
             </div>
+            <div className="relative md:hidden fuel-sales-period-mobile-menu" ref={fuelPresetMobileMenuRef}>
+              <button
+                ref={fuelPresetMobileTriggerRef}
+                type="button"
+                aria-label={`Fuel sales filters: ${selectedFuelPresetLabel}, ${selectedFuelStationLabel}`}
+                aria-expanded={fuelPresetMenuOpen}
+                aria-controls="fuel-sales-period-options-mobile"
+                title={`${selectedFuelPresetLabel} · ${selectedFuelStationLabel}`}
+                onClick={() => setFuelPresetMenuOpen(open => !open)}
+                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl neumorphic text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                data-testid="fuel-sales-period-menu-trigger-mobile"
+              >
+                <Menu className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              </button>
+              {renderFuelPresetMenu("fuel-sales-period-options-mobile")}
+            </div>
           </div>
 
           {/* Row 2: combined date and station filters */}
-          <div className={`flex items-center gap-2 flex-wrap ${fuelPresetMenuOpen ? "fuel-sales-period-row--menu-open" : ""}`}>
+          <div className={`hidden md:flex items-center gap-2 flex-wrap ${fuelPresetMenuOpen ? "fuel-sales-period-row--menu-open" : ""}`}>
               <div className="relative hidden md:block" ref={fuelPresetMenuRef}>
                 <button
                   ref={fuelPresetTriggerRef}
@@ -1063,22 +1079,6 @@ export default function Dashboard() {
                   <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
                 </button>
                 {renderFuelPresetMenu("fuel-sales-period-options-desktop")}
-              </div>
-              <div className="relative md:hidden" ref={fuelPresetMobileMenuRef}>
-                <button
-                  ref={fuelPresetMobileTriggerRef}
-                  type="button"
-                  aria-label={`Fuel sales filters: ${selectedFuelPresetLabel}, ${selectedFuelStationLabel}`}
-                  aria-expanded={fuelPresetMenuOpen}
-                  aria-controls="fuel-sales-period-options-mobile"
-                  title={`${selectedFuelPresetLabel} · ${selectedFuelStationLabel}`}
-                  onClick={() => setFuelPresetMenuOpen(open => !open)}
-                  className="grid h-9 w-9 shrink-0 place-items-center rounded-xl neumorphic text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  data-testid="fuel-sales-period-menu-trigger-mobile"
-                >
-                  <Menu className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-                </button>
-                {renderFuelPresetMenu("fuel-sales-period-options-mobile")}
               </div>
           </div>
 

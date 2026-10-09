@@ -168,6 +168,10 @@
   max-height: calc(100dvh - 2rem);
   overflow-y: auto;
 }
+.fuel-sales-period-mobile-menu .neumorphic.fuel-sales-period-menu {
+  right: 0;
+  left: auto;
+}
 .r1-surface {
   border-radius: var(--radius-xl);
   box-shadow: var(--shadow-sm), var(--bevel);
