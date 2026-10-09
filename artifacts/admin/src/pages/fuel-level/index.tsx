@@ -258,13 +258,13 @@ export default function FuelLevelDashboard() {
           <div className="flex gap-3">
             <button
               onClick={fetchOverview}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl neumorphic text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl neumorphic font-semibold text-muted-foreground hover:text-foreground transition-colors text-[12px]"
             >
               <RefreshCw className="w-4 h-4" /> Refresh
             </button>
             <button
               onClick={() => exportCSV()}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-primary text-primary-foreground text-sm font-bold primary-glow"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-primary text-primary-foreground font-bold primary-glow text-[12px]"
             >
               <Download className="w-4 h-4" /> Export All
             </button>
