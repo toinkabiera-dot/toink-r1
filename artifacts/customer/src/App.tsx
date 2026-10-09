@@ -224,148 +224,160 @@ async function downloadQR(qrValue: string, name: string) {
 // Pure canvas render — avoids html2canvas CORS / taint issues inside Replit proxy.
 
 async function downloadAsImage(name: string, qrCode: string, stationName: string | null) {
-  const W = 600, H = 820;
-  const BG     = '#E0E5EC';
-  const DARK_S = '#B8C6D6';
-  const LITE_S = '#FFFFFF';
-  const INK    = '#2d3748';
-  const MUTED  = '#718096';
-  const PRIMARY = '#e63946';
+  const W = 900, H = 1320;
+  const BLACK = '#000000';
+  const RED = '#C8102E';
+  const GOLD = '#D4AF37';
+  const WHITE = '#FFFFFF';
 
   const canvas = document.createElement('canvas');
   canvas.width  = W;
   canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
+  const maybeContext = canvas.getContext('2d');
+  if (!maybeContext) throw new Error('Unable to create the loyalty card image.');
+  const ctx: CanvasRenderingContext2D = maybeContext;
 
-  // ── helpers ────────────────────────────────────────────────────────────────
-
-  function rrect(x: number, y: number, w: number, h: number, r: number) {
+  function roundedRect(x: number, y: number, w: number, h: number, radius: number) {
     ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.moveTo(x + radius, y);
+    ctx.lineTo(x + w - radius, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
+    ctx.lineTo(x + w, y + h - radius);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+    ctx.lineTo(x + radius, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
+    ctx.lineTo(x, y + radius);
+    ctx.quadraticCurveTo(x, y, x + radius, y);
     ctx.closePath();
   }
 
-  // Raised neumorphic element: two-pass shadow then opaque fill
-  function raised(x: number, y: number, w: number, h: number, r: number, fill = BG) {
-    // dark shadow bottom-right
-    ctx.save();
-    ctx.shadowColor = DARK_S; ctx.shadowBlur = 18; ctx.shadowOffsetX = 8; ctx.shadowOffsetY = 8;
-    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
-    ctx.restore();
-    // light shadow top-left
-    ctx.save();
-    ctx.shadowColor = LITE_S; ctx.shadowBlur = 18; ctx.shadowOffsetX = -8; ctx.shadowOffsetY = -8;
-    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
-    ctx.restore();
-    // solid fill to clean up centre
-    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
+  function fittedCenteredText(
+    text: string,
+    y: number,
+    maxWidth: number,
+    size: number,
+    minSize: number,
+    weight: 'normal' | 'bold',
+    color: string,
+  ) {
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    let fontSize = size;
+    ctx.font = `${weight} ${fontSize}px sans-serif`;
+    while (fontSize > minSize && ctx.measureText(text).width > maxWidth) {
+      fontSize -= 2;
+      ctx.font = `${weight} ${fontSize}px sans-serif`;
+    }
+    ctx.fillStyle = color;
+    ctx.fillText(text, W / 2, y, maxWidth);
   }
 
-  // Inset neumorphic: clip + reversed shadows drawn outside shape
-  function inset(x: number, y: number, w: number, h: number, r: number) {
-    ctx.fillStyle = BG; rrect(x, y, w, h, r); ctx.fill();
-    ctx.save();
-    // clip to the OUTSIDE of the shape (even-odd rule) so shadows stay inside
-    ctx.beginPath(); ctx.rect(0, 0, W, H); rrect(x, y, w, h, r); ctx.clip('evenodd');
-    ctx.save();
-    ctx.shadowColor = DARK_S; ctx.shadowBlur = 14; ctx.shadowOffsetX = 6; ctx.shadowOffsetY = 6;
-    ctx.fillStyle = DARK_S; rrect(x - 30, y - 30, w + 60, h + 60, r + 30); ctx.fill();
-    ctx.restore();
-    ctx.save();
-    ctx.shadowColor = LITE_S; ctx.shadowBlur = 14; ctx.shadowOffsetX = -6; ctx.shadowOffsetY = -6;
-    ctx.fillStyle = LITE_S; rrect(x - 30, y - 30, w + 60, h + 60, r + 30); ctx.fill();
-    ctx.restore();
-    ctx.restore();
-  }
-
-  // ── Background ─────────────────────────────────────────────────────────────
-  ctx.fillStyle = BG;
+  // Modern black card with a gold frame and restrained red accents.
+  ctx.fillStyle = BLACK;
   ctx.fillRect(0, 0, W, H);
+  roundedRect(28, 28, W - 56, H - 56, 42);
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 5;
+  ctx.stroke();
+  roundedRect(43, 43, W - 86, H - 86, 32);
+  ctx.strokeStyle = RED;
+  ctx.lineWidth = 2;
+  ctx.stroke();
 
-  // Raised card body
-  raised(24, 24, W - 48, H - 48, 28);
-
-  // ── R1 Logo ────────────────────────────────────────────────────────────────
-  const LR = 64, LCX = W / 2, LCY = 24 + 72;
-  // raised circle frame
-  raised(LCX - LR - 10, LCY - LR - 10, (LR + 10) * 2, (LR + 10) * 2, LR + 10);
-  ctx.save();
-  ctx.beginPath(); ctx.arc(LCX, LCY, LR, 0, Math.PI * 2); ctx.clip();
-  try {
-    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png');
-    ctx.drawImage(logo, LCX - LR, LCY - LR, LR * 2, LR * 2);
-  } catch {
-    ctx.fillStyle = PRIMARY;
-    ctx.fillRect(LCX - LR, LCY - LR, LR * 2, LR * 2);
-  }
-  ctx.restore();
-
-  // ── Customer name ──────────────────────────────────────────────────────────
-  const nameY = LCY + LR + 36;
-  ctx.fillStyle = INK;
-  ctx.font = 'bold 30px sans-serif';
+  // Brand mark and header.
+  roundedRect(78, 78, 104, 104, 24);
+  ctx.fillStyle = RED;
+  ctx.fill();
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = WHITE;
+  ctx.font = 'bold 48px sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(name, W / 2, nameY);
+  ctx.fillText('R1', 130, 130);
 
-  // Station name
-  const stY = nameY + 36;
-  ctx.fillStyle = MUTED;
-  ctx.font = '15px sans-serif';
-  ctx.fillText(stationName || 'R1 Station', W / 2, stY);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = GOLD;
+  ctx.font = 'bold 22px sans-serif';
+  ctx.fillText('R1 FUEL & OIL', 214, 108);
+  ctx.fillStyle = WHITE;
+  ctx.font = 'bold 38px sans-serif';
+  ctx.fillText('LOYALTY PASS', 214, 153);
 
-  // ── QR code in neumorphic inset ────────────────────────────────────────────
-  const QR = 240, QPAD = 20;
-  const QBOX = QR + QPAD * 2;
-  const QX = (W - QBOX) / 2, QY = stY + 32;
-
-  inset(QX, QY, QBOX, QBOX, 22);
-
-  // white fill inside inset
-  ctx.fillStyle = '#FFFFFF';
-  rrect(QX + 8, QY + 8, QBOX - 16, QBOX - 16, 16);
+  roundedRect(680, 102, 140, 54, 27);
+  ctx.fillStyle = RED;
   ctx.fill();
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = WHITE;
+  ctx.font = 'bold 17px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('MEMBER', 750, 129);
 
-  // QR code
+  ctx.beginPath();
+  ctx.moveTo(80, 222);
+  ctx.lineTo(820, 222);
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+
+  // Masked customer and station details.
+  ctx.fillStyle = GOLD;
+  ctx.font = 'bold 18px sans-serif';
+  ctx.fillText('CARD HOLDER', W / 2, 268);
+  fittedCenteredText(name, 318, 740, 44, 28, 'bold', WHITE);
+
+  ctx.fillStyle = RED;
+  ctx.font = 'bold 16px sans-serif';
+  ctx.fillText('REGISTERED STATION', W / 2, 362);
+  fittedCenteredText(stationName || 'R1 Station', 400, 740, 23, 16, 'normal', WHITE);
+
+  // High-contrast QR on a clean white panel for reliable scanning.
+  const panelX = 112, panelY = 444, panelW = 676, panelH = 684;
+  roundedRect(panelX, panelY, panelW, panelH, 34);
+  ctx.fillStyle = WHITE;
+  ctx.fill();
+  ctx.strokeStyle = GOLD;
+  ctx.lineWidth = 6;
+  ctx.stroke();
+
+  const QR = 556;
   const qrCanvas = document.createElement('canvas');
   await QRCode.toCanvas(qrCanvas, qrCode, {
     width: QR, margin: 1,
-    color: { dark: '#1a1a2e', light: '#FFFFFF' },
+    errorCorrectionLevel: 'H',
+    color: { dark: BLACK, light: WHITE },
   });
-  ctx.drawImage(qrCanvas, QX + QPAD, QY + QPAD, QR, QR);
+  ctx.drawImage(qrCanvas, (W - QR) / 2, 474, QR, QR);
 
-  // ── Footer branding ────────────────────────────────────────────────────────
-  const FY = QY + QBOX + 36;
+  ctx.fillStyle = RED;
+  ctx.font = 'bold 18px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('R1 LOYALTY CODE', W / 2, 1070);
 
-  // Primary accent pill
-  const PW = 220, PH = 38;
-  const PX = (W - PW) / 2;
-  ctx.fillStyle = PRIMARY;
-  rrect(PX, FY, PW, PH, 19); ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 14px sans-serif';
-  ctx.fillText('R1 LOYALTY PROGRAM', W / 2, FY + PH / 2);
+  ctx.beginPath();
+  ctx.moveTo(190, 1162);
+  ctx.lineTo(710, 1162);
+  ctx.strokeStyle = RED;
+  ctx.lineWidth = 3;
+  ctx.stroke();
+  ctx.fillStyle = GOLD;
+  ctx.font = 'bold 24px sans-serif';
+  ctx.fillText('SCAN TO EARN & REDEEM', W / 2, 1202);
+  ctx.fillStyle = WHITE;
+  ctx.font = '16px sans-serif';
+  ctx.fillText('PRESENT THIS PASS AT ANY R1 STATION', W / 2, 1242);
 
-  ctx.fillStyle = MUTED;
-  ctx.font = '12px sans-serif';
-  ctx.fillText('Ndf and Sons Corp.', W / 2, FY + PH + 20);
-
-  // ── Trigger download ───────────────────────────────────────────────────────
+  // Download with a generic filename so customer details are not exposed there.
   canvas.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.style.display = 'none';
     a.href = url;
-    a.download = `R1-Loyalty-Card-${name.replace(/\s+/g, '_')}.png`;
+    a.download = 'R1-Loyalty-Pass.png';
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
