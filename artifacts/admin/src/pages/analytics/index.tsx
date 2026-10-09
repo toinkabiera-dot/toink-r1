@@ -1,7 +1,6 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
-import { useLocation } from "wouter";
 import { Layout } from "@/components/layout";
 import { TradingPerformanceChart } from "@/components/TradingPerformanceChart";
 import { useGetAdminAnalytics, useGetAdminFuelPointsCalendar } from "@workspace/api-client-react";
@@ -89,7 +88,6 @@ function SummaryCard({
 
 // ─── Main component ───────────────────────────────────────────────────────────
 export default function Analytics() {
-  const [, setLocation] = useLocation();
   const [selectedStationId, setSelectedStationId] = useState<number | undefined>(undefined);
   const [stationDropOpen, setStationDropOpen] = useState(false);
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
@@ -325,10 +323,9 @@ export default function Analytics() {
     {
       label: "Points Redeemed",
       value: fmtPts(summary?.totalPointsRedeemed ?? 0),
-      sub: "Mobile-web redemptions · click for details",
+      sub: "Mobile-web redemptions · selected period",
       icon: ArrowDownCircle,
       color: "#F59E0B",
-      onClick: () => setLocation("/analytics/redemptions"),
     },
     {
       label: "New Customers",
