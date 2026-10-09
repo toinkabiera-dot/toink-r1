@@ -230,7 +230,7 @@ export function Layout({ children }: LayoutProps) {
               sidebarExpanded ? "opacity-0 pointer-events-none" : "opacity-100"
             }`}
           >
-            <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
+            <img src="/admin/r1-mobile-header-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
           </button>
         </div>
 
