@@ -412,7 +412,6 @@ export function Layout({ children }: LayoutProps) {
               { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, isAccount: false },
               { href: "/stations",  label: "Stations",  icon: Store,           isAccount: false },
               { href: "/customers", label: "Customers", icon: Users,           isAccount: false },
-              { href: "/transactions", label: "Transactions", icon: ReceiptText, isAccount: false },
               { href: "/analytics", label: "Analytics", icon: BarChart3,       isAccount: false },
               ...(isMaster
                 ? [{ href: "__notifications__", label: "Notifications", icon: Bell, isAccount: false }]
