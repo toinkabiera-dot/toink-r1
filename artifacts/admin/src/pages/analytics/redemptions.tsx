@@ -5,7 +5,7 @@ import { useLocation } from "wouter";
 import { Layout } from "@/components/layout";
 import { useQuery } from "@tanstack/react-query";
 import { getAdminToken } from "@/lib/auth";
-import { ArrowLeft, ArrowDownCircle, ChevronDown, Check, Users } from "lucide-react";
+import { ArrowLeft, ArrowDownCircle, ChevronDown, Check, Users, Menu } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 interface RedemptionRow {
@@ -87,6 +87,9 @@ function presetRange(p: Preset): { from: string; to: string } {
 export default function Redemptions() {
   const [, setLocation] = useLocation();
   const [preset, setPreset] = useState<Preset>("today");
+  const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
+  const periodMenuRef = useRef<HTMLDivElement>(null);
+  const periodTriggerRef = useRef<HTMLButtonElement>(null);
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
 
@@ -118,6 +121,27 @@ export default function Redemptions() {
     document.addEventListener("mousedown", handler);
     return () => document.removeEventListener("mousedown", handler);
   }, [dropOpen]);
+
+  useEffect(() => {
+    if (!periodMenuOpen) return;
+    const handlePointerDown = (event: PointerEvent) => {
+      if (event.target instanceof Node && !periodMenuRef.current?.contains(event.target)) {
+        setPeriodMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setPeriodMenuOpen(false);
+        periodTriggerRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [periodMenuOpen]);
 
   const { from, to } = useMemo(() => {
     if (preset === "custom" && customFrom && customTo) return { from: customFrom, to: customTo };
@@ -157,6 +181,12 @@ export default function Redemptions() {
     });
   };
 
+  const selectPreset = (next: Preset) => {
+    setPreset(next);
+    setPeriodMenuOpen(false);
+    periodTriggerRef.current?.focus();
+  };
+
   const stationLabel =
     selectedStations.size === 0
       ? "All Stations"
@@ -188,7 +218,7 @@ export default function Redemptions() {
         </div>
 
         {/* ── Filters ──────────────────────────────────────────────────── */}
-        <div className="neumorphic p-5 flex flex-wrap gap-4 items-end" style={{ transform: "none" }}>
+        <div className={`neumorphic p-5 flex flex-wrap gap-4 items-end ${periodMenuOpen ? "analytics-period-filter--menu-open" : ""}`} style={{ transform: "none" }}>
           {/* Station multi-select */}
           <div className="flex flex-col gap-1.5">
             <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Stations</label>
@@ -254,16 +284,49 @@ export default function Redemptions() {
           {/* Period presets */}
           <div className="flex flex-col gap-1 sm:gap-1.5">
             <label className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider">Period</label>
-            <div className="flex gap-0.5 sm:gap-1 neumorphic-inset rounded-xl sm:rounded-2xl p-0.5 sm:p-1 flex-wrap">
-              {PRESETS.map(p => (
-                <button
-                  key={p.key}
-                  onClick={() => setPreset(p.key)}
-                  className={`px-1.5 py-1 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold transition-all ${
-                    preset === p.key ? "bg-primary text-white shadow-sm" : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >{p.label}</button>
-              ))}
+            <div className="relative" ref={periodMenuRef}>
+              <button
+                ref={periodTriggerRef}
+                type="button"
+                aria-label={`Filter redemptions by period: ${PRESETS.find(p => p.key === preset)?.label ?? "Period"}`}
+                aria-expanded={periodMenuOpen}
+                aria-controls="redemptions-period-options"
+                onClick={() => setPeriodMenuOpen(open => !open)}
+                className="inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-2xl neumorphic px-3 sm:px-4 text-sm font-semibold text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                data-testid="redemptions-period-menu-trigger"
+              >
+                <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span className="max-w-[170px] truncate">{PRESETS.find(p => p.key === preset)?.label ?? "Period"}</span>
+                <ChevronDown className={`h-4 w-4 shrink-0 text-muted-foreground transition-transform ${periodMenuOpen ? "rotate-180" : ""}`} aria-hidden="true" />
+              </button>
+              {periodMenuOpen && (
+                <div
+                  id="redemptions-period-options"
+                  role="group"
+                  aria-label="Redemptions period options"
+                  className="neumorphic analytics-period-menu border-none p-1.5"
+                >
+                  <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                    Redemptions period
+                  </p>
+                  {PRESETS.map(p => (
+                    <button
+                      key={p.key}
+                      type="button"
+                      aria-pressed={preset === p.key}
+                      onClick={() => selectPreset(p.key)}
+                      className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                        preset === p.key
+                          ? "bg-primary/10 text-primary"
+                          : "text-foreground hover:bg-muted"
+                      }`}
+                    >
+                      <span className="truncate">{p.label}</span>
+                      {preset === p.key && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
 
