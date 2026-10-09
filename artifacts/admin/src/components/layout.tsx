@@ -54,13 +54,13 @@ export function Layout({ children }: LayoutProps) {
   ];
 
   const accountItems = [
-    { href: "/point-rates",  label: "Points Rate",  icon: Zap,        permission: "adjustPointRates" },
-    { href: "/fuel-level",   label: "Fuel Level",   icon: Gauge },
-    { href: "/devices",      label: "Devices",      icon: Smartphone },
-    { href: "/settings",     label: "Settings",     icon: Settings,   masterOnly: true },
-    { href: "/subaccounts",  label: "Sub-Accounts", icon: UserCog,    masterOnly: true },
     { href: "/posts",        label: "Posts",        icon: Newspaper,  masterOnly: true },
     { href: "/rewards",      label: "Rewards",      icon: Gift,       permission: "manageRewards" },
+    { href: "/devices",      label: "Devices",      icon: Smartphone },
+    { href: "/fuel-level",   label: "Fuel Level",   icon: Gauge },
+    { href: "/point-rates",  label: "Points Rate",  icon: Zap,        permission: "adjustPointRates" },
+    { href: "/settings",     label: "Settings",     icon: Settings,   masterOnly: true },
+    { href: "/subaccounts",  label: "Sub-Accounts", icon: UserCog,    masterOnly: true },
   ];
 
   const filterItem = (item: { href: string; permission?: string; masterOnly?: boolean }) => {
