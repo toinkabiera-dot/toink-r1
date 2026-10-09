@@ -1009,28 +1009,30 @@ export default function Dashboard() {
   return (
     <Layout>
       <div className="flex flex-col gap-8">
-        <div>
-          <h1 className="font-bold text-foreground text-[24px]">Command Center</h1>
-          <p className="text-muted-foreground mt-1 text-[12px]">Network performance overview</p>
-        </div>
+        <div className="flex flex-col gap-[18px] md:gap-8">
+          <div>
+            <h1 className="font-bold text-foreground text-[24px]">Command Center</h1>
+            <p className="text-muted-foreground mt-1 text-[12px]">Network performance overview</p>
+          </div>
 
-        {/* ── Existing 4 KPI cards (unchanged) ─────────────────────── */}
-        <div className="grid grid-cols-2 xl:grid-cols-4 gap-6">
-          {loadingDashboard ? (
-            Array(4).fill(0).map((_, i) => (
-              <Skeleton
-                key={i}
-                className="neumorphic rounded-3xl h-[100px] w-full max-w-[315px] mx-auto md:h-32 md:max-w-none md:mx-0"
-              />
-            ))
-          ) : dashboard ? (
-            <>
-              <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" compactOnMobile />
-              <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-green-500" compactOnMobile />
-              <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" compactOnMobile />
-              <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" compactOnMobile />
-            </>
-          ) : null}
+          {/* ── Existing 4 KPI cards (unchanged) ─────────────────────── */}
+          <div className="grid grid-cols-2 xl:grid-cols-4 gap-6">
+            {loadingDashboard ? (
+              Array(4).fill(0).map((_, i) => (
+                <Skeleton
+                  key={i}
+                  className="neumorphic rounded-3xl h-[100px] w-full max-w-[315px] mx-auto md:h-32 md:max-w-none md:mx-0"
+                />
+              ))
+            ) : dashboard ? (
+              <>
+                <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" compactOnMobile />
+                <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-green-500" compactOnMobile />
+                <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" compactOnMobile />
+                <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" compactOnMobile />
+              </>
+            ) : null}
+          </div>
         </div>
 
         {/* ── Fuel Sales KPI cards with date + station filter ──────── */}
