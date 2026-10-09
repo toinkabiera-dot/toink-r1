@@ -206,16 +206,16 @@ function FuelCard({
   const animatedPoints = useCountUp(displayPoints);
 
   return (
-    <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
-      <div className="flex justify-between items-start relative z-10">
-        <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider leading-tight pr-2">
+    <div className="neumorphic p-2 md:p-6 flex flex-col justify-between h-32 relative overflow-hidden">
+      <div className="flex justify-between items-start gap-1 md:gap-0 relative z-10">
+        <p className="min-w-0 text-[9px] sm:text-[10px] md:text-sm font-medium text-muted-foreground uppercase tracking-normal md:tracking-wider leading-tight pr-0 md:pr-2">
           {title}
         </p>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-0.5 md:gap-1.5 shrink-0">
           {premiumX1View !== undefined && onToggleView && (
             <button
               onClick={onToggleView}
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-all ${
+              className={`text-[8px] md:text-[10px] font-bold px-1 md:px-2 py-0 md:py-0.5 rounded-lg border transition-all ${
                 premiumX1View
                   ? "bg-muted text-muted-foreground border-border hover:border-primary hover:text-primary"
                   : "bg-primary text-white border-primary"
@@ -225,19 +225,19 @@ function FuelCard({
               {premiumX1View ? "×1 View" : "Actual"}
             </button>
           )}
-          <Icon className={`w-5 h-5 ${color}`} />
+          <Icon className={`w-3 h-3 md:w-5 md:h-5 ${color}`} />
         </div>
       </div>
-      <p className="text-2xl font-black text-foreground relative z-10 leading-tight truncate">
+      <p className="text-base sm:text-lg md:text-2xl font-black text-foreground relative z-10 leading-tight truncate">
         {fmtL(animatedLiters)}
       </p>
-      <p className="text-[10px] text-muted-foreground relative z-10">
+      <p className="text-[8px] sm:text-[9px] md:text-[10px] text-muted-foreground relative z-10 truncate">
         {premiumX1View !== undefined
           ? `${premiumX1View ? "×1 View" : "Actual"} · ${Math.round(animatedPoints).toLocaleString()} pts`
           : `${Math.round(animatedPoints).toLocaleString()} pts total`}
       </p>
-      <div className={`absolute -right-4 -bottom-4 w-24 h-24 rounded-full opacity-[0.06] ${accentBg}`} />
-      <Icon className={`absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
+      <div className={`absolute -right-2 -bottom-2 md:-right-4 md:-bottom-4 w-12 h-12 md:w-24 md:h-24 rounded-full opacity-[0.06] ${accentBg}`} />
+      <Icon className={`absolute -right-2 -bottom-2 md:-right-4 md:-bottom-4 w-12 h-12 md:w-24 md:h-24 opacity-5 ${color}`} />
     </div>
   );
 }
@@ -1083,7 +1083,7 @@ export default function Dashboard() {
           </div>
 
           {/* 3 cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-3 gap-2 md:gap-6">
             {loadingFuelStats ? (
               Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-32 neumorphic rounded-3xl" />)
             ) : (
