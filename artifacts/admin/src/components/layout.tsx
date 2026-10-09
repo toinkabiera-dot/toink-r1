@@ -50,7 +50,6 @@ export function Layout({ children }: LayoutProps) {
     { href: "/stations",  label: "Stations",  icon: Store },
     { href: "/customers", label: "Customers", icon: Users },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
-    { href: "/rewards",   label: "Rewards",   icon: Gift, permission: "manageRewards" },
   ];
 
   const accountItems = [
@@ -59,13 +58,10 @@ export function Layout({ children }: LayoutProps) {
     { href: "/devices",      label: "Devices",      icon: Smartphone },
     { href: "/settings",     label: "Settings",     icon: Settings,   masterOnly: true },
     { href: "/subaccounts",  label: "Sub-Accounts", icon: UserCog,    masterOnly: true },
-  ];
-  const mobileAccountItems = [
-    ...accountItems,
-    { href: "/rewards", label: "Rewards", icon: Gift, permission: "manageRewards" },
+    { href: "/rewards",      label: "Rewards",      icon: Gift,       permission: "manageRewards" },
   ];
 
-  const filterItem = (item: { permission?: string; masterOnly?: boolean }) => {
+  const filterItem = (item: { href: string; permission?: string; masterOnly?: boolean }) => {
     if (item.masterOnly) return isMaster;
     if (item.permission) return isMaster || !!(permissions as Record<string, unknown>)[item.permission];
     return true;
@@ -73,7 +69,7 @@ export function Layout({ children }: LayoutProps) {
 
   const visibleMainItems    = mainNavItems.filter(filterItem);
   const visibleAccountItems = accountItems.filter(filterItem);
-  const visibleMobileAccountItems = mobileAccountItems.filter(filterItem);
+  const visibleMobileAccountItems = visibleAccountItems;
 
   const isOnAccountPage = visibleMobileAccountItems.some(
     item => location === item.href || location.startsWith(`${item.href}/`),
