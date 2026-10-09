@@ -253,7 +253,7 @@ export default function FuelLevelDashboard() {
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
             <h1 className="font-bold text-foreground text-[24px]">Fuel Level Dashboard</h1>
-            <p className="text-muted-foreground mt-1">Real-time tank levels across all stations</p>
+            <p className="text-muted-foreground mt-1 text-[12px]">Real-time tank levels across all stations</p>
           </div>
           <div className="flex gap-3">
             <button
