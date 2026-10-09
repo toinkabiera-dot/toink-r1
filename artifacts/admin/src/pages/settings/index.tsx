@@ -15,7 +15,6 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { getAdminToken, useAuth, removeAdminToken } from "@/lib/auth";
 import { scopeStations } from "@/lib/station-scope";
-import { BloggerWebsiteLinkSection } from "@/components/BloggerWebsiteLinkSection";
 import { useLocation } from "wouter";
 import {
   UploadCloud,
@@ -1122,8 +1121,6 @@ export default function Settings() {
           <h1 className="text-3xl font-bold text-foreground">Settings</h1>
           <p className="text-muted-foreground mt-1">Data management, app info, and account</p>
         </div>
-
-        <BloggerWebsiteLinkSection />
 
         {/* ── Push Notifications ── */}
         <NotificationSettingsSection />
