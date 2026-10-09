@@ -1015,7 +1015,7 @@ export default function Dashboard() {
         </div>
 
         {/* ── Existing 4 KPI cards (unchanged) ─────────────────────── */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+        <div className="grid grid-cols-2 xl:grid-cols-4 gap-6">
           {loadingDashboard ? (
             Array(4).fill(0).map((_, i) => (
               <Skeleton
