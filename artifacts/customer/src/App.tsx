@@ -1,5 +1,6 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
+import { createPortal } from 'react-dom';
 import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import QRCode from 'qrcode';
@@ -352,9 +353,38 @@ function Spinner() {
   );
 }
 
+function CustomerSearchField({
+  id,
+  value,
+  loading,
+  onChange,
+  className,
+}: {
+  id: string;
+  value: string;
+  loading: boolean;
+  onChange: (value: string) => void;
+  className: string;
+}) {
+  return (
+    <div className={`relative ${className}`}>
+      <input
+        id={id}
+        type="search"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        aria-label="Search by customer name or phone number"
+        placeholder="e.g. Juan Dela Cruz or 09171234567"
+        className="w-full h-14 rounded-2xl neumorphic-inset border-none bg-background px-5 text-base placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary pr-12"
+      />
+      {loading && <div className="absolute right-4 top-4" aria-hidden="true"><Spinner /></div>}
+    </div>
+  );
+}
+
 // ── HOME TAB ──────────────────────────────────────────────────────────────
 
-function HomeTab() {
+function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null }) {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
@@ -383,24 +413,31 @@ function HomeTab() {
   }
 
   return (
-    <div className="home-tab flex flex-col gap-5">
+    <div className={`home-tab flex flex-col gap-5 ${query.trim().length >= 2 || selected ? 'has-profile-activity' : ''}`}>
       <div className="home-lookup flex flex-col gap-5">
-      <div className="text-center pt-2">
+      <div className="home-search-intro text-center pt-2">
         <h2 className="text-xl font-bold text-foreground">Find Your Profile</h2>
         <p className="text-sm text-muted-foreground mt-1">Search by full name or phone number</p>
       </div>
 
       {/* Search input */}
-      <div className="relative">
-        <input
-          type="search"
+      <CustomerSearchField
+        id="customer-profile-search-mobile"
+        value={query}
+        loading={loading}
+        onChange={handleInput}
+        className="mobile-home-search"
+      />
+      {desktopSearchHost && createPortal(
+        <CustomerSearchField
+          id="customer-profile-search-desktop"
           value={query}
-          onChange={e => handleInput(e.target.value)}
-          placeholder="e.g. Juan Dela Cruz or 09171234567"
-          className="w-full h-14 rounded-2xl neumorphic-inset border-none bg-background px-5 text-base placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary pr-12"
-        />
-        {loading && <div className="absolute right-4 top-4"><Spinner /></div>}
-      </div>
+          loading={loading}
+          onChange={handleInput}
+          className="desktop-profile-search"
+        />,
+        desktopSearchHost,
+      )}
 
       {/* Results list */}
       {!selected && results.length > 0 && (
@@ -929,6 +966,8 @@ const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
 export default function App() {
   const [tab, setTab] = useState<TabId>('home');
   const [refreshSpinning, setRefreshSpinning] = useState(false);
+  const [desktopSearchHost, setDesktopSearchHost] = useState<HTMLElement | null>(null);
+  const captureDesktopSearchHost = useCallback((node: HTMLElement | null) => setDesktopSearchHost(node), []);
   const [infoPage, setInfoPage] = useState<PublicInfoPageId | null>(() => {
     const requestedPage = new URLSearchParams(window.location.search).get('info');
     return isPublicInfoPageId(requestedPage) ? requestedPage : null;
@@ -1082,11 +1121,12 @@ export default function App() {
       </header>
 
       <header className="desktop-toolbar">
-        <div>
+        <div className="desktop-toolbar-heading">
           <p className="text-xs font-bold uppercase tracking-[.16em] text-muted-foreground">R1 Loyalty · Customer portal</p>
           <h1 className="desktop-page-title mt-1 text-xl font-extrabold text-foreground">{TABS.find(item => item.id === tab)?.label}</h1>
         </div>
-        <div className="flex items-center gap-3">
+        {tab === 'home' && <div ref={captureDesktopSearchHost} className="desktop-home-search-slot" />}
+        <div className="desktop-toolbar-actions flex items-center gap-3">
           <span className="text-sm font-semibold text-muted-foreground">R1 Fuel &amp; Oil</span>
           <button
             type="button"
@@ -1113,7 +1153,7 @@ export default function App() {
       {/* Content */}
       <main className="flex-1 overflow-y-auto px-4 py-4 pb-24 desktop-content-wrap">
         <div className="desktop-workspace">
-          {tab === 'home' && <HomeTab />}
+          {tab === 'home' && <HomeTab desktopSearchHost={desktopSearchHost} />}
           {tab === 'rewards' && <RewardsTab />}
           {tab === 'mechanics' && <MechanicsTab />}
           {tab === 'register' && <RegisterTab />}

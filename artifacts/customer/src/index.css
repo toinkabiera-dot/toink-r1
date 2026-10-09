@@ -207,6 +207,10 @@ main .neumorphic:hover {
 .customer-shell { width: 100%; }
 .desktop-rail, .desktop-toolbar { display: none; }
 .desktop-main { min-width: 0; }
+.desktop-toolbar { gap: clamp(12px, 2vw, 24px); }
+.desktop-toolbar-heading, .desktop-toolbar-actions { flex: 0 0 auto; }
+.desktop-home-search-slot { display: none; }
+.desktop-profile-search { width: 100%; }
 .brand-wordmark { font-family: 'Manrope', sans-serif; letter-spacing: -.035em; }
 .desktop-workspace {
   width: min(100%, 1360px);
@@ -220,6 +224,13 @@ main .neumorphic:hover {
   .customer-shell { min-height: 100dvh; }
   .desktop-main { min-height: 100dvh; }
   .desktop-toolbar { display: flex; }
+  .desktop-home-search-slot {
+    display: block;
+    flex: 1 1 240px;
+    min-width: 160px;
+    max-width: 420px;
+  }
+  .mobile-home-search, .home-search-intro { display: none; }
   .customer-shell > .desktop-main > nav.fixed { display: none; }
 }
 
@@ -241,6 +252,9 @@ main .neumorphic:hover {
     backdrop-filter: blur(16px);
     border-bottom: 1px solid hsl(var(--border) / .62);
   }
+  .desktop-toolbar:has(.desktop-home-search-slot) { justify-content: flex-start; }
+  .desktop-home-search-slot { margin-left: 12px; }
+  .desktop-toolbar-actions { margin-left: auto; }
   .desktop-content-wrap { padding: 30px clamp(26px, 4vw, 64px) 48px; }
   .desktop-workspace { max-width: 1320px; }
   .desktop-workspace:has(form.neumorphic) { max-width: 820px; }
@@ -250,6 +264,13 @@ main .neumorphic:hover {
   .desktop-main main .space-y-5 { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 390px), 1fr)); gap: 24px; }
   .desktop-main main .space-y-5 > * { margin-top: 0; }
   .home-tab { display: grid; grid-template-columns: minmax(0, .92fr) minmax(380px, 1.08fr); align-items: start; gap: 28px; }
+  .home-tab:not(.has-profile-activity) > .home-lookup { display: none; }
+  .home-tab:not(.has-profile-activity) > :last-child {
+    grid-column: 1 / -1;
+    width: 100%;
+    max-width: 1000px;
+    justify-self: center;
+  }
   .home-lookup { position: sticky; top: 114px; }
   .desktop-nav-button {
     min-height: 52px; justify-content: flex-start; gap: 14px; padding-inline: 18px;
@@ -264,6 +285,16 @@ main .neumorphic:hover {
 }
 
 @media (min-width: 768px) and (max-width: 1023px) {
+  .desktop-toolbar {
+    min-height: 76px;
+    padding: 12px 24px;
+    gap: 14px;
+  }
+  .desktop-home-search-slot {
+    flex-basis: 180px;
+    min-width: 140px;
+    max-width: 320px;
+  }
   .tablet-nav {
     position: sticky; top: 85px; z-index: 15; display: flex; gap: 8px;
     margin: 0 24px; padding: 8px; border-radius: 18px;

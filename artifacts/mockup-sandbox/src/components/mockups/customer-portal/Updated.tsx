@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Fuel,
   Gift,
@@ -42,6 +43,32 @@ function Spinner() {
   return <div className="w-6 h-6 border-2 border-primary border-t-transparent rounded-full animate-spin" />;
 }
 
+function ProfileSearchField({
+  id,
+  value,
+  onChange,
+  className,
+}: {
+  id: string;
+  value: string;
+  onChange: (value: string) => void;
+  className: string;
+}) {
+  return (
+    <div className={`relative ${className}`}>
+      <input
+        id={id}
+        type="search"
+        value={value}
+        onChange={event => onChange(event.target.value)}
+        aria-label="Search by customer name or phone number"
+        placeholder="e.g. Juan Dela Cruz or 09171234567"
+        className="w-full h-14 rounded-2xl neumorphic-inset border-none bg-background px-5 text-base placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary pr-12"
+      />
+    </div>
+  );
+}
+
 function QRVisual() {
   // Decorative QR-like visual for the static baseline (no network QR service).
   const modules = Array.from({ length: 441 }, (_, index) => {
@@ -64,29 +91,35 @@ function QRVisual() {
   );
 }
 
-function HomeTab() {
+function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null }) {
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState<Customer | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const matches = query.trim().length >= 2 && /juan|0917|10428/i.test(query);
 
   return (
-    <div className="home-tab flex flex-col gap-5">
+    <div className={`home-tab flex flex-col gap-5 ${query.trim().length >= 2 || selected ? 'has-profile-activity' : ''}`}>
       <div className="home-lookup flex flex-col gap-5">
-      <div className="text-center pt-2">
+      <div className="home-search-intro text-center pt-2">
         <h2 className="text-xl font-bold text-foreground">Find Your Profile</h2>
         <p className="text-sm text-muted-foreground mt-1">Search by full name or phone number</p>
       </div>
 
-      <div className="relative">
-        <input
-          type="search"
+      <ProfileSearchField
+        id="customer-profile-search-mobile-preview"
+        value={query}
+        onChange={value => { setQuery(value); setSelected(null); }}
+        className="mobile-home-search"
+      />
+      {desktopSearchHost && createPortal(
+        <ProfileSearchField
+          id="customer-profile-search-desktop-preview"
           value={query}
-          onChange={event => { setQuery(event.target.value); setSelected(null); }}
-          placeholder="e.g. Juan Dela Cruz or 09171234567"
-          className="w-full h-14 rounded-2xl neumorphic-inset border-none bg-background px-5 text-base placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary pr-12"
-        />
-      </div>
+          onChange={value => { setQuery(value); setSelected(null); }}
+          className="desktop-profile-search"
+        />,
+        desktopSearchHost,
+      )}
 
       {!selected && matches && (
         <div className="space-y-2">
@@ -275,6 +308,8 @@ function LegalFooter() {
 export function Updated() {
   const [tab, setTab] = useState<TabId>('home');
   const [refreshSpinning, setRefreshSpinning] = useState(false);
+  const [desktopSearchHost, setDesktopSearchHost] = useState<HTMLElement | null>(null);
+  const captureDesktopSearchHost = useCallback((node: HTMLElement | null) => setDesktopSearchHost(node), []);
 
   function handleRefresh() {
     setRefreshSpinning(true);
@@ -330,11 +365,12 @@ export function Updated() {
         </header>
 
         <header className="desktop-toolbar">
-          <div>
+          <div className="desktop-toolbar-heading">
             <p className="text-xs font-bold uppercase tracking-[.16em] text-muted-foreground">R1 Loyalty · Customer portal</p>
             <h1 className="desktop-page-title mt-1 text-xl font-extrabold text-foreground">{TABS.find(item => item.id === tab)?.label}</h1>
           </div>
-          <div className="flex items-center gap-3">
+          {tab === 'home' && <div ref={captureDesktopSearchHost} className="desktop-home-search-slot" />}
+          <div className="desktop-toolbar-actions flex items-center gap-3">
             <span className="text-sm font-semibold text-muted-foreground">R1 Fuel &amp; Oil</span>
             <button type="button" onClick={handleRefresh} aria-label="Refresh app" className="neumorphic flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:text-primary">
               <RefreshCw className={`h-4 w-4 ${refreshSpinning ? 'animate-spin' : ''}`} />
@@ -359,7 +395,7 @@ export function Updated() {
 
         <main className="flex-1 overflow-y-auto px-4 py-4 pb-24 desktop-content-wrap">
           <div className="desktop-workspace">
-            {tab === 'home' && <HomeTab />}
+            {tab === 'home' && <HomeTab desktopSearchHost={desktopSearchHost} />}
             {tab === 'rewards' && <RewardsTab />}
             {tab === 'mechanics' && <MechanicsTab />}
             {tab === 'register' && <RegisterTab />}
