@@ -1,5 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useState, useMemo, useRef, useEffect } from "react";
+import { useState, useMemo, useRef, useEffect, type PointerEvent as ReactPointerEvent } from "react";
 import { createPortal } from "react-dom";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQueryClient } from "@tanstack/react-query";
@@ -325,6 +325,9 @@ export default function Customers() {
 
   // Batch selection + batch action state
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const longPressTimerRef = useRef<number | null>(null);
+  const longPressNameClickIdRef = useRef<number | null>(null);
+  const suppressNameClickIdRef = useRef<number | null>(null);
   const [batchAction, setBatchAction] = useState<BatchAction>(null);
   const [batchStep, setBatchStep] = useState<BatchStep>("password");
   const [batchPassword, setBatchPassword] = useState("");
@@ -333,6 +336,12 @@ export default function Customers() {
   const [batchMenuOpen, setBatchMenuOpen] = useState(false);
   const batchMenuRef = useRef<HTMLDivElement>(null);
   const batchMenuTriggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+    }
+  }, []);
 
   useEffect(() => {
     if (!batchMenuOpen) return;
@@ -531,6 +540,52 @@ export default function Customers() {
     } else {
       setSelectedIds(new Set((customers ?? []).map(c => c.id)));
     }
+  };
+
+  const startCustomerLongPress = (id: number, event: ReactPointerEvent<HTMLElement>) => {
+    const canSelect = isMobile ? canEditCustomers : isMaster;
+    if (!canSelect) return;
+
+    const target = event.target instanceof Element ? event.target : null;
+    const isCustomerName = !!target?.closest("[data-customer-long-press]");
+    const isInteractiveControl = !!target?.closest('button, input, [role="checkbox"], a');
+    if (isInteractiveControl && !isCustomerName) return;
+
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+    }
+    longPressNameClickIdRef.current = isCustomerName ? id : null;
+    longPressTimerRef.current = window.setTimeout(() => {
+      longPressTimerRef.current = null;
+      if (longPressNameClickIdRef.current === id) {
+        suppressNameClickIdRef.current = id;
+      }
+      longPressNameClickIdRef.current = null;
+      setSelectedIds(current => current.has(id) ? current : new Set(current).add(id));
+    }, 500);
+  };
+
+  const finishCustomerLongPress = () => {
+    if (longPressTimerRef.current !== null) {
+      window.clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    longPressNameClickIdRef.current = null;
+
+    const suppressedId = suppressNameClickIdRef.current;
+    if (suppressedId !== null) {
+      window.setTimeout(() => {
+        if (suppressNameClickIdRef.current === suppressedId) {
+          suppressNameClickIdRef.current = null;
+        }
+      }, 0);
+    }
+  };
+
+  const consumeSuppressedNameClick = (id: number) => {
+    if (suppressNameClickIdRef.current !== id) return false;
+    suppressNameClickIdRef.current = null;
+    return true;
   };
 
   const openBatchAction = (action: Exclude<BatchAction, null>) => {
@@ -902,10 +957,14 @@ export default function Customers() {
               <div
                 key={customer.id}
                 className={`neumorphic rounded-2xl p-4 ${selectedIds.has(customer.id) ? "ring-2 ring-primary" : ""}`}
+                onPointerDown={event => startCustomerLongPress(customer.id, event)}
+                onPointerUp={finishCustomerLongPress}
+                onPointerCancel={finishCustomerLongPress}
+                onPointerLeave={finishCustomerLongPress}
               >
                 {/* Header: avatar + name/phone + checkbox + kebab */}
                 <div className="flex items-center gap-2.5">
-                  {canEditCustomers && (
+                  {canEditCustomers && selectedIds.size > 0 && (
                     <Checkbox
                       checked={selectedIds.has(customer.id)}
                       onCheckedChange={() => toggleSelectOne(customer.id)}
@@ -913,10 +972,18 @@ export default function Customers() {
                   )}
                   <button
                     type="button"
-                    onClick={() => openHistory(customer as AdminCustomerRow)}
+                    data-customer-long-press
+                    onClick={event => {
+                      if (consumeSuppressedNameClick(customer.id)) {
+                        event.preventDefault();
+                        event.stopPropagation();
+                        return;
+                      }
+                      openHistory(customer as AdminCustomerRow);
+                    }}
                     className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                     aria-label={`View transaction history for ${customer.fullName}`}
-                    title="Tap to view customer history"
+                    title="Tap to view history; press and hold to select"
                   >
                     <div className="w-9 h-9 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
                       {customer.fullName.charAt(0).toUpperCase()}
@@ -1031,9 +1098,13 @@ export default function Customers() {
                     <tr
                       key={customer.id}
                       className={`border-b border-border/30 last:border-0 hover:bg-primary/5 transition-colors ${idx % 2 === 0 ? "" : "bg-background/20"} ${selectedIds.has(customer.id) ? "bg-primary/5" : ""}`}
+                      onPointerDown={event => startCustomerLongPress(customer.id, event)}
+                      onPointerUp={finishCustomerLongPress}
+                      onPointerCancel={finishCustomerLongPress}
+                      onPointerLeave={finishCustomerLongPress}
                     >
                       {/* Checkbox */}
-                      {isMaster && (
+                      {isMaster && selectedIds.size > 0 && (
                         <td className={tdClass}>
                           <Checkbox
                             checked={selectedIds.has(customer.id)}
@@ -1058,8 +1129,23 @@ export default function Customers() {
                       <td className={tdClass}>
                         <button
                           type="button"
-                          onClick={isMobile ? () => openHistory(customer as AdminCustomerRow) : undefined}
-                          onDoubleClick={() => openHistory(customer as AdminCustomerRow)}
+                          data-customer-long-press
+                          onClick={event => {
+                            if (consumeSuppressedNameClick(customer.id)) {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              return;
+                            }
+                            if (isMobile) openHistory(customer as AdminCustomerRow);
+                          }}
+                          onDoubleClick={event => {
+                            if (consumeSuppressedNameClick(customer.id)) {
+                              event.preventDefault();
+                              event.stopPropagation();
+                              return;
+                            }
+                            openHistory(customer as AdminCustomerRow);
+                          }}
                           onKeyDown={event => {
                             if (event.key === "Enter" || event.key === " ") {
                               event.preventDefault();
@@ -1068,7 +1154,7 @@ export default function Customers() {
                           }}
                           className="group flex items-center gap-2.5 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                           aria-label={`View transaction history for ${customer.fullName}`}
-                          title={isMobile ? "Tap to view customer history" : "Double-click to view customer history"}
+                          title={isMobile ? "Tap to view history; press and hold to select" : "Double-click to view history; press and hold to select"}
                         >
                           <div className="w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
                             {customer.fullName.charAt(0).toUpperCase()}
