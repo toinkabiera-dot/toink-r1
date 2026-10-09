@@ -534,6 +534,8 @@ export default function Customers() {
   };
 
   const allVisibleSelected = !!customers?.length && customers.every(c => selectedIds.has(c.id));
+  const hasSelectionColumn = isMaster && selectedIds.size > 0;
+  const customerTableColumnCount = (isMaster || canEditCustomers ? 8 : 7) + (hasSelectionColumn ? 1 : 0);
   const toggleSelectAll = () => {
     if (allVisibleSelected) {
       setSelectedIds(new Set());
@@ -1039,13 +1041,13 @@ export default function Customers() {
             <table className="w-max min-w-full text-sm text-left">
               <thead className="border-b border-border/50">
                 <tr className="bg-background/40">
-                  {isMaster && (
+                  {hasSelectionColumn && (
                     <th
                       className={`${thClass} rounded-tl-3xl w-10`}
                       aria-label="Customer selection"
                     />
                   )}
-                  <th className={thClass}>QR ID</th>
+                  <th className={`${thClass} ${hasSelectionColumn ? "" : "rounded-tl-3xl"}`}>QR ID</th>
                   <th className={thClass}>
                     <button onClick={() => toggleSort("phone")} className="flex items-center gap-1 hover:text-foreground transition-colors">
                       Phone Number <SortIcon col="phone" />
@@ -1073,7 +1075,7 @@ export default function Customers() {
                 {isLoading ? (
                   Array(6).fill(0).map((_, i) => (
                     <tr key={i} className="border-b border-border/30">
-                      {Array(isMaster ? 9 : canEditCustomers ? 8 : 7).fill(0).map((_, j) => (
+                      {Array(customerTableColumnCount).fill(0).map((_, j) => (
                         <td key={j} className={tdClass}>
                           <Skeleton className="h-5 w-full max-w-[120px]" />
                         </td>
@@ -1082,7 +1084,7 @@ export default function Customers() {
                   ))
                 ) : customers?.length === 0 ? (
                   <tr>
-                    <td colSpan={isMaster ? 9 : canEditCustomers ? 8 : 7} className="py-20 text-center">
+                    <td colSpan={customerTableColumnCount} className="py-20 text-center">
                       <Users className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
                       <p className="text-muted-foreground font-semibold">No customers found</p>
                       {(searchTerm || selectedStationId !== undefined) && (
@@ -1101,7 +1103,7 @@ export default function Customers() {
                       onPointerLeave={finishCustomerLongPress}
                     >
                       {/* Checkbox */}
-                      {isMaster && selectedIds.size > 0 && (
+                      {hasSelectionColumn && (
                         <td className={tdClass}>
                           <Checkbox
                             checked={selectedIds.has(customer.id)}
