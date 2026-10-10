@@ -1,0 +1,127 @@
+import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import NotificationsPage from "./index";
+import { NOTIFICATION_POLL_INTERVAL_MS } from "@/lib/notifications";
+
+vi.mock("@/components/layout", () => ({
+  Layout: ({ children }: { children: React.ReactNode }) => children,
+}));
+
+vi.mock("@/lib/auth", () => ({
+  useAuth: () => ({ isAuthenticated: true }),
+  getAdminToken: () => "test-admin-token",
+}));
+
+vi.mock("@/lib/fcm", () => ({
+  getCurrentFCMToken: vi.fn(),
+  initFCM: vi.fn(),
+}));
+
+vi.mock("wouter", () => ({
+  useLocation: () => ["/notifications", vi.fn()],
+}));
+
+const webViewUserAgent =
+  "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/120.0.0.0 Mobile Safari/537.36; wv)";
+const browserUserAgents = [
+  [
+    "Chrome",
+    "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/132.0.0.0 Safari/537.36",
+  ],
+  [
+    "Firefox",
+    "Mozilla/5.0 (X11; Ubuntu; Linux x86_64; rv:136.0) Gecko/20100101 Firefox/136.0",
+  ],
+] as const;
+
+const feedItem = {
+  id: 204,
+  title: "👤 New customer registered",
+  body: "Maya Santos joined the loyalty program.",
+  type: "new_customer",
+  timestamp: 1_791_600_000_000,
+};
+
+function setBrowserEnvironment(userAgent: string) {
+  Object.defineProperty(navigator, "userAgent", {
+    configurable: true,
+    value: userAgent,
+  });
+  Object.defineProperty(window, "isSecureContext", {
+    configurable: true,
+    value: true,
+  });
+  Object.defineProperty(window, "Notification", {
+    configurable: true,
+    value: { permission: "default" },
+  });
+  Object.defineProperty(navigator, "serviceWorker", {
+    configurable: true,
+    value: {},
+  });
+  Object.defineProperty(window, "PushManager", {
+    configurable: true,
+    value: class PushManager {},
+  });
+}
+
+function mockFeedRequest() {
+  const request = vi.fn().mockResolvedValue({
+    ok: true,
+    json: async () => ({ items: [feedItem] }),
+  });
+  vi.stubGlobal("fetch", request);
+  return request;
+}
+
+describe("Notifications page browser fallbacks", () => {
+  beforeEach(() => {
+    localStorage.clear();
+  });
+
+  afterEach(() => {
+    cleanup();
+    vi.unstubAllGlobals();
+  });
+
+  it("keeps the server feed polling and visible in Android WebView without a push warning", async () => {
+    setBrowserEnvironment(webViewUserAgent);
+    const request = mockFeedRequest();
+    const setIntervalSpy = vi.spyOn(window, "setInterval");
+
+    render(<NotificationsPage />);
+
+    expect(await screen.findByText("Maya Santos joined the loyalty program.")).toBeTruthy();
+    expect(screen.getByText("Recent activity")).toBeTruthy();
+    expect(screen.queryByText("Admin push notifications")).toBeNull();
+    expect(screen.queryByText(/does not support push notifications/i)).toBeNull();
+
+    const pollingCallback = setIntervalSpy.mock.calls.find(
+      ([, delay]) => delay === NOTIFICATION_POLL_INTERVAL_MS,
+    )?.[0];
+    expect(pollingCallback).toBeTypeOf("function");
+    await act(async () => {
+      (pollingCallback as () => void)();
+    });
+    await waitFor(() => expect(request).toHaveBeenCalledTimes(2));
+    expect(request).toHaveBeenNthCalledWith(
+      2,
+      "/api/notifications/feed",
+      { headers: { Authorization: "Bearer test-admin-token" } },
+    );
+  });
+
+  it.each(browserUserAgents)(
+    "shows push setup controls in supported %s sessions",
+    async (_browser, userAgent) => {
+      setBrowserEnvironment(userAgent);
+      mockFeedRequest();
+
+      render(<NotificationsPage />);
+
+      expect(await screen.findByText("Admin push notifications")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Allow notifications" })).toBeTruthy();
+      expect(screen.queryByText(/does not support push notifications/i)).toBeNull();
+    },
+  );
+});
