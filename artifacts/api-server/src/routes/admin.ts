@@ -783,6 +783,7 @@ router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Pro
         staffName: staffTable.fullName,
         customerName: customersTable.fullName,
         customerPhone: customersTable.phone,
+        customerTotalPoints: customersTable.points,
       })
       .from(transactionsTable)
       .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))

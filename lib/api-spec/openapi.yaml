@@ -1818,7 +1818,7 @@ components:
 
     AdminTransactionSearchItem:
       type: object
-      required: [id, stationId, stationName, customerId, staffId, type, fuelType, amount, pointsEarned, balanceAfter, createdAt, staffName, customerName, customerPhone]
+      required: [id, stationId, stationName, customerId, staffId, type, fuelType, amount, pointsEarned, balanceAfter, customerTotalPoints, createdAt, staffName, customerName, customerPhone]
       properties:
         id:
           type: integer
@@ -1841,6 +1841,8 @@ components:
           type: number
         balanceAfter:
           type: number
+        customerTotalPoints:
+          type: ["number", "null"]
         createdAt:
           type: string
           format: date-time

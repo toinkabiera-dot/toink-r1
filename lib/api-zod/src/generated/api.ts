@@ -829,6 +829,7 @@ export const ListAdminTransactionsResponse = zod.object({
   "amount": zod.number().nullable(),
   "pointsEarned": zod.number(),
   "balanceAfter": zod.number(),
+  "customerTotalPoints": zod.number().nullable(),
   "createdAt": zod.coerce.date(),
   "staffName": zod.string().nullable(),
   "customerName": zod.string().nullable(),

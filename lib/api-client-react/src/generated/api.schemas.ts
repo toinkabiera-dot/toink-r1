@@ -174,6 +174,8 @@ export interface AdminTransactionSearchItem {
   amount: number | null;
   pointsEarned: number;
   balanceAfter: number;
+  /** @nullable */
+  customerTotalPoints: number | null;
   createdAt: string;
   /** @nullable */
   staffName: string | null;

@@ -482,7 +482,7 @@ export default function Transactions() {
           ) : (
             <>
               <div className="overflow-x-auto">
-                <table className="w-full min-w-[1080px] text-left">
+                <table className="w-full min-w-[1180px] text-left">
                   <thead>
                     <tr className="border-b border-border/70">
                       <th className="px-5 py-3">Date / time</th>
@@ -490,6 +490,7 @@ export default function Transactions() {
                       <th className="px-4 py-3">Customer name</th>
                       <th className="px-4 py-3">Movement</th>
                       <th className="px-4 py-3 text-right">Points</th>
+                      <th className="px-4 py-3 text-right" title="Customer's current points balance">Total pts</th>
                       <th className="px-4 py-3">Staff</th>
                       <th className="px-5 py-3">Station</th>
                     </tr>
@@ -526,6 +527,11 @@ export default function Transactions() {
                             {isEarn && transaction.fuelType && (
                               <div className="mt-0.5 text-[10px] capitalize text-muted-foreground">{transaction.fuelType}</div>
                             )}
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3.5 text-right font-mono text-sm font-semibold text-foreground" data-testid={`text-transaction-total-points-${transaction.id}`} title="Current customer points balance">
+                            {transaction.customerTotalPoints === null
+                              ? "—"
+                              : `${transaction.customerTotalPoints.toLocaleString(undefined, { maximumFractionDigits: 3 })} pts`}
                           </td>
                           <td className="px-4 py-3.5 text-sm font-medium text-foreground" data-testid={`text-transaction-staff-${transaction.id}`}>
                             {transaction.staffName || "—"}
