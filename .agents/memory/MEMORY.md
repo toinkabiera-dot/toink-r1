@@ -19,3 +19,4 @@
 - [Duplicate earn approvals](duplicate-earn-approvals.md) — repeat earns wait uncredited for review; station access and reviewer identity are enforced and audited.
 - [Android SDK bootstrap](android-sdk-bootstrap.md) — when the package catalog lacks the SDK, compose it from Nixpkgs with explicit license acceptance.
 - [Subaccount access policy](subaccount-access-policy.md) — subaccounts have network-wide admin access, but station creation/deletion, token editing, and account management are master-only.
+- [Android APK distribution](android-apk-distribution.md) — the Android installer download in Admin Settings is admin-only; do not expose it to customers without an explicit change.
