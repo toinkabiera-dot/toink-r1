@@ -761,7 +761,8 @@ router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Pro
   }
   if (stationId !== undefined) conditions.push(eq(transactionsTable.stationId, stationId));
   if (type !== undefined) conditions.push(eq(transactionsTable.type, type));
-  if (req.admin?.accountType !== "master") {
+  const isScopedAdmin = req.admin?.accountType !== "master" && allowedStations.length > 0;
+  if (isScopedAdmin) {
     conditions.push(inArray(transactionsTable.stationId, allowedStations));
   }
   const where = and(...conditions);
