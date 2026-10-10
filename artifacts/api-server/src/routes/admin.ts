@@ -1072,10 +1072,6 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
   }
 
   const conditions = [eq(transactionsTable.customerId, customerId)];
-  if (req.admin?.accountType !== "master" && (req.admin?.allowedStations?.length ?? 0) > 0) {
-    const allowedStations = req.admin!.allowedStations;
-    conditions.push(inArray(transactionsTable.stationId, allowedStations));
-  }
 
   const rows = await db
     .select({

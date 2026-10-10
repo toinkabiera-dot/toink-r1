@@ -12,20 +12,26 @@ import {
   ChevronLeft,
   ChevronRight,
   Fuel,
+  Gift,
+  History,
+  Loader2,
   MapPin,
   Menu,
   RotateCw,
   Users,
 } from "lucide-react";
 import {
+  getGetAdminCustomerTransactionsQueryKey,
   getListAdminTransactionsQueryKey,
   getListStationsQueryKey,
+  useGetAdminCustomerTransactions,
   useListAdminTransactions,
   useListStations,
 } from "@workspace/api-client-react";
 import type { ListAdminTransactionsParams } from "@workspace/api-client-react";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useAuth } from "@/lib/auth";
 import { scopeStations } from "@/lib/station-scope";
@@ -33,6 +39,19 @@ import { Skeleton } from "@/components/ui/skeleton";
 
 const PAGE_SIZE = 25;
 const PH_TIME_ZONE = "Asia/Manila";
+type RewardMatch = { id: number; name: string; imageUrl: string | null; pointsRequired: number };
+
+function resolveRewardImage(value: string | null | undefined): string | null {
+  const image = value?.trim();
+  if (!image) return null;
+  if (/^(data:|https?:\/\/)/i.test(image)) return image;
+  try {
+    const apiBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim().replace(/\/+$/, "") || window.location.origin;
+    return new URL(image, `${apiBase}/`).toString();
+  } catch {
+    return null;
+  }
+}
 
 function philippinesBusinessDate(): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
@@ -109,6 +128,28 @@ export default function Transactions() {
   const [stationId, setStationId] = useState<number | undefined>(undefined);
   const [page, setPage] = useState(0);
   const [stationMenuOpen, setStationMenuOpen] = useState(false);
+  const [historyCustomer, setHistoryCustomer] = useState<{
+    id: number; name: string; phone: string | null; currentPoints: number | null;
+  } | null>(null);
+  const [rewardCatalog, setRewardCatalog] = useState<RewardMatch[]>([]);
+  const historyQuery = useGetAdminCustomerTransactions(historyCustomer?.id ?? 0, {
+    query: {
+      queryKey: getGetAdminCustomerTransactionsQueryKey(historyCustomer?.id ?? 0),
+      enabled: historyCustomer !== null,
+    },
+  });
+  useEffect(() => {
+    if (!historyCustomer) return;
+    let cancelled = false;
+    fetch("/api/rewards")
+      .then(response => {
+        if (!response.ok) throw new Error("Could not load rewards");
+        return response.json();
+      })
+      .then((rewards: RewardMatch[]) => { if (!cancelled) setRewardCatalog(rewards); })
+      .catch(() => { if (!cancelled) setRewardCatalog([]); });
+    return () => { cancelled = true; };
+  }, [historyCustomer]);
 
   const { data: stationsData = [], isLoading: stationsLoading, isError: stationsError, refetch: refetchStations } =
     useListStations({ query: { queryKey: getListStationsQueryKey(), enabled: isAuthenticated } });
@@ -510,9 +551,21 @@ export default function Transactions() {
                             {transaction.customerPhone || "Phone unavailable"}
                           </td>
                           <td className="px-4 py-3.5">
-                            <div className="max-w-[200px] truncate text-sm font-bold text-foreground" data-testid={`text-transaction-customer-${transaction.id}`}>
+                            <button
+                              type="button"
+                              disabled={!transaction.customerId}
+                              onClick={() => transaction.customerId && setHistoryCustomer({
+                                id: transaction.customerId,
+                                name: transaction.customerName || "Customer",
+                                phone: transaction.customerPhone,
+                                currentPoints: transaction.customerTotalPoints,
+                              })}
+                              className="max-w-[200px] truncate text-left text-sm font-bold text-primary underline-offset-4 hover:underline disabled:cursor-default disabled:text-foreground disabled:no-underline"
+                              data-testid={`button-transaction-customer-history-${transaction.id}`}
+                              aria-label={`View transaction history for ${transaction.customerName || "customer"}`}
+                            >
                               {transaction.customerName || "Name unavailable"}
-                            </div>
+                            </button>
                           </td>
                           <td className="px-4 py-3.5">
                             <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${isEarn ? "bg-[#e2f0e8] text-[#28734e]" : "bg-[#f5e5e2] text-[#a5453a]"}`}>
@@ -578,6 +631,79 @@ export default function Transactions() {
           )}
         </section>
       </div>
+      <Dialog open={historyCustomer !== null} onOpenChange={open => { if (!open) setHistoryCustomer(null); }}>
+        <DialogContent className="max-h-[90vh] max-w-3xl overflow-hidden p-0">
+          <DialogHeader className="border-b border-border/60 px-5 py-4 text-left">
+            <DialogTitle>Customer transaction history</DialogTitle>
+            <DialogDescription>
+              {historyCustomer?.name} · {historyCustomer?.phone || "Phone unavailable"}
+            </DialogDescription>
+          </DialogHeader>
+          {historyCustomer && (
+            <div className="flex min-h-0 flex-col gap-4 px-5 pb-5">
+              <div className="neumorphic-inset flex items-center justify-between gap-3 rounded-2xl px-4 py-3">
+                <div className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                  <History className="h-4 w-4 text-primary" /> Current balance
+                </div>
+                <strong className="font-mono text-primary">
+                  {historyCustomer.currentPoints === null ? "—" : `${Number(historyCustomer.currentPoints).toLocaleString(undefined, { maximumFractionDigits: 3 })} pts`}
+                </strong>
+              </div>
+              <div className="max-h-[62vh] space-y-3 overflow-y-auto pr-1">
+                {historyQuery.isLoading ? (
+                  <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Loading history…
+                  </div>
+                ) : historyQuery.isError ? (
+                  <div className="rounded-xl border border-destructive/30 bg-destructive/5 p-4 text-center text-sm text-destructive">
+                    Could not load this customer’s transaction history.
+                    <button type="button" onClick={() => void historyQuery.refetch()} className="ml-2 font-bold underline">Try again</button>
+                  </div>
+                ) : !historyQuery.data?.length ? (
+                  <div className="py-10 text-center text-sm text-muted-foreground">No transaction history found.</div>
+                ) : historyQuery.data.map(transaction => {
+                  const isEarn = transaction.type === "earn";
+                  const movedPoints = Math.abs(transaction.pointsEarned);
+                  const reward = !isEarn && rewardCatalog.length
+                    ? rewardCatalog.reduce((nearest, candidate) =>
+                      Math.abs(candidate.pointsRequired - movedPoints) < Math.abs(nearest.pointsRequired - movedPoints) ? candidate : nearest,
+                    )
+                    : null;
+                  const rewardImage = resolveRewardImage(reward?.imageUrl);
+                  return (
+                    <article key={transaction.id} className="rounded-2xl border border-border/60 bg-card/70 p-3 sm:p-4">
+                      <div className="flex items-start gap-3">
+                        {!isEarn && (
+                          <div className="grid h-12 w-12 shrink-0 place-items-center overflow-hidden rounded-xl neumorphic-inset">
+                            {rewardImage ? <img src={rewardImage} alt={reward?.name ?? "Redeemed reward"} className="h-full w-full object-cover" /> : <Gift className="h-5 w-5 text-primary/70" />}
+                          </div>
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <strong className="text-sm">{isEarn ? "Points earned" : reward?.name ?? "Points redeemed"}</strong>
+                            <strong className={`font-mono ${isEarn ? "text-emerald-600" : "text-red-600"}`}>
+                              {isEarn ? "+" : "−"}{movedPoints.toLocaleString(undefined, { maximumFractionDigits: 3 })} pts
+                            </strong>
+                          </div>
+                          {!isEarn && reward && <p className="mt-0.5 text-xs text-muted-foreground">Closest reward · {reward.pointsRequired.toLocaleString()} pts</p>}
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            {new Date(transaction.createdAt).toLocaleString("en-PH", { timeZone: PH_TIME_ZONE, year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" })}
+                          </p>
+                          <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                            <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{transaction.stationName || `Station ${transaction.stationId}`}</span>
+                            <span>Staff: {transaction.staffName || "—"}</span>
+                            <span>Balance after: <strong className="text-foreground">{Number(transaction.balanceAfter).toLocaleString(undefined, { maximumFractionDigits: 3 })} pts</strong></span>
+                          </div>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }
