@@ -709,7 +709,7 @@ export default function Transactions() {
         </section>
       </div>
       <Dialog open={historyCustomer !== null} onOpenChange={open => { if (!open) setHistoryCustomer(null); }}>
-        <DialogContent className="max-h-[90vh] max-w-3xl overflow-hidden p-0">
+        <DialogContent className="max-h-[90dvh] max-w-3xl overflow-hidden p-0">
           <DialogHeader className="border-b border-border/60 px-5 py-4 text-left">
             <DialogTitle>Customer transaction history</DialogTitle>
             <DialogDescription>
@@ -726,7 +726,7 @@ export default function Transactions() {
                   {historyCustomer.currentPoints === null ? "—" : `${Number(historyCustomer.currentPoints).toLocaleString(undefined, { maximumFractionDigits: 3 })} pts`}
                 </strong>
               </div>
-              <div className="max-h-[62vh] space-y-3 overflow-y-auto pr-1">
+              <div className="max-h-[62dvh] space-y-3 overflow-y-auto pr-1">
                 {historyQuery.isLoading ? (
                   <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
                     <Loader2 className="h-4 w-4 animate-spin" /> Loading history…
