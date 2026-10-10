@@ -1,4 +1,5 @@
 // R1 Loyalty customer social feed.
+import { randomUUID } from "node:crypto";
 import { and, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import { Router } from "express";
 import {
@@ -39,6 +40,23 @@ const COMMENT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_COMMENTS_PER_WINDOW = 5;
 const ADMIN_ANDROID_APK_MEDIA_KEY = "/objects/uploads/5102a943-b112-49dd-aaf8-855267bd2962";
 const POS_ANDROID_APK_MEDIA_KEY = "/objects/uploads/c21d440c-3aad-4d1a-8ab5-4e083a291f3e";
+const POS_ANDROID_APK_VERSION = "1.0.0";
+const APK_DOWNLOAD_TICKET_TTL_MS = 5 * 60 * 1000;
+const apkDownloadTickets = new Map<string, { mediaKey: string; filename: string; expiresAt: number }>();
+
+function issueApkDownloadTicket(mediaKey: string, filename: string) {
+  const now = Date.now();
+  for (const [ticket, value] of apkDownloadTickets) {
+    if (value.expiresAt <= now) apkDownloadTickets.delete(ticket);
+  }
+  const ticket = randomUUID();
+  apkDownloadTickets.set(ticket, {
+    mediaKey,
+    filename,
+    expiresAt: now + APK_DOWNLOAD_TICKET_TTL_MS,
+  });
+  return `/api/app-updates/android-apk?ticket=${encodeURIComponent(ticket)}`;
+}
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MEDIA_KEY_PATTERN =
   /^(?:social-posts\/[0-9a-f-]{36}\.(?:jpg|png|webp|gif|mp4|webm|mov)|\/objects\/uploads\/[0-9a-f-]{36})$/i;
@@ -362,12 +380,27 @@ router.get("/admin/app-downloads/android-apk/release", requireAdminAuth, async (
     const file = getPostMediaFile(release?.mediaKey ?? ADMIN_ANDROID_APK_MEDIA_KEY);
     const [metadata] = await file.getMetadata();
     return res.json({
-      version: release?.version ?? null,
+      version: release?.version ?? "1.0.0",
       uploadedAt: release?.uploadedAt ?? metadata.timeCreated ?? null,
     });
   } catch (error) {
     logger.warn({ err: error }, "Android app release details could not be read");
     return res.status(404).json({ error: "Android app release details are unavailable." });
+  }
+});
+
+router.post("/admin/app-downloads/android-apk/update-ticket", requireAdminAuth, async (_req, res) => {
+  try {
+    const release = await getAndroidApkRelease();
+    return res.json({
+      downloadUrl: issueApkDownloadTicket(
+        release?.mediaKey ?? ADMIN_ANDROID_APK_MEDIA_KEY,
+        "R1-Loyalty-Admin.apk",
+      ),
+    });
+  } catch (error) {
+    logger.warn({ err: error }, "Admin Android APK update ticket could not be created");
+    return res.status(404).json({ error: "Android app update is unavailable." });
   }
 });
 
@@ -442,6 +475,71 @@ router.post(
   },
 );
 
+router.get("/admin/app-downloads/mobile-apk/release", requireAdminAuth, async (_req, res) => {
+  try {
+    const release = await getAndroidApkRelease("mobile");
+    return res.json({
+      version: release?.version ?? POS_ANDROID_APK_VERSION,
+      uploadedAt: release?.uploadedAt ?? null,
+    });
+  } catch (error) {
+    logger.warn({ err: error }, "POS Android APK release details could not be read");
+    return res.status(404).json({ error: "POS app release details are unavailable." });
+  }
+});
+
+router.post(
+  "/admin/app-downloads/mobile-apk/upload-ticket",
+  requireAdminAuth,
+  requireMasterAdmin,
+  async (req, res) => {
+    const { name, size, contentType, version } = req.body ?? {};
+    if (
+      typeof name !== "string" || !name.trim().toLowerCase().endsWith(".apk") ||
+      typeof size !== "number" || !Number.isSafeInteger(size) || size <= 0 ||
+      contentType !== ANDROID_APK_CONTENT_TYPE ||
+      typeof version !== "string" || !version.trim() || version.trim().length > 64
+    ) {
+      return res.status(400).json({ error: "Choose an APK up to 200 MB and enter a version label." });
+    }
+    if (size > ANDROID_APK_MAX_BYTES) {
+      return res.status(413).json({ error: "APK files must be 200 MB or smaller." });
+    }
+    try {
+      return res.status(201).json(await createPostMediaUploadTicket());
+    } catch (error) {
+      logger.error({ err: error }, "POS Android APK upload URL generation failed");
+      return res.status(503).json({ error: "App Storage is unavailable. Try again in a moment." });
+    }
+  },
+);
+
+router.post(
+  "/admin/app-downloads/mobile-apk/activate",
+  requireAdminAuth,
+  requireMasterAdmin,
+  async (req, res) => {
+    const { mediaKey, version } = req.body ?? {};
+    if (
+      typeof mediaKey !== "string" || !isAppStorageMediaKey(mediaKey) ||
+      typeof version !== "string" || !version.trim() || version.trim().length > 64
+    ) {
+      return res.status(400).json({ error: "The POS APK release details are invalid." });
+    }
+    try {
+      await validateAndroidApkUpload(mediaKey);
+      const release = await activateAndroidApkRelease(mediaKey, version, "mobile");
+      return res.json({ version: release.version, uploadedAt: release.uploadedAt });
+    } catch (error) {
+      if (error instanceof AndroidApkValidationError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      logger.error({ err: error }, "POS APK release activation failed");
+      return res.status(503).json({ error: "The POS APK could not be verified or activated." });
+    }
+  },
+);
+
 router.get("/admin/app-downloads/android-apk", requireAdminAuth, async (_req, res) => {
   try {
     const release = await getAndroidApkRelease();
@@ -471,9 +569,75 @@ router.get("/admin/app-downloads/android-apk", requireAdminAuth, async (_req, re
   }
 });
 
+router.get("/stations/app-downloads/android-apk/release", requireStation, async (_req, res) => {
+  try {
+    const release = await getAndroidApkRelease("mobile");
+    const file = getPostMediaFile(release?.mediaKey ?? POS_ANDROID_APK_MEDIA_KEY);
+    const [metadata] = await file.getMetadata();
+    return res.json({
+      version: release?.version ?? POS_ANDROID_APK_VERSION,
+      uploadedAt: release?.uploadedAt ?? metadata.timeCreated ?? null,
+    });
+  } catch (error) {
+    logger.warn({ err: error }, "POS Android APK release details could not be read");
+    return res.status(404).json({ error: "POS app release details are unavailable." });
+  }
+});
+
+router.post("/stations/app-downloads/android-apk/update-ticket", requireStation, async (_req, res) => {
+  try {
+    const release = await getAndroidApkRelease("mobile");
+    return res.json({
+      downloadUrl: issueApkDownloadTicket(
+        release?.mediaKey ?? POS_ANDROID_APK_MEDIA_KEY,
+        "R1-POS.apk",
+      ),
+    });
+  } catch (error) {
+    logger.warn({ err: error }, "POS Android APK update ticket could not be created");
+    return res.status(404).json({ error: "POS app update is unavailable." });
+  }
+});
+
+router.get("/app-updates/android-apk", async (req, res) => {
+  const ticket = typeof req.query.ticket === "string" ? req.query.ticket : "";
+  const issued = apkDownloadTickets.get(ticket);
+  if (!issued || issued.expiresAt <= Date.now()) {
+    if (issued) apkDownloadTickets.delete(ticket);
+    return res.status(410).json({ error: "This update download link has expired. Request it again from the app." });
+  }
+
+  try {
+    const file = getPostMediaFile(issued.mediaKey);
+    const [metadata] = await file.getMetadata();
+    const size = Number(metadata.size ?? 0);
+    if (!Number.isSafeInteger(size) || size <= 0) {
+      return res.status(404).json({ error: "Android app update is unavailable." });
+    }
+
+    res.setHeader("Content-Type", "application/vnd.android.package-archive");
+    res.setHeader("Content-Disposition", `attachment; filename="${issued.filename}"`);
+    res.setHeader("Content-Length", String(size));
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+
+    const stream = file.createReadStream();
+    stream.on("error", (error) => {
+      logger.error({ err: error }, "Android APK update download stream failed");
+      if (!res.headersSent) res.status(502).end();
+      else res.destroy(error);
+    });
+    return stream.pipe(res);
+  } catch (error) {
+    logger.warn({ err: error }, "Android APK update could not be read from App Storage");
+    return res.status(404).json({ error: "Android app update is unavailable." });
+  }
+});
+
 router.get("/stations/app-downloads/android-apk", requireStation, async (_req, res) => {
   try {
-    const file = getPostMediaFile(POS_ANDROID_APK_MEDIA_KEY);
+    const release = await getAndroidApkRelease("mobile");
+    const file = getPostMediaFile(release?.mediaKey ?? POS_ANDROID_APK_MEDIA_KEY);
     const [metadata] = await file.getMetadata();
     const size = Number(metadata.size ?? 0);
     if (!Number.isSafeInteger(size) || size <= 0) {

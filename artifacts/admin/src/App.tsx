@@ -6,6 +6,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import { NotificationCenter } from "@/components/NotificationCenter";
+import { ApkUpdatePrompt } from "@/components/ApkUpdatePrompt";
 import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
 import Stations from "@/pages/stations/index";
@@ -162,6 +163,7 @@ function App() {
             <>
               <Router />
               <NotificationCenter />
+              <ApkUpdatePrompt />
             </>
           ) : (
             <div className="min-h-screen flex items-center justify-center bg-background text-sm text-muted-foreground">

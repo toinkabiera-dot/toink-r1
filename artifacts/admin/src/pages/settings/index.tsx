@@ -654,6 +654,118 @@ function AndroidAppDownloadSection() {
   );
 }
 
+function PosAndroidApkReleaseSection() {
+  const { isMaster } = useAuth();
+  const [release, setRelease] = useState<{ version: string; uploadedAt: string | null } | null>(null);
+  const [version, setVersion] = useState("");
+  const [apk, setApk] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const token = await getAdminAccessToken();
+        if (!token) return;
+        const response = await fetch("/api/admin/app-downloads/mobile-apk/release", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) return;
+        const details = await response.json() as { version: string; uploadedAt: string | null };
+        if (!cancelled) setRelease(details);
+      } catch {}
+    })();
+    return () => { cancelled = true; };
+  }, []);
+
+  async function activatePosApk(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setMessage("");
+    if (!apk || !apk.name.toLowerCase().endsWith(".apk") || apk.size <= 0 || apk.size > ANDROID_APK_MAX_BYTES) {
+      setMessage("Choose an APK file up to 200 MB.");
+      return;
+    }
+    if (!version.trim() || version.trim().length > 64) {
+      setMessage("Enter the version label that is in the APK.");
+      return;
+    }
+    setBusy(true);
+    try {
+      const token = await getAdminAccessToken();
+      if (!token) throw new Error("Sign in again before uploading.");
+      const headers = { Authorization: `Bearer ${token}` };
+      const ticketResponse = await fetch("/api/admin/app-downloads/mobile-apk/upload-ticket", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ name: apk.name, size: apk.size, contentType: ANDROID_APK_CONTENT_TYPE, version: version.trim() }),
+      });
+      const ticket = await ticketResponse.json() as { mediaKey?: string; uploadUrl?: string; error?: string };
+      if (!ticketResponse.ok || !ticket.mediaKey || !ticket.uploadUrl) {
+        throw new Error(ticket.error ?? "Could not prepare the POS APK upload.");
+      }
+      const uploadResponse = await fetch(ticket.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": ANDROID_APK_CONTENT_TYPE },
+        body: apk,
+      });
+      if (!uploadResponse.ok) throw new Error("The APK upload failed; the active version is unchanged.");
+      const activateResponse = await fetch("/api/admin/app-downloads/mobile-apk/activate", {
+        method: "POST",
+        headers: { ...headers, "Content-Type": "application/json" },
+        body: JSON.stringify({ mediaKey: ticket.mediaKey, version: version.trim() }),
+      });
+      const activated = await activateResponse.json() as { version?: string; uploadedAt?: string; error?: string };
+      if (!activateResponse.ok || !activated.version) {
+        throw new Error(activated.error ?? "The POS APK could not be activated.");
+      }
+      setRelease({ version: activated.version, uploadedAt: activated.uploadedAt ?? null });
+      setMessage(`POS version ${activated.version} is now active.`);
+      setVersion("");
+      setApk(null);
+      if (inputRef.current) inputRef.current.value = "";
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The POS APK could not be activated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <SectionCard
+      icon={<Download className="w-5 h-5" />}
+      title="POS Android App Updates"
+      description="Set the APK version offered to signed-in station users in Mobile Web."
+    >
+      <p className="text-sm text-muted-foreground">
+        Active POS version: <span className="font-semibold text-foreground">{release?.version ?? "Loading…"}</span>
+      </p>
+      {isMaster && (
+        <form onSubmit={activatePosApk} className="space-y-3 rounded-2xl neumorphic-inset p-4">
+          <p className="text-sm font-semibold text-foreground">Publish a newer POS APK</p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="pos-apk-version">Version label</Label>
+              <Input id="pos-apk-version" value={version} onChange={(event) => setVersion(event.target.value)} placeholder="e.g. 1.0.1" maxLength={64} disabled={busy} />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="pos-apk-file">POS APK file (200 MB max)</Label>
+              <Input ref={inputRef} id="pos-apk-file" type="file" accept=".apk,application/vnd.android.package-archive" disabled={busy} onChange={(event) => setApk(event.target.files?.[0] ?? null)} />
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-3">
+            <Button type="submit" disabled={busy || !isMaster} className="rounded-xl h-10 px-4 font-bold">
+              {busy ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Publishing…</> : <><UploadCloud className="w-4 h-4 mr-2" /> Publish POS update</>}
+            </Button>
+            {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
+          </div>
+        </form>
+      )}
+    </SectionCard>
+  );
+}
+
 // ── Excel Importer (4-column: A=Phone | B=Name | C=Pts1 | D=Pts2) ───────────
 
 type XlRow = {
@@ -1359,6 +1471,7 @@ export default function Settings() {
 
         {/* ── Android app download ── */}
         <AndroidAppDownloadSection />
+        <PosAndroidApkReleaseSection />
 
         {/* ── Import CSV / Excel ── */}
         <SectionCard

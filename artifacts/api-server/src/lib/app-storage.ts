@@ -9,6 +9,11 @@ export const ANDROID_APK_MAX_BYTES = 200 * 1024 * 1024;
 export const ANDROID_APK_CONTENT_TYPE = "application/vnd.android.package-archive";
 const ANDROID_APK_RELEASE_KEY = "admin_android_apk_release";
 const androidApkReleaseDb = new Database();
+type AndroidApkTarget = "admin" | "mobile";
+const releaseKeyByTarget: Record<AndroidApkTarget, string> = {
+  admin: ANDROID_APK_RELEASE_KEY,
+  mobile: "mobile_android_apk_release",
+};
 
 export type AndroidApkRelease = {
   mediaKey: string;
@@ -64,8 +69,8 @@ export async function createPostMediaUploadTicket(): Promise<{
   };
 }
 
-export async function getAndroidApkRelease(): Promise<AndroidApkRelease | null> {
-  const raw = await androidApkReleaseDb.get(ANDROID_APK_RELEASE_KEY);
+export async function getAndroidApkRelease(target: AndroidApkTarget = "admin"): Promise<AndroidApkRelease | null> {
+  const raw = await androidApkReleaseDb.get(releaseKeyByTarget[target]);
   let value: unknown = raw;
   if (typeof raw === "object" && raw !== null && "ok" in raw) {
     const wrapped = raw as { ok: boolean; value?: unknown };
@@ -96,13 +101,14 @@ export async function getAndroidApkRelease(): Promise<AndroidApkRelease | null> 
 export async function activateAndroidApkRelease(
   mediaKey: string,
   version: string,
+  target: AndroidApkTarget = "admin",
 ): Promise<AndroidApkRelease> {
   const release: AndroidApkRelease = {
     mediaKey,
     version: version.trim(),
     uploadedAt: new Date().toISOString(),
   };
-  const result = await androidApkReleaseDb.set(ANDROID_APK_RELEASE_KEY, JSON.stringify(release));
+  const result = await androidApkReleaseDb.set(releaseKeyByTarget[target], JSON.stringify(release));
   if (typeof result === "object" && result !== null && "ok" in result && !result.ok) {
     throw new Error("Could not activate the new Android app release.");
   }
