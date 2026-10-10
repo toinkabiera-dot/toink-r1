@@ -234,7 +234,7 @@ export default function Transactions() {
     <Layout>
       <div className="flex flex-col gap-6 md:gap-8">
         <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
+          <div className="hidden md:block">
             <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">
               <span className="h-2 w-2 rounded-sm bg-primary" />
               Network operations / ledger
