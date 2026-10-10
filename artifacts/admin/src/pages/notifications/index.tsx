@@ -11,6 +11,8 @@ import {
   Smartphone,
   Store,
   Users,
+  Volume2,
+  VolumeX,
   type LucideIcon,
 } from "lucide-react";
 import { Layout } from "@/components/layout";
@@ -19,8 +21,11 @@ import { getCurrentFCMToken, initFCM } from "@/lib/fcm";
 import { useLocation } from "wouter";
 import {
   getStoredNotificationId,
+  isAdminNotificationSoundEnabled,
   markNotificationsReadThrough,
   notificationEmoji,
+  playAdminNotificationSound,
+  setAdminNotificationSoundEnabled,
   NOTIFICATION_CLEARED_THROUGH_KEY,
   NOTIFICATION_LAST_SEEN_KEY,
   NOTIFICATION_POLL_INTERVAL_MS,
@@ -52,6 +57,8 @@ export default function NotificationsPage() {
   );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [soundEnabled, setSoundEnabled] = useState(isAdminNotificationSoundEnabled);
+  const [soundError, setSoundError] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">(
     () => ("Notification" in window ? Notification.permission : "unsupported"),
   );
@@ -64,6 +71,20 @@ export default function NotificationsPage() {
   ));
   const [pushSetup, setPushSetup] = useState<"idle" | "loading" | "error">("idle");
   const didMarkInitialRead = useRef(false);
+
+  async function toggleNotificationSound() {
+    if (soundEnabled) {
+      setAdminNotificationSoundEnabled(false);
+      setSoundEnabled(false);
+      setSoundError(false);
+      return;
+    }
+    setAdminNotificationSoundEnabled(true);
+    const started = await playAdminNotificationSound(true);
+    setSoundEnabled(started);
+    setAdminNotificationSoundEnabled(started);
+    setSoundError(!started);
+  }
 
   useEffect(() => {
     if (!isAuthenticated) setLocation("/login");
@@ -276,11 +297,32 @@ export default function NotificationsPage() {
                 This list refreshes automatically.
               </p>
             </div>
-            <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-background/80 px-2.5 py-1.5 text-xs text-muted-foreground">
-              <Clock3 className="h-3.5 w-3.5 text-primary" />
-              <span>{notifications.length} {notifications.length === 1 ? "notification" : "notifications"}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void toggleNotificationSound()}
+                aria-pressed={soundEnabled}
+                aria-label={soundEnabled ? "Turn notification sound off" : "Enable notification sound"}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1.5 text-xs font-semibold transition-colors ${
+                  soundEnabled
+                    ? "border-primary/30 bg-primary/10 text-primary"
+                    : "border-border/60 bg-background/80 text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                {soundEnabled ? <Volume2 className="h-3.5 w-3.5" /> : <VolumeX className="h-3.5 w-3.5" />}
+                {soundEnabled ? "Sound on" : "Enable sound"}
+              </button>
+              <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-background/80 px-2.5 py-1.5 text-xs text-muted-foreground">
+                <Clock3 className="h-3.5 w-3.5 text-primary" />
+                <span>{notifications.length} {notifications.length === 1 ? "notification" : "notifications"}</span>
+              </div>
             </div>
           </div>
+          {soundError && (
+            <p role="status" className="text-xs text-destructive">
+              Sound could not start in this browser. Check audio settings and try enabling it again.
+            </p>
+          )}
 
           {error && (
             <div

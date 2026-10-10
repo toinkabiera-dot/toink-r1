@@ -6,11 +6,14 @@ import { useAuth, getAdminToken } from "@/lib/auth";
 import {
   ADMIN_NOTIFICATION_READ_EVENT,
   getStoredNotificationId,
+  isAdminNotificationSoundEnabled,
   NOTIFICATION_CLEARED_THROUGH_KEY,
   NOTIFICATION_LAST_SEEN_KEY,
   NOTIFICATION_POLL_INTERVAL_MS,
   notificationEmoji,
+  playAdminNotificationSound,
   publishUnreadNotificationCount,
+  unlockAdminNotificationSound,
   type NotificationFeedItem,
 } from "@/lib/notifications";
 
@@ -59,6 +62,7 @@ export function NotificationCenter() {
       if (fresh.length > 0) {
         maxDeliveredId.current = newest.id;
         showToast(fresh[0]);
+        void playAdminNotificationSound();
         // Desktop notification (if the user granted permission)
         if ("Notification" in window && Notification.permission === "granted") {
           for (const n of fresh.slice(0, 3)) {
@@ -78,6 +82,11 @@ export function NotificationCenter() {
     // permission. Permission requests happen on the Notifications page, where
     // the browser setup and blocked-permission guidance are shown.
     let unsub: (() => void) | undefined;
+    const unlockSoundAfterGesture = () => {
+      if (isAdminNotificationSoundEnabled()) void unlockAdminNotificationSound();
+    };
+    document.addEventListener("pointerdown", unlockSoundAfterGesture);
+    document.addEventListener("keydown", unlockSoundAfterGesture);
     if ("Notification" in window && Notification.permission === "granted") {
       try {
         unsub = listenForegroundMessages((msg: FCMMessage) => {
@@ -98,6 +107,8 @@ export function NotificationCenter() {
     return () => {
       clearInterval(interval);
       if (unsub) unsub();
+      document.removeEventListener("pointerdown", unlockSoundAfterGesture);
+      document.removeEventListener("keydown", unlockSoundAfterGesture);
     };
   }, [isAuthenticated, poll, showToast]);
 
