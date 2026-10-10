@@ -522,7 +522,70 @@ export default function Transactions() {
             </div>
           ) : (
             <>
-              <div className="overflow-x-auto">
+              <div className="space-y-3 p-3 md:hidden" data-testid="mobile-transaction-cards">
+                {transactions.map(transaction => {
+                  const isEarn = transaction.type === "earn";
+                  const when = formatTransactionDate(transaction.createdAt);
+                  const points = Math.abs(transaction.pointsEarned);
+                  return (
+                    <article key={transaction.id} className="neumorphic rounded-2xl p-4" data-testid={`card-transaction-${transaction.id}`}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <button
+                            type="button"
+                            disabled={!transaction.customerId}
+                            onClick={() => transaction.customerId && setHistoryCustomer({
+                              id: transaction.customerId,
+                              name: transaction.customerName || "Customer",
+                              phone: transaction.customerPhone,
+                              currentPoints: transaction.customerTotalPoints,
+                            })}
+                            className="max-w-full truncate text-left text-sm font-bold text-primary underline-offset-4 hover:underline disabled:text-foreground disabled:no-underline"
+                            data-testid={`button-mobile-transaction-customer-${transaction.id}`}
+                          >
+                            {transaction.customerName || "Name unavailable"}
+                          </button>
+                          <p className="mt-0.5 truncate font-mono text-xs text-muted-foreground">{transaction.customerPhone || "Phone unavailable"}</p>
+                        </div>
+                        <span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-[10px] font-bold uppercase tracking-wider ${isEarn ? "bg-[#e2f0e8] text-[#28734e]" : "bg-[#f5e5e2] text-[#a5453a]"}`}>
+                          {isEarn ? <ArrowDownRight className="h-3.5 w-3.5" /> : <ArrowUpRight className="h-3.5 w-3.5" />}
+                          {isEarn ? "Earn" : "Redeem"}
+                        </span>
+                      </div>
+                      <div className="mt-3 flex items-end justify-between gap-3 border-b border-border/50 pb-3">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Date / time</p>
+                          <p className="mt-0.5 text-xs font-semibold text-foreground">{when.date} · {when.time} PHT</p>
+                        </div>
+                        <div className={`text-right font-mono text-sm font-bold ${isEarn ? "text-[#28734e]" : "text-[#b44136]"}`}>
+                          {isEarn ? "+" : "−"}{points.toLocaleString(undefined, { maximumFractionDigits: 3 })} pts
+                          {isEarn && transaction.fuelType && <p className="text-[10px] font-medium capitalize text-muted-foreground">{transaction.fuelType}</p>}
+                        </div>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-xs">
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Total pts</p>
+                          <p className="mt-0.5 font-mono font-semibold text-foreground">
+                            {transaction.customerTotalPoints === null ? "—" : `${transaction.customerTotalPoints.toLocaleString(undefined, { maximumFractionDigits: 3 })} pts`}
+                          </p>
+                        </div>
+                        <div>
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Staff</p>
+                          <p className="mt-0.5 truncate font-medium text-foreground">{transaction.staffName || "—"}</p>
+                        </div>
+                        <div className="col-span-2 min-w-0">
+                          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">Station</p>
+                          <p className="mt-0.5 flex min-w-0 items-center gap-1.5 font-medium text-foreground">
+                            <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" />
+                            <span className="truncate">{transaction.stationName || `Station ${transaction.stationId}`}</span>
+                          </p>
+                        </div>
+                      </div>
+                    </article>
+                  );
+                })}
+              </div>
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full min-w-[1180px] text-left">
                   <thead>
                     <tr className="border-b border-border/70">
