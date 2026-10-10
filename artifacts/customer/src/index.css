@@ -80,6 +80,12 @@
   }
 }
 
+@media (max-width: 767px) {
+  #root {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
 /* Neumorphic utilities matching mobile app */
 .neumorphic {
   background: hsl(var(--background));

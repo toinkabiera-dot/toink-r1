@@ -219,6 +219,12 @@
   }
 }
 
+@media (max-width: 767px) {
+  #root {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
 .neumorphic {
   background:
     linear-gradient(145deg, hsl(var(--card) / .98), var(--app-canvas));

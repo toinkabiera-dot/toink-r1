@@ -120,6 +120,12 @@
   ::selection { background: hsl(var(--primary) / .18); color: hsl(var(--foreground)); }
 }
 
+@media (max-width: 767px) {
+  #root {
+    padding-top: env(safe-area-inset-top, 0px);
+  }
+}
+
 .neumorphic,
 .neumorphic-inset,
 .r1-surface,
