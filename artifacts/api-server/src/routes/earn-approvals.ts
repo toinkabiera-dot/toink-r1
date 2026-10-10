@@ -20,12 +20,11 @@ const router = Router();
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
 
 function canAccessStation(admin: NonNullable<Express.Request["admin"]>, stationId: number) {
-  return admin.accountType === "master" || admin.allowedStations.includes(stationId);
+  return admin.accountType === "master" || admin.allowedStations.length === 0 || admin.allowedStations.includes(stationId);
 }
 
 function approvalScope(admin: NonNullable<Express.Request["admin"]>) {
-  if (admin.accountType === "master") return undefined;
-  if (admin.allowedStations.length === 0) return null;
+  if (admin.accountType === "master" || admin.allowedStations.length === 0) return undefined;
   return inArray(earnApprovalsTable.stationId, admin.allowedStations);
 }
 
@@ -72,11 +71,6 @@ router.get("/admin/earn-approvals", requireAdminAuth, async (req, res) => {
 
   const admin = req.admin!;
   const scope = approvalScope(admin);
-  if (scope === null) {
-    res.json({ items: [], pendingCount: 0, total: 0 });
-    return;
-  }
-
   const filters = scope ? [scope] : [];
   if (parsed.data.status !== "all") {
     filters.push(eq(earnApprovalsTable.status, parsed.data.status));

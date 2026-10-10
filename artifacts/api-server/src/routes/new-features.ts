@@ -17,6 +17,8 @@ import { logger } from "../lib/logger";
 import bcrypt from "bcryptjs";
 import { verifyMasterPassword } from "../lib/seed-admin";
 import { createAdminSession, revokeAdminSessions } from "../lib/admin-sessions";
+import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
+import { SUBACCOUNT_ADMIN_PERMISSIONS } from "../lib/jwt";
 
 const router = Router();
 
@@ -326,7 +328,7 @@ router.put("/admin/stations/:stationId/device-settings", async (req, res) => {
 
 // ── Sub-Accounts ──────────────────────────────────────────────────────────
 
-router.get("/admin/subaccounts", async (_req, res) => {
+router.get("/admin/subaccounts", requireAdminAuth, requireMasterAdmin, async (_req, res) => {
   const accounts = await db.select().from(adminSubaccountsTable).orderBy(desc(adminSubaccountsTable.createdAt));
   // Never expose passwords
   return res.json(
@@ -334,8 +336,8 @@ router.get("/admin/subaccounts", async (_req, res) => {
   );
 });
 
-router.post("/admin/subaccounts", async (req, res) => {
-  const { password, username, accountPassword, fullName, permissionsJson, allowedStations } = req.body as {
+router.post("/admin/subaccounts", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const { password, username, accountPassword, fullName } = req.body as {
     password?: string;
     username?: string;
     accountPassword?: string;
@@ -357,8 +359,8 @@ router.post("/admin/subaccounts", async (req, res) => {
         passwordHash,
         accountType: "sub",
         fullName,
-        permissionsJson: JSON.stringify(permissionsJson ?? {}),
-        allowedStations: JSON.stringify(allowedStations ?? []),
+        permissionsJson: JSON.stringify(SUBACCOUNT_ADMIN_PERMISSIONS),
+        allowedStations: JSON.stringify([]),
         isActive: true,
       })
       .returning();
@@ -370,10 +372,10 @@ router.post("/admin/subaccounts", async (req, res) => {
   }
 });
 
-router.put("/admin/subaccounts/:id", async (req, res) => {
-  const id = parseInt(req.params.id);
+router.put("/admin/subaccounts/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const id = parseInt(String(req.params.id));
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
-  const { password, accountPassword, fullName, permissionsJson, allowedStations, isActive } = req.body as {
+  const { password, accountPassword, fullName, isActive } = req.body as {
     password?: string;
     accountPassword?: string;
     fullName?: string;
@@ -388,8 +390,8 @@ router.put("/admin/subaccounts/:id", async (req, res) => {
     updates.password = ""; // clear legacy plaintext
   }
   if (fullName !== undefined) updates.fullName = fullName;
-  if (permissionsJson !== undefined) updates.permissionsJson = JSON.stringify(permissionsJson);
-  if (allowedStations !== undefined) updates.allowedStations = JSON.stringify(allowedStations);
+  updates.permissionsJson = JSON.stringify(SUBACCOUNT_ADMIN_PERMISSIONS);
+  updates.allowedStations = JSON.stringify([]);
   if (isActive !== undefined) updates.isActive = isActive;
   const [updated] = await db
     .update(adminSubaccountsTable)
@@ -404,8 +406,8 @@ router.put("/admin/subaccounts/:id", async (req, res) => {
   return res.json(safe);
 });
 
-router.delete("/admin/subaccounts/:id", async (req, res) => {
-  const id = parseInt(req.params.id);
+router.delete("/admin/subaccounts/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const id = parseInt(String(req.params.id));
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
   const { password } = req.body as { password?: string };
   if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });

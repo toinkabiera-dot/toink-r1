@@ -27,8 +27,8 @@ import {
   CorrectAdminTransactionParams,
 } from "@workspace/api-zod";
 import { logger } from "../lib/logger";
-import { verifyMasterPassword } from "../lib/seed-admin";
-import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
+import { verifyAdminAccountPassword } from "../lib/admin-sessions";
+import { requireAdminAuth } from "../middleware/adminAuth";
 import { calculateNetPoints } from "../lib/analytics-points";
 import { truncatePoints } from "../lib/points";
 
@@ -297,12 +297,8 @@ router.get("/admin/analytics/fuel-points-calendar", requireAdminAuth, async (req
     return;
   }
 
-  const isScopedAdmin = req.admin?.accountType !== "master";
   const allowedStations = req.admin?.allowedStations ?? [];
-  if (isScopedAdmin && allowedStations.length === 0) {
-    res.status(403).json({ error: "No stations are available to this admin account" });
-    return;
-  }
+  const isScopedAdmin = req.admin?.accountType !== "master" && allowedStations.length > 0;
   if (isScopedAdmin && stationId !== undefined && !allowedStations.includes(stationId)) {
     res.status(403).json({ error: "This admin account cannot access the selected station" });
     return;
@@ -746,11 +742,6 @@ router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Pro
   }
 
   const allowedStations = req.admin?.allowedStations ?? [];
-  if (req.admin?.accountType !== "master" && allowedStations.length === 0) {
-    res.json(ListAdminTransactionsResponse.parse({ transactions: [], total: 0 }));
-    return;
-  }
-
   const conditions = [];
   if (requestedDates.length > 0) {
     const dateIntervals = requestedDates.map(date => businessDayBounds(date));
@@ -1083,11 +1074,8 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
   }
 
   const conditions = [eq(transactionsTable.customerId, customerId)];
-  if (req.admin?.accountType !== "master") {
-    const allowedStations = req.admin?.allowedStations ?? [];
-    if (allowedStations.length === 0) {
-      return res.json([]);
-    }
+  if (req.admin?.accountType !== "master" && (req.admin?.allowedStations?.length ?? 0) > 0) {
+    const allowedStations = req.admin!.allowedStations;
     conditions.push(inArray(transactionsTable.stationId, allowedStations));
   }
 
@@ -1116,7 +1104,7 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
 // ── Master-only transaction reversal (dashboard Live Feed) ──────────────────
 // Deletes one ledger row and applies its exact inverse to the customer's current
 // points. Historical balanceAfter values are intentionally left untouched.
-router.delete("/admin/transactions/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+router.delete("/admin/transactions/:id", requireAdminAuth, async (req, res) => {
   const transactionId = Number(req.params.id);
   if (!Number.isInteger(transactionId) || transactionId <= 0) {
     return res.status(400).json({ error: "A valid transaction ID is required" });
@@ -1466,18 +1454,18 @@ router.get("/admin/alerts", async (req, res) => {
 });
 
 // ── HQ admin password gate ──────────────────────────────────────────────
-router.post("/admin/verify-password", async (req, res) => {
+router.post("/admin/verify-password", requireAdminAuth, async (req, res) => {
   const parsed = AdminVerifyPasswordBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
-  return res.json({ valid: await verifyMasterPassword(parsed.data.password) });
+  return res.json({ valid: await verifyAdminAccountPassword(req.admin!.adminId, parsed.data.password) });
 });
 
 // ── Batch delete customers (soft-delete → deleted_customers archive) ────────
-router.post("/admin/customers/batch-delete", async (req, res) => {
+router.post("/admin/customers/batch-delete", requireAdminAuth, async (req, res) => {
   const parsed = AdminBatchDeleteCustomersBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
   const { ids, password } = parsed.data;
-  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyAdminAccountPassword(req.admin!.adminId, password)) return res.status(401).json({ error: "Invalid admin password" });
   if (ids.length === 0) return res.json({ deleted: 0 });
 
   // Identify who is performing the deletion (optional JWT — doesn't block the request).
@@ -1542,11 +1530,11 @@ router.post("/admin/customers/batch-delete", async (req, res) => {
 });
 
 // ── Batch add/minus points ──────────────────────────────────────────────
-router.post("/admin/customers/batch-points", async (req, res) => {
+router.post("/admin/customers/batch-points", requireAdminAuth, async (req, res) => {
   const parsed = AdminBatchAdjustPointsBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
   const { ids, delta, password } = parsed.data;
-  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyAdminAccountPassword(req.admin!.adminId, password)) return res.status(401).json({ error: "Invalid admin password" });
   if (ids.length === 0) return res.json({ updated: 0 });
 
   const customersToAdjust = await db
@@ -1584,11 +1572,11 @@ router.post("/admin/customers/batch-points", async (req, res) => {
 });
 
 // ── CSV / Excel import (client-parsed, sent in batches of <=100 rows) ────────
-router.post("/admin/customers/import", async (req, res) => {
+router.post("/admin/customers/import", requireAdminAuth, async (req, res) => {
   const parsed = AdminImportCustomersBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
   const { stationId, rows, password } = parsed.data;
-  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyAdminAccountPassword(req.admin!.adminId, password)) return res.status(401).json({ error: "Invalid admin password" });
 
   const station = await db.select().from(stationsTable).where(eq(stationsTable.id, stationId)).limit(1);
   if (!station[0]) return res.status(404).json({ error: "Station not found" });
@@ -1738,7 +1726,7 @@ router.get("/admin/customer-name-edits", requireAdminAuth, async (req, res) => {
 // ── Station token management (master-admin only) ─────────────────────────────
 // PATCH /admin/stations/:id/tokens  { tokens: number }
 // Sets the token count for a station. Only the master admin may call this.
-router.patch("/admin/stations/:id/tokens", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+router.patch("/admin/stations/:id/tokens", requireAdminAuth, async (req, res) => {
   const id = parseInt(String(req.params.id));
   if (isNaN(id)) return res.status(400).json({ error: "Invalid station id" });
 

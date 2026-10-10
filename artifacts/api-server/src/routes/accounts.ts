@@ -17,6 +17,7 @@ import { db, adminSubaccountsTable, stationsTable, customersTable, auditLogTable
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import { revokeAdminSessions } from "../lib/admin-sessions";
 import { logger } from "../lib/logger";
+import { SUBACCOUNT_ADMIN_PERMISSIONS } from "../lib/jwt";
 
 const router = Router();
 
@@ -41,7 +42,7 @@ router.get("/accounts/admins", requireAdminAuth, requireMasterAdmin, async (_req
 
 /** POST /api/accounts/admins — create a new sub-account */
 router.post("/accounts/admins", requireAdminAuth, requireMasterAdmin, async (req, res) => {
-  const { username, accountPassword, fullName, permissionsJson, allowedStations } = req.body as {
+  const { username, accountPassword, fullName } = req.body as {
     username?: string;
     accountPassword?: string;
     fullName?: string;
@@ -66,8 +67,8 @@ router.post("/accounts/admins", requireAdminAuth, requireMasterAdmin, async (req
         passwordHash,
         accountType: "sub",
         fullName,
-        permissionsJson: JSON.stringify(permissionsJson ?? {}),
-        allowedStations: JSON.stringify(allowedStations ?? []),
+        permissionsJson: JSON.stringify(SUBACCOUNT_ADMIN_PERMISSIONS),
+        allowedStations: JSON.stringify([]),
         isActive: true,
       })
       .returning();
@@ -83,7 +84,7 @@ router.put("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, async (
   const id = parseInt(String(req.params.id));
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
-  const { accountPassword, fullName, permissionsJson, allowedStations, isActive } = req.body as {
+  const { accountPassword, fullName, isActive } = req.body as {
     accountPassword?: string;
     fullName?: string;
     permissionsJson?: Record<string, boolean>;
@@ -98,8 +99,8 @@ router.put("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, async (
     updates.password = ""; // clear legacy plaintext
   }
   if (fullName !== undefined) updates.fullName = fullName;
-  if (permissionsJson !== undefined) updates.permissionsJson = JSON.stringify(permissionsJson);
-  if (allowedStations !== undefined) updates.allowedStations = JSON.stringify(allowedStations);
+  updates.permissionsJson = JSON.stringify(SUBACCOUNT_ADMIN_PERMISSIONS);
+  updates.allowedStations = JSON.stringify([]);
   if (isActive !== undefined) updates.isActive = isActive;
 
   const [updated] = await db
@@ -203,7 +204,6 @@ router.get("/accounts/stations", requireAdminAuth, requireMasterAdmin, async (_r
 router.post(
   "/accounts/stations/:id/reset-password",
   requireAdminAuth,
-  requireMasterAdmin,
   async (req, res) => {
     const id = parseInt(String(req.params.id));
     if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });

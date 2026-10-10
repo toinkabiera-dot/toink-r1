@@ -311,7 +311,7 @@ export default function DevicesPage() {
         )}
 
         {/* ── Device limit settings — master admin only ── */}
-        {isMaster && (
+        {isAuthenticated && (
           <div className="neumorphic p-6 rounded-3xl space-y-4">
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
               <Settings className="w-5 h-5 text-primary" /> Device Limit per Station

@@ -15,7 +15,7 @@ import {
 } from "@/lib/notifications";
 
 export function NotificationCenter() {
-  const { isMaster } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [notifications, setNotifications] = useState<NotificationFeedItem[]>([]);
   const [popup, setPopup] = useState<NotificationFeedItem | null>(null);
   const [lastSeenId, setLastSeenId] = useState<number>(() =>
@@ -72,7 +72,7 @@ export function NotificationCenter() {
   }, [showToast]);
 
   useEffect(() => {
-    if (!isMaster) return;
+    if (!isAuthenticated) return;
 
     // Keep the foreground FCM listener alive for browsers that already have
     // permission. Permission requests happen on the Notifications page, where
@@ -99,7 +99,7 @@ export function NotificationCenter() {
       clearInterval(interval);
       if (unsub) unsub();
     };
-  }, [isMaster, poll, showToast]);
+  }, [isAuthenticated, poll, showToast]);
 
   const unread = notifications.filter(n => n.id > lastSeenId).length;
   useEffect(() => {
@@ -121,7 +121,7 @@ export function NotificationCenter() {
     return () => window.removeEventListener(ADMIN_NOTIFICATION_READ_EVENT, handleRead);
   }, []);
 
-  if (!isMaster) return null;
+  if (!isAuthenticated) return null;
 
   return (
     <>

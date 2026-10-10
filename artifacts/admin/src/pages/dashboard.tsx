@@ -255,7 +255,7 @@ function LiveFeed() {
   const [deleteTarget, setDeleteTarget]       = useState<any | null>(null);
   const [correctionTarget, setCorrectionTarget] = useState<any | null>(null);
   const [isDeleting, setIsDeleting]           = useState(false);
-  const { isMaster, token } = useAuth();
+  const { token } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -627,8 +627,7 @@ function LiveFeed() {
                     <Pencil size={12} />
                     Correct
                   </button>
-                  {isMaster && (
-                    <button
+                  <button
                       type="button"
                       onClick={() => setDeleteTarget(tx)}
                       data-testid={`button-delete-transaction-${tx.id}`}
@@ -636,8 +635,7 @@ function LiveFeed() {
                     >
                       <Trash2 size={12} />
                       Delete
-                    </button>
-                  )}
+                  </button>
                 </div>
               </div>
             );

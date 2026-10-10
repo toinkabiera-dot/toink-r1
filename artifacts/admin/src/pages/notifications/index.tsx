@@ -44,7 +44,7 @@ function titleWithoutNotificationEmoji(item: NotificationFeedItem): string {
 }
 
 export default function NotificationsPage() {
-  const { isAuthenticated, isMaster } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
   const [notifications, setNotifications] = useState<NotificationFeedItem[]>([]);
   const [lastSeenId, setLastSeenId] = useState(() =>
@@ -67,11 +67,10 @@ export default function NotificationsPage() {
 
   useEffect(() => {
     if (!isAuthenticated) setLocation("/login");
-    else if (!isMaster) setLocation("/dashboard");
-  }, [isAuthenticated, isMaster, setLocation]);
+  }, [isAuthenticated, setLocation]);
 
   useEffect(() => {
-    if (!isAuthenticated || !isMaster) return;
+    if (!isAuthenticated) return;
     let cancelled = false;
 
     const loadNotifications = async () => {
@@ -130,10 +129,10 @@ export default function NotificationsPage() {
       cancelled = true;
       window.clearInterval(interval);
     };
-  }, [isAuthenticated, isMaster]);
+  }, [isAuthenticated]);
 
   useEffect(() => {
-    if (!isAuthenticated || !isMaster) return;
+    if (!isAuthenticated) return;
     let cancelled = false;
 
     const checkDeviceRegistration = async () => {
@@ -180,9 +179,9 @@ export default function NotificationsPage() {
     return () => {
       cancelled = true;
     };
-  }, [isAuthenticated, isMaster]);
+  }, [isAuthenticated]);
 
-  if (!isAuthenticated || !isMaster) return null;
+  if (!isAuthenticated) return null;
 
   const unreadCount = notifications.filter(item => item.id > lastSeenId).length;
 

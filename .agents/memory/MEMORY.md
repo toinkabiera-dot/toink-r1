@@ -18,3 +18,4 @@
 - [Guest post comments](social-post-comments.md) — customer post comments display as Guest and collect no name or sign-in.
 - [Duplicate earn approvals](duplicate-earn-approvals.md) — repeat earns wait uncredited for review; station access and reviewer identity are enforced and audited.
 - [Android SDK bootstrap](android-sdk-bootstrap.md) — when the package catalog lacks the SDK, compose it from Nixpkgs with explicit license acceptance.
+- [Subaccount access policy](subaccount-access-policy.md) — subaccounts have network-wide admin access except station creation, station deletion, and Subaccounts management.

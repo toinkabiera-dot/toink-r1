@@ -19,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
-import { Plus, Search, Edit2, Trash2, ChevronRight, Store, Ticket } from "lucide-react";
+import { Plus, Search, Edit2, Trash2, ChevronRight, Store, Ticket, KeyRound } from "lucide-react";
 import {
   Dialog,
   DialogContent,
@@ -50,6 +50,9 @@ export default function Stations() {
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [isDeleteOpen, setIsDeleteOpen] = useState(false);
   const [isTokenEditOpen, setIsTokenEditOpen] = useState(false);
+  const [isPasswordResetOpen, setIsPasswordResetOpen] = useState(false);
+  const [passwordResetInput, setPasswordResetInput] = useState("");
+  const [passwordResetSaving, setPasswordResetSaving] = useState(false);
   const [selectedStation, setSelectedStation] = useState<Station | null>(null);
 
   // Form states
@@ -64,6 +67,42 @@ export default function Stations() {
     setSelectedStation(station);
     setTokenInput(String(station.tokens ?? 365));
     setIsTokenEditOpen(true);
+  };
+
+  const openPasswordReset = (station: Station, e: React.MouseEvent) => {
+    e.stopPropagation();
+    setSelectedStation(station);
+    setPasswordResetInput("");
+    setIsPasswordResetOpen(true);
+  };
+
+  const handlePasswordReset = async () => {
+    if (!selectedStation || passwordResetInput.length < 6) {
+      toast({ title: "Enter a password with at least 6 characters", variant: "destructive" });
+      return;
+    }
+    setPasswordResetSaving(true);
+    try {
+      const response = await fetch(`/api/accounts/stations/${selectedStation.id}/reset-password`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(authToken ? { Authorization: `Bearer ${authToken}` } : {}),
+        },
+        body: JSON.stringify({ newPassword: passwordResetInput }),
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => ({}));
+        throw new Error(result.error ?? "Could not reset station password");
+      }
+      setIsPasswordResetOpen(false);
+      setPasswordResetInput("");
+      toast({ title: `${selectedStation.name} password updated` });
+    } catch (error) {
+      toast({ title: error instanceof Error ? error.message : "Could not reset station password", variant: "destructive" });
+    } finally {
+      setPasswordResetSaving(false);
+    }
   };
 
   const handleTokenSave = async () => {
@@ -99,7 +138,7 @@ export default function Stations() {
     query: { queryKey: getListStationsQueryKey() }
   });
 
-  // Sub-accounts only see their assigned stations
+  // Subaccounts receive all-station access.
   const stations = useMemo(() =>
     !isMaster && allowedStationIds.length > 0
       ? (allStations ?? []).filter(s => allowedStationIds.includes(s.id))
@@ -111,9 +150,12 @@ export default function Stations() {
     query: { queryKey: getGetStationsSummaryQueryKey() }
   });
 
-  const createMutation = useCreateStation();
-  const updateMutation = useUpdateStation();
-  const deleteMutation = useDeleteStation();
+  const adminRequest: RequestInit = {
+    headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+  };
+  const createMutation = useCreateStation({ request: adminRequest });
+  const updateMutation = useUpdateStation({ request: adminRequest });
+  const deleteMutation = useDeleteStation({ request: adminRequest });
 
   const filteredStations = stations?.filter(s => 
     s.name.toLowerCase().includes(searchTerm.toLowerCase()) || 
@@ -242,9 +284,14 @@ export default function Stations() {
                         <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:text-primary hover:bg-primary/10" onClick={(e) => openEdit(station, e)}>
                           <Edit2 className="w-4 h-4" />
                         </Button>
-                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:text-destructive hover:bg-destructive/10" onClick={(e) => openDelete(station, e)}>
-                          <Trash2 className="w-4 h-4" />
+                        <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg" title="Reset station password" onClick={(e) => openPasswordReset(station, e)}>
+                          <KeyRound className="w-4 h-4" />
                         </Button>
+                        {isMaster && (
+                          <Button variant="ghost" size="icon" className="h-8 w-8 rounded-lg hover:text-destructive hover:bg-destructive/10" onClick={(e) => openDelete(station, e)}>
+                            <Trash2 className="w-4 h-4" />
+                          </Button>
+                        )}
                       </div>
                     )}
                   </div>
@@ -261,7 +308,7 @@ export default function Stations() {
                         <p className={`text-lg font-bold ${(station.tokens ?? 0) === 0 ? "text-destructive" : (station.tokens ?? 0) <= 30 ? "text-amber-500" : ""}`}>
                           {station.tokens ?? 0}
                         </p>
-                        {isMaster && (
+                        {(isMaster || permissions.editStations) && (
                           <button
                             onClick={(e) => openTokenEdit(station, e)}
                             className="ml-0.5 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-primary/10"
@@ -407,6 +454,31 @@ export default function Stations() {
             <Button variant="ghost" onClick={() => setIsTokenEditOpen(false)} className="rounded-xl">Cancel</Button>
             <Button onClick={handleTokenSave} disabled={tokenSaving} className="rounded-xl bg-primary text-white hover:bg-primary/90">
               {tokenSaving ? "Saving..." : "Save Tokens"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={isPasswordResetOpen} onOpenChange={setIsPasswordResetOpen}>
+        <DialogContent className="neumorphic border-none sm:max-w-[425px]">
+          <DialogHeader>
+            <DialogTitle>Reset {selectedStation?.name} password</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2 py-3">
+            <label className="text-sm font-medium">New station password</label>
+            <Input
+              type="password"
+              autoComplete="new-password"
+              value={passwordResetInput}
+              onChange={event => setPasswordResetInput(event.target.value)}
+              placeholder="At least 6 characters"
+              className="neumorphic-inset border-none bg-background rounded-xl h-12"
+            />
+            <p className="text-xs text-muted-foreground">Station staff will need this password the next time they sign in.</p>
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setIsPasswordResetOpen(false)} className="rounded-xl">Cancel</Button>
+            <Button onClick={handlePasswordReset} disabled={passwordResetSaving || passwordResetInput.length < 6} className="rounded-xl bg-primary text-white">
+              {passwordResetSaving ? "Updating..." : "Reset Password"}
             </Button>
           </DialogFooter>
         </DialogContent>

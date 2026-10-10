@@ -15,7 +15,7 @@ import {
   socialPostLikesTable,
   socialPostsTable,
 } from "@workspace/db";
-import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
+import { requireAdminAuth } from "../middleware/adminAuth";
 import {
   createPostMediaUploadTicket,
   getPostMediaFile,
@@ -191,7 +191,7 @@ async function adminPostResponse(post: typeof socialPostsTable.$inferSelect) {
   };
 }
 
-router.get("/admin/posts", requireAdminAuth, requireMasterAdmin, async (_req, res) => {
+router.get("/admin/posts", requireAdminAuth, async (_req, res) => {
   const posts = await db
     .select()
     .from(socialPostsTable)
@@ -208,7 +208,7 @@ router.get("/admin/posts", requireAdminAuth, requireMasterAdmin, async (_req, re
   );
 });
 
-router.post("/admin/posts", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+router.post("/admin/posts", requireAdminAuth, async (req, res) => {
   const parsed = AdminCreatePostBody.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: parsed.error.issues[0]?.message ?? "Invalid post." });
@@ -232,7 +232,7 @@ router.post("/admin/posts", requireAdminAuth, requireMasterAdmin, async (req, re
   return res.status(201).json(await adminPostResponse(created));
 });
 
-router.patch("/admin/posts/:postId", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+router.patch("/admin/posts/:postId", requireAdminAuth, async (req, res) => {
   const postId = routePostId(req.params.postId);
   if (!postId) return res.status(400).json({ error: "Invalid post ID." });
   const parsed = AdminUpdatePostBody.safeParse(req.body);
@@ -269,7 +269,7 @@ router.patch("/admin/posts/:postId", requireAdminAuth, requireMasterAdmin, async
   return res.json(await adminPostResponse(updated));
 });
 
-router.delete("/admin/posts/:postId", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+router.delete("/admin/posts/:postId", requireAdminAuth, async (req, res) => {
   const postId = routePostId(req.params.postId);
   if (!postId) return res.status(400).json({ error: "Invalid post ID." });
   const [existing] = await db
@@ -286,7 +286,7 @@ router.delete("/admin/posts/:postId", requireAdminAuth, requireMasterAdmin, asyn
 router.post(
   "/admin/posts/media",
   requireAdminAuth,
-  requireMasterAdmin,
+  requireAdminAuth,
   async (req, res) => {
     const parsed = AdminUploadPostMediaBody.safeParse(req.body);
     if (!parsed.success) {
@@ -319,7 +319,7 @@ router.post(
 router.delete(
   "/admin/posts/media",
   requireAdminAuth,
-  requireMasterAdmin,
+  requireAdminAuth,
   async (req, res) => {
     const parsed = AdminDeleteUnusedPostMediaBody.safeParse(req.body);
     if (!parsed.success || !MEDIA_KEY_PATTERN.test(parsed.data.mediaKey)) {

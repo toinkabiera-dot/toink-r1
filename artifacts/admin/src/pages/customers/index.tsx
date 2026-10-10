@@ -359,13 +359,18 @@ export default function Customers() {
     };
   }, [batchMenuOpen]);
 
+  const { isMaster, permissions, allowedStations: allowedStationIds, token: authToken } = useAuth();
+  const adminRequest: RequestInit = {
+    headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+  };
+
   // Mutations
   const updateMutation = useUpdateCustomer();
   const deleteMutation = useDeleteCustomer();
   const adjustMutation = useAdminAdjustPoints();
-  const verifyPasswordMutation = useAdminVerifyPassword();
-  const batchDeleteMutation = useAdminBatchDeleteCustomers();
-  const batchPointsMutation = useAdminBatchAdjustPoints();
+  const verifyPasswordMutation = useAdminVerifyPassword({ request: adminRequest });
+  const batchDeleteMutation = useAdminBatchDeleteCustomers({ request: adminRequest });
+  const batchPointsMutation = useAdminBatchAdjustPoints({ request: adminRequest });
 
   const params = useMemo(() => ({
     ...(selectedStationId !== undefined ? { stationId: selectedStationId } : {}),
@@ -391,12 +396,11 @@ export default function Customers() {
     },
   });
 
-  const { isMaster, permissions, allowedStations: allowedStationIds } = useAuth();
   const canEditCustomers = isMaster || !!permissions.editCustomers;
   const { data: allStations } = useListStations({
     query: { queryKey: getListStationsQueryKey() },
   });
-  // Sub-accounts only see their assigned stations
+  // Subaccounts receive all-station access.
   const stations = useMemo(() =>
     !isMaster && allowedStationIds.length > 0
       ? (allStations ?? []).filter(s => allowedStationIds.includes(s.id))
@@ -506,8 +510,8 @@ export default function Customers() {
   };
 
   const allVisibleSelected = !!customers?.length && customers.every(c => selectedIds.has(c.id));
-  const hasSelectionColumn = isMaster && selectedIds.size > 0;
-  const customerTableColumnCount = (isMaster || canEditCustomers ? 8 : 7) + (hasSelectionColumn ? 1 : 0);
+  const hasSelectionColumn = canEditCustomers && selectedIds.size > 0;
+  const customerTableColumnCount = (canEditCustomers ? 8 : 7) + (hasSelectionColumn ? 1 : 0);
   const toggleSelectAll = () => {
     if (allVisibleSelected) {
       setSelectedIds(new Set());
@@ -517,7 +521,7 @@ export default function Customers() {
   };
 
   const startCustomerLongPress = (id: number, event: ReactPointerEvent<HTMLElement>) => {
-    const canSelect = isMobile ? canEditCustomers : isMaster;
+    const canSelect = canEditCustomers;
     if (!canSelect) return;
 
     const target = event.target instanceof Element ? event.target : null;
@@ -561,7 +565,7 @@ export default function Customers() {
   const handleBatchPasswordSubmit = async () => {
     setBatchError("");
     if (!batchPassword.trim()) {
-      setBatchError("Enter the HQ admin password.");
+      setBatchError("Enter your admin account password.");
       return;
     }
     try {
@@ -793,7 +797,7 @@ export default function Customers() {
         </div>
 
         {/* Batch toolbar — desktop only, customers view, with edit permission */}
-        {isMaster && !isMobile && viewMode === "customers" && (
+        {canEditCustomers && !isMobile && viewMode === "customers" && (
           <div className={`neumorphic p-4 flex flex-wrap items-center gap-3 ${batchMenuOpen ? "customer-batch-toolbar--menu-open" : ""}`}>
             <button
               onClick={toggleSelectAll}
@@ -1379,7 +1383,7 @@ export default function Customers() {
                       : `Deduct points from ${selectedIds.size} customer${selectedIds.size !== 1 ? "s" : ""}`}
                 </p>
                 <p className="text-sm text-muted-foreground mt-0.5">
-                  Enter the HQ admin password to continue.
+                  Enter your admin account password to continue.
                 </p>
               </div>
             </div>

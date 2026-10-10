@@ -52,16 +52,16 @@ export function Layout({ children }: LayoutProps) {
     { href: "/transactions", label: "Transactions", icon: ReceiptText },
     { href: "/approvals", label: "Approvals", icon: ClipboardCheck },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
-    { href: "/notifications", label: "Notifications", icon: Bell, masterOnly: true },
+    { href: "/notifications", label: "Notifications", icon: Bell },
   ];
 
   const accountItems = [
-    { href: "/posts",        label: "Posts",        icon: Newspaper,  masterOnly: true },
+    { href: "/posts",        label: "Posts",        icon: Newspaper },
     { href: "/rewards",      label: "Rewards",      icon: Gift,       permission: "manageRewards" },
     { href: "/devices",      label: "Devices",      icon: Smartphone },
     { href: "/fuel-level",   label: "Fuel Level",   icon: Gauge },
     { href: "/point-rates",  label: "Points Rate",  icon: Zap,        permission: "adjustPointRates" },
-    { href: "/settings",     label: "Settings",     icon: Settings,   masterOnly: true },
+    { href: "/settings",     label: "Settings",     icon: Settings },
     { href: "/subaccounts",  label: "Sub-Accounts", icon: UserCog,    masterOnly: true },
   ];
 

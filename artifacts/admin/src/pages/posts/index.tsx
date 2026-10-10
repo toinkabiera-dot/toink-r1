@@ -81,7 +81,7 @@ function postDate(value: string) {
 }
 
 export default function PostsPage() {
-  const { isAuthenticated, isMaster } = useAuth();
+  const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const fileInput = useRef<HTMLInputElement>(null);
@@ -111,12 +111,8 @@ export default function PostsPage() {
       setLocation("/login");
       return;
     }
-    if (!isMaster) {
-      setLoading(false);
-      return;
-    }
     void loadPosts();
-  }, [isAuthenticated, isMaster]);
+  }, [isAuthenticated]);
 
   async function loadPosts() {
     setLoading(true);
@@ -350,7 +346,7 @@ export default function PostsPage() {
               Publish posts and reminders to the customer website feed.
             </p>
           </div>
-          {isMaster && (
+          {isAuthenticated && (
             <Button
               onClick={startNewPost}
               className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold gap-2"
@@ -361,9 +357,9 @@ export default function PostsPage() {
           )}
         </div>
 
-        {!isMaster ? (
+        {!isAuthenticated ? (
           <div className="neumorphic rounded-3xl p-6 text-sm text-muted-foreground">
-            Only the master admin can create or manage customer posts.
+            Sign in to create or manage customer posts.
           </div>
         ) : (
           <>

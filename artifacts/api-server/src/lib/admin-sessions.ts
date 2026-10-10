@@ -1,7 +1,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { adminSessionsTable, adminSubaccountsTable, db } from "@workspace/db";
-import { AdminTokenPayload, signAdminToken } from "./jwt";
+import { AdminTokenPayload, signAdminToken, SUBACCOUNT_ADMIN_PERMISSIONS } from "./jwt";
+import bcrypt from "bcryptjs";
 
 const TEN_YEARS_IN_MS = 10 * 365.25 * 24 * 60 * 60 * 1000;
 
@@ -38,14 +39,8 @@ function parseJson<T>(value: string, fallback: T): T {
 
 function makeAuthResult(account: AdminAccount, refreshToken: string): AdminAuthResult {
   const isMaster = account.accountType === "master";
-  const parsedStations = parseJson<unknown>(account.allowedStations, []);
-  const parsedPermissions = parseJson<unknown>(account.permissionsJson, {});
-  const allowedStations = !isMaster && Array.isArray(parsedStations)
-    ? parsedStations.filter((id): id is number => Number.isInteger(id))
-    : [];
-  const permissions = !isMaster && parsedPermissions && typeof parsedPermissions === "object" && !Array.isArray(parsedPermissions)
-    ? parsedPermissions as Record<string, boolean>
-    : {};
+  const allowedStations: number[] = [];
+  const permissions = isMaster ? {} : { ...SUBACCOUNT_ADMIN_PERMISSIONS };
 
   const claims: AdminTokenPayload = {
     adminId: account.id,
@@ -64,6 +59,17 @@ function makeAuthResult(account: AdminAccount, refreshToken: string): AdminAuthR
     allowedStations,
     permissions,
   };
+}
+
+export async function verifyAdminAccountPassword(adminId: number, password: string): Promise<boolean> {
+  const [account] = await db
+    .select({ passwordHash: adminSubaccountsTable.passwordHash, password: adminSubaccountsTable.password })
+    .from(adminSubaccountsTable)
+    .where(eq(adminSubaccountsTable.id, adminId))
+    .limit(1);
+  if (!account) return false;
+  if (account.passwordHash) return bcrypt.compare(password, account.passwordHash);
+  return account.password === password;
 }
 
 export async function createAdminSession(account: AdminAccount): Promise<AdminAuthResult> {
