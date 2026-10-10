@@ -129,7 +129,10 @@
   isolation: isolate;
 }
 [data-radix-dialog-content] {
-  position: fixed;
+  position: fixed !important;
+  top: 50% !important;
+  left: 50% !important;
+  translate: -50% -50% !important;
 }
 .neumorphic {
   @apply bg-card rounded-xl border border-transparent;
