@@ -16,6 +16,7 @@ import {
   socialPostsTable,
 } from "@workspace/db";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
+import { requireStation } from "../middleware/requireStation";
 import {
   activateAndroidApkRelease,
   ANDROID_APK_CONTENT_TYPE,
@@ -37,6 +38,7 @@ const MAX_COMMENTS_PER_POST = 100;
 const COMMENT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_COMMENTS_PER_WINDOW = 5;
 const ADMIN_ANDROID_APK_MEDIA_KEY = "/objects/uploads/5102a943-b112-49dd-aaf8-855267bd2962";
+const POS_ANDROID_APK_MEDIA_KEY = "/objects/uploads/c21d440c-3aad-4d1a-8ab5-4e083a291f3e";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MEDIA_KEY_PATTERN =
   /^(?:social-posts\/[0-9a-f-]{36}\.(?:jpg|png|webp|gif|mp4|webm|mov)|\/objects\/uploads\/[0-9a-f-]{36})$/i;
