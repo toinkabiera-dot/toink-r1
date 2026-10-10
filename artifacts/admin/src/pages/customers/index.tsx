@@ -1039,7 +1039,12 @@ export default function Customers() {
             customers?.map((customer) => (
               <div
                 key={customer.id}
-                className={`neumorphic rounded-2xl p-4 ${selectedIds.has(customer.id) ? "ring-2 ring-primary" : ""}`}
+                className={`neumorphic rounded-2xl p-4 ${selectedIds.has(customer.id) ? "ring-2 ring-primary" : "cursor-pointer hover:shadow-md"}`}
+                onClick={event => {
+                  const target = event.target;
+                  if (target instanceof Element && target.closest("button, input, [role='checkbox']")) return;
+                  if (selectedIds.size === 0) setHistoryCustomer(customer as AdminCustomerRow);
+                }}
                 onPointerDown={event => startCustomerLongPress(customer.id, event)}
                 onPointerUp={finishCustomerLongPress}
                 onPointerCancel={finishCustomerLongPress}
@@ -1053,7 +1058,12 @@ export default function Customers() {
                       onCheckedChange={() => toggleSelectOne(customer.id)}
                     />
                   )}
-                  <div
+                  <button
+                    type="button"
+                    onPointerDown={event => event.stopPropagation()}
+                    onClick={() => setHistoryCustomer(customer as AdminCustomerRow)}
+                    aria-label={`View transaction history for ${customer.fullName}`}
+                    data-testid={`button-mobile-customer-history-${customer.id}`}
                     className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl text-left"
                   >
                     <div className="w-9 h-9 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
@@ -1063,7 +1073,7 @@ export default function Customers() {
                       <p className="truncate text-sm font-semibold text-foreground">{customer.fullName}</p>
                       <p className="font-mono text-xs text-muted-foreground">{customer.phone}</p>
                     </div>
-                  </div>
+                  </button>
                   {canEditCustomers && (
                     <KebabMenu
                       customer={customer as AdminCustomerRow}
