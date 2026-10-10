@@ -264,7 +264,7 @@ export default function Transactions() {
                 Show all transaction types
               </button>
             )}
-            <div className="flex items-center gap-2 rounded-xl border border-border/70 bg-card/70 px-3 py-2 text-xs font-semibold text-muted-foreground">
+            <div className="hidden items-center gap-2 rounded-xl border border-border/70 bg-card/70 px-3 py-2 text-xs font-semibold text-muted-foreground md:flex">
               <Activity className="h-4 w-4 text-primary" />
               Philippines business dates
             </div>
