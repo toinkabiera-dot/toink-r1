@@ -18,6 +18,7 @@ import {
 import { Layout } from "@/components/layout";
 import { useAuth, getAdminToken } from "@/lib/auth";
 import { getCurrentFCMToken, initFCM } from "@/lib/fcm";
+import { isAndroidWebView, supportsWebPush } from "@/lib/browser-support";
 import { useLocation } from "wouter";
 import {
   getStoredNotificationId,
@@ -51,6 +52,7 @@ function titleWithoutNotificationEmoji(item: NotificationFeedItem): string {
 export default function NotificationsPage() {
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
+  const inAndroidWebView = isAndroidWebView();
   const [notifications, setNotifications] = useState<NotificationFeedItem[]>([]);
   const [lastSeenId, setLastSeenId] = useState(() =>
     getStoredNotificationId(NOTIFICATION_LAST_SEEN_KEY),
@@ -60,12 +62,12 @@ export default function NotificationsPage() {
   const [soundEnabled, setSoundEnabled] = useState(isAdminNotificationSoundEnabled);
   const [soundError, setSoundError] = useState(false);
   const [permission, setPermission] = useState<NotificationPermission | "unsupported">(
-    () => ("Notification" in window ? Notification.permission : "unsupported"),
+    () => (supportsWebPush() ? Notification.permission : "unsupported"),
   );
   const [deviceRegistration, setDeviceRegistration] = useState<
     "checking" | "unregistered" | "registered"
   >(() => (
-    "Notification" in window && Notification.permission === "granted"
+    supportsWebPush() && Notification.permission === "granted"
       ? "checking"
       : "unregistered"
   ));
@@ -157,6 +159,12 @@ export default function NotificationsPage() {
     let cancelled = false;
 
     const checkDeviceRegistration = async () => {
+      if (!supportsWebPush()) {
+        setPermission("unsupported");
+        setDeviceRegistration("unregistered");
+        return;
+      }
+
       const currentPermission = "Notification" in window
         ? Notification.permission
         : "unsupported";
@@ -207,6 +215,7 @@ export default function NotificationsPage() {
   const unreadCount = notifications.filter(item => item.id > lastSeenId).length;
 
   const enablePush = async () => {
+    if (!supportsWebPush()) return;
     setPushSetup("loading");
     const token = await initFCM();
     const currentPermission = "Notification" in window
@@ -243,7 +252,7 @@ export default function NotificationsPage() {
           </div>
         </header>
 
-        {deviceRegistration === "unregistered" && (
+        {!inAndroidWebView && deviceRegistration === "unregistered" && (
           <section className="neumorphic flex flex-col gap-3 rounded-2xl p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
             <div className="flex items-start gap-3">
               <div className="neumorphic-inset flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/5 text-primary ring-1 ring-primary/10">

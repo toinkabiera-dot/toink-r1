@@ -2,6 +2,7 @@
 import { getMessaging, getToken, onMessage, type MessagePayload } from "firebase/messaging";
 import { firebaseApp } from "./firebase";
 import { getAdminToken } from "./auth";
+import { supportsWebPush } from "./browser-support";
 
 export type FCMMessage = {
   title: string;
@@ -21,7 +22,7 @@ function messaging() {
 
 /** Read this browser's FCM token without requesting notification permission. */
 export async function getCurrentFCMToken(): Promise<string | null> {
-  if (!("Notification" in window) || Notification.permission !== "granted") return null;
+  if (!supportsWebPush() || Notification.permission !== "granted") return null;
   if (!VAPID_KEY) {
     console.info("[FCM] VITE_FIREBASE_VAPID_KEY not set — push notifications disabled until configured.");
     return null;
@@ -48,7 +49,7 @@ export async function getCurrentFCMToken(): Promise<string | null> {
 
 /** Request notification permission, register SW, get FCM token, save to server. */
 export async function initFCM(): Promise<string | null> {
-  if (!("Notification" in window)) return null;
+  if (!supportsWebPush()) return null;
   if (!VAPID_KEY) {
     console.info("[FCM] VITE_FIREBASE_VAPID_KEY not set — push notifications disabled until configured.");
     return null;

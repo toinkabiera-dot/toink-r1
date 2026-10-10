@@ -2,6 +2,7 @@
 import { useState, useEffect, useCallback, useRef } from "react";
 import { X } from "lucide-react";
 import { initFCM, listenForegroundMessages, type FCMMessage } from "@/lib/fcm";
+import { supportsWebPush } from "@/lib/browser-support";
 import { useAuth, getAdminToken } from "@/lib/auth";
 import {
   ADMIN_NOTIFICATION_READ_EVENT,
@@ -64,7 +65,7 @@ export function NotificationCenter() {
         showToast(fresh[0]);
         void playAdminNotificationSound();
         // Desktop notification (if the user granted permission)
-        if ("Notification" in window && Notification.permission === "granted") {
+        if (supportsWebPush() && Notification.permission === "granted") {
           for (const n of fresh.slice(0, 3)) {
             try {
               new Notification(n.title, { body: n.body, icon: "/admin/admin-icon-192.png", tag: `r1-notif-${n.id}` });
@@ -87,7 +88,7 @@ export function NotificationCenter() {
     };
     document.addEventListener("pointerdown", unlockSoundAfterGesture);
     document.addEventListener("keydown", unlockSoundAfterGesture);
-    if ("Notification" in window && Notification.permission === "granted") {
+    if (supportsWebPush() && Notification.permission === "granted") {
       try {
         unsub = listenForegroundMessages((msg: FCMMessage) => {
           // FCM messages also land in the server feed; polling will pick them up.
