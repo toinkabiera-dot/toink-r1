@@ -528,7 +528,21 @@ export default function Transactions() {
                   const when = formatTransactionDate(transaction.createdAt);
                   const points = Math.abs(transaction.pointsEarned);
                   return (
-                    <article key={transaction.id} className="neumorphic rounded-2xl p-4" data-testid={`card-transaction-${transaction.id}`}>
+                    <article
+                      key={transaction.id}
+                      onClick={event => {
+                        const target = event.target;
+                        if (target instanceof Element && target.closest("button")) return;
+                        if (transaction.customerId) setHistoryCustomer({
+                          id: transaction.customerId,
+                          name: transaction.customerName || "Customer",
+                          phone: transaction.customerPhone,
+                          currentPoints: transaction.customerTotalPoints,
+                        });
+                      }}
+                      className="neumorphic cursor-pointer rounded-2xl p-4"
+                      data-testid={`card-transaction-${transaction.id}`}
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                           <button
