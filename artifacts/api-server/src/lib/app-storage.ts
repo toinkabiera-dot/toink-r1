@@ -73,8 +73,15 @@ export async function getAndroidApkRelease(target: AndroidApkTarget = "admin"): 
   const raw = await androidApkReleaseDb.get(releaseKeyByTarget[target]);
   let value: unknown = raw;
   if (typeof raw === "object" && raw !== null && "ok" in raw) {
-    const wrapped = raw as { ok: boolean; value?: unknown };
+    const wrapped = raw as {
+      ok: boolean;
+      value?: unknown;
+      error?: { statusCode?: number };
+    };
     if (!wrapped.ok) {
+      // Replit DB reports a missing key as a failed result with HTTP 404.
+      // Treat that as an unset release so callers can use the bundled fallback APK.
+      if (wrapped.error?.statusCode === 404) return null;
       throw new Error("Could not read the active Android app release.");
     }
     value = wrapped.value;
