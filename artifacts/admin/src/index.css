@@ -128,6 +128,9 @@
   position: relative;
   isolation: isolate;
 }
+[data-radix-dialog-content] {
+  position: fixed;
+}
 .neumorphic {
   @apply bg-card rounded-xl border border-transparent;
   box-shadow: var(--shadow-md), var(--bevel);
