@@ -709,7 +709,7 @@ export default function Transactions() {
         </section>
       </div>
       <Dialog open={historyCustomer !== null} onOpenChange={open => { if (!open) setHistoryCustomer(null); }}>
-        <DialogContent className="max-h-[90dvh] max-w-3xl overflow-hidden p-0">
+        <DialogContent className="customer-transaction-history-dialog max-h-[90dvh] max-w-3xl overflow-hidden p-0">
           <DialogHeader className="border-b border-border/60 px-5 py-4 text-left">
             <DialogTitle>Customer transaction history</DialogTitle>
             <DialogDescription>

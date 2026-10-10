@@ -130,9 +130,16 @@
 }
 [data-radix-dialog-content] {
   position: fixed !important;
-  top: 50% !important;
-  left: 50% !important;
-  transform: translate(-50%, -50%) !important;
+}
+.customer-transaction-history-dialog {
+  position: fixed !important;
+  inset: 0 !important;
+  margin: auto !important;
+  width: min(calc(100vw - 2rem), 48rem) !important;
+  height: fit-content !important;
+  max-height: 90dvh !important;
+  transform: none !important;
+  translate: none !important;
 }
 .neumorphic {
   @apply bg-card rounded-xl border border-transparent;
