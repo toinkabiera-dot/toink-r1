@@ -297,7 +297,7 @@ export default function Approvals() {
 
         <section className="overflow-hidden rounded-2xl border border-border/70 bg-card/75 shadow-[0_5px_18px_rgba(40,55,73,.06)]">
           <div className="flex flex-col gap-3 border-b border-border/60 px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
-            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[#e9ecee] p-1" role="tablist" aria-label="Approval records">
+            <div className="grid w-full grid-cols-3 items-center gap-1 rounded-xl bg-[#e9ecee] p-1 sm:flex sm:w-auto sm:flex-wrap" role="tablist" aria-label="Approval records">
               {([
                 ["pending", "Pending", pendingCount],
                 ["history", "History", historyCount],
@@ -310,9 +310,9 @@ export default function Approvals() {
                   aria-selected={view === key}
                   onClick={() => setView(key)}
                   data-testid={`tab-approvals-${key}`}
-                  className={`inline-flex h-9 items-center gap-2 rounded-lg px-3 text-xs font-bold transition-all ${view === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
+                  className={`inline-flex h-9 min-w-0 items-center justify-center gap-1 whitespace-nowrap rounded-lg px-1 text-[10px] font-bold transition-all sm:gap-2 sm:px-3 sm:text-xs ${view === key ? "bg-card text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground"}`}
                 >
-                  {label}<span className={`rounded-full px-1.5 py-0.5 font-mono text-[10px] ${view === key ? "bg-primary/10 text-primary" : "bg-black/[.045] text-muted-foreground"}`}>{query.isLoading ? "…" : count}</span>
+                  {label}<span className={`shrink-0 rounded-full px-1.5 py-0.5 font-mono text-[10px] ${view === key ? "bg-primary/10 text-primary" : "bg-black/[.045] text-muted-foreground"}`}>{query.isLoading ? "…" : count}</span>
                 </button>
               ))}
             </div>
