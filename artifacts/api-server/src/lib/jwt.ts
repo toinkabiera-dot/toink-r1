@@ -54,10 +54,16 @@ export function verifyAdminToken(token: string): AdminTokenPayload | null {
   try {
     const p = jwt.verify(token, SECRET!) as jwt.JwtPayload & AdminTokenPayload;
     if (typeof p.adminId !== "number" || !p.username) return null;
+    // Before subaccounts were introduced, every signed admin token belonged to
+    // the master admin and did not include role/scope claims. Keep those still-
+    // valid tokens compatible with the client, which treats legacy sessions as
+    // master sessions. New tokens always include an explicit accountType.
+    const accountType = p.accountType === undefined ? "master" : p.accountType;
+    if (accountType !== "master" && accountType !== "sub") return null;
     return {
       adminId: p.adminId,
       username: p.username,
-      accountType: p.accountType === "master" ? "master" : "sub",
+      accountType,
       fullName: p.fullName ?? "",
       allowedStations: Array.isArray(p.allowedStations) ? p.allowedStations : [],
       permissions: p.permissions && typeof p.permissions === "object" ? p.permissions : {},
