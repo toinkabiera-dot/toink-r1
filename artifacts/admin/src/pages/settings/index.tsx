@@ -13,7 +13,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { getAdminToken, useAuth, removeAdminToken } from "@/lib/auth";
+import { getAdminAccessToken, getAdminToken, useAuth, removeAdminToken } from "@/lib/auth";
 import { scopeStations } from "@/lib/station-scope";
 import { useLocation } from "wouter";
 import {
@@ -37,6 +37,8 @@ import {
 } from "lucide-react";
 
 const CHUNK_SIZE = 100;
+const ANDROID_APK_MAX_BYTES = 200 * 1024 * 1024;
+const ANDROID_APK_CONTENT_TYPE = "application/vnd.android.package-archive";
 
 // ── PH phone normalization ───────────────────────────────────────────────────
 // Mirrors the backend normalizePhone — converts to 09XXXXXXXXX format
@@ -423,8 +425,37 @@ function NotificationSettingsSection() {
 }
 
 function AndroidAppDownloadSection() {
+  const { isMaster } = useAuth();
   const [downloading, setDownloading] = useState(false);
   const [downloadError, setDownloadError] = useState("");
+  const [release, setRelease] = useState<{ version: string | null; uploadedAt: string | null } | null>(null);
+  const [releaseError, setReleaseError] = useState("");
+  const [version, setVersion] = useState("");
+  const [selectedApk, setSelectedApk] = useState<File | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadMessage, setUploadMessage] = useState("");
+  const apkInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    void (async () => {
+      try {
+        const token = await getAdminAccessToken();
+        if (!token) throw new Error("Your admin session has expired. Sign in again.");
+        const response = await fetch("/api/admin/app-downloads/android-apk/release", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) throw new Error("Release details are unavailable.");
+        const details = await response.json() as { version: string | null; uploadedAt: string | null };
+        if (!cancelled) setRelease(details);
+      } catch (error) {
+        if (!cancelled) {
+          setReleaseError(error instanceof Error ? error.message : "Release details are unavailable.");
+        }
+      }
+    })();
+    return () => { cancelled = true; };
+  }, []);
 
   const handleDownload = async () => {
     setDownloading(true);
@@ -457,6 +488,86 @@ function AndroidAppDownloadSection() {
     }
   };
 
+  const handleApkUpload = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    setUploadMessage("");
+    if (!selectedApk) {
+      setUploadMessage("Choose an APK file before uploading.");
+      return;
+    }
+    if (!selectedApk.name.toLowerCase().endsWith(".apk") ||
+      (selectedApk.type && selectedApk.type !== ANDROID_APK_CONTENT_TYPE)) {
+      setUploadMessage("Choose a valid .apk installer file.");
+      return;
+    }
+    if (selectedApk.size <= 0 || selectedApk.size > ANDROID_APK_MAX_BYTES) {
+      setUploadMessage("APK files must be larger than 0 bytes and 200 MB or smaller.");
+      return;
+    }
+    if (!version.trim() || version.trim().length > 64) {
+      setUploadMessage("Enter a version label up to 64 characters.");
+      return;
+    }
+
+    setUploading(true);
+    try {
+      const token = await getAdminAccessToken();
+      if (!token) throw new Error("Your admin session has expired. Sign in again.");
+      const authHeaders = { Authorization: `Bearer ${token}` };
+      const ticketResponse = await fetch("/api/admin/app-downloads/android-apk/upload-ticket", {
+        method: "POST",
+        headers: { ...authHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          name: selectedApk.name,
+          size: selectedApk.size,
+          contentType: ANDROID_APK_CONTENT_TYPE,
+          version: version.trim(),
+        }),
+      });
+      if (!ticketResponse.ok) {
+        const body = await ticketResponse.json().catch(() => ({})) as { error?: string };
+        throw new Error(body.error ?? "Could not prepare the APK upload.");
+      }
+      const ticket = await ticketResponse.json() as { mediaKey?: string; uploadUrl?: string };
+      if (!ticket.mediaKey || !ticket.uploadUrl) {
+        throw new Error("Storage returned an invalid upload link. Try again.");
+      }
+
+      const putResponse = await fetch(ticket.uploadUrl, {
+        method: "PUT",
+        headers: { "Content-Type": ANDROID_APK_CONTENT_TYPE },
+        body: selectedApk,
+      });
+      if (!putResponse.ok) {
+        throw new Error(`Storage rejected the upload (${putResponse.status}). The current APK is unchanged.`);
+      }
+
+      const activateResponse = await fetch("/api/admin/app-downloads/android-apk/activate", {
+        method: "POST",
+        headers: { ...authHeaders, "Content-Type": "application/json" },
+        body: JSON.stringify({ mediaKey: ticket.mediaKey, version: version.trim() }),
+      });
+      if (!activateResponse.ok) {
+        const body = await activateResponse.json().catch(() => ({})) as { error?: string };
+        throw new Error(body.error ?? "The new APK could not be activated. The current APK is unchanged.");
+      }
+      const activated = await activateResponse.json() as { version: string; uploadedAt: string };
+      setRelease(activated);
+      setUploadMessage(`Version ${activated.version} is now active.`);
+      setSelectedApk(null);
+      setVersion("");
+      if (apkInputRef.current) apkInputRef.current.value = "";
+    } catch (error) {
+      setUploadMessage(error instanceof Error ? error.message : "The APK upload failed. The current APK is unchanged.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const releaseDate = release?.uploadedAt && Number.isFinite(Date.parse(release.uploadedAt))
+    ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(release.uploadedAt))
+    : "Date unavailable";
+
   return (
     <SectionCard
       icon={<Download className="w-5 h-5" />}
@@ -469,6 +580,12 @@ function AndroidAppDownloadSection() {
           <p className="text-xs text-muted-foreground mt-0.5">
             APK installer · Android may ask you to confirm installation from this source.
           </p>
+          {release && (
+            <p data-testid="text-android-apk-release" className="text-xs text-muted-foreground mt-1">
+              Version: {release.version ?? "Existing release"} · Uploaded: {releaseDate}
+            </p>
+          )}
+          {releaseError && <p role="status" className="text-xs text-muted-foreground mt-1">{releaseError}</p>}
         </div>
         <Button
           onClick={handleDownload}
@@ -479,6 +596,60 @@ function AndroidAppDownloadSection() {
         </Button>
       </div>
       {downloadError && <p role="alert" className="text-xs font-medium text-destructive px-1">{downloadError}</p>}
+      {isMaster && (
+        <form onSubmit={handleApkUpload} className="space-y-3 rounded-2xl neumorphic-inset p-4">
+          <div>
+            <p className="text-sm font-semibold text-foreground">Replace Android installer</p>
+            <p className="text-xs text-muted-foreground mt-0.5">
+              Only a verified APK is activated. If the upload or verification fails, the current download stays available.
+            </p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="android-apk-version">Version label</Label>
+              <Input
+                id="android-apk-version"
+                data-testid="input-android-apk-version"
+                value={version}
+                onChange={(event) => setVersion(event.target.value)}
+                placeholder="e.g. 1.2.3"
+                maxLength={64}
+                disabled={uploading}
+                className="h-10 rounded-xl neumorphic-inset border-none bg-background"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="android-apk-file">APK file (200 MB max)</Label>
+              <Input
+                ref={apkInputRef}
+                id="android-apk-file"
+                data-testid="input-android-apk-file"
+                type="file"
+                accept=".apk,application/vnd.android.package-archive"
+                disabled={uploading}
+                onChange={(event) => setSelectedApk(event.target.files?.[0] ?? null)}
+                className="h-10 rounded-xl neumorphic-inset border-none bg-background text-xs"
+              />
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+            <Button type="submit" disabled={uploading} className="rounded-xl h-10 px-4 font-bold">
+              {uploading
+                ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Uploading and verifying…</>
+                : <><UploadCloud className="w-4 h-4 mr-2" /> Upload and activate</>}
+            </Button>
+            {uploadMessage && (
+              <p
+                data-testid="status-android-apk-upload"
+                role="status"
+                className={`text-xs font-medium ${uploadMessage.includes("now active") ? "text-emerald-600" : "text-destructive"}`}
+              >
+                {uploadMessage}
+              </p>
+            )}
+          </div>
+        </form>
+      )}
     </SectionCard>
   );
 }

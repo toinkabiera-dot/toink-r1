@@ -15,11 +15,17 @@ import {
   socialPostLikesTable,
   socialPostsTable,
 } from "@workspace/db";
-import { requireAdminAuth } from "../middleware/adminAuth";
+import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import {
+  activateAndroidApkRelease,
+  ANDROID_APK_CONTENT_TYPE,
+  ANDROID_APK_MAX_BYTES,
+  AndroidApkValidationError,
   createPostMediaUploadTicket,
+  getAndroidApkRelease,
   getPostMediaFile,
   isAppStorageMediaKey,
+  validateAndroidApkUpload,
 } from "../lib/app-storage";
 import { getFirebaseStorageBucket } from "../lib/firebase-admin";
 import { logger } from "../lib/logger";
@@ -348,9 +354,96 @@ router.delete(
   },
 );
 
+router.get("/admin/app-downloads/android-apk/release", requireAdminAuth, async (_req, res) => {
+  try {
+    const release = await getAndroidApkRelease();
+    const file = getPostMediaFile(release?.mediaKey ?? ADMIN_ANDROID_APK_MEDIA_KEY);
+    const [metadata] = await file.getMetadata();
+    return res.json({
+      version: release?.version ?? null,
+      uploadedAt: release?.uploadedAt ?? metadata.timeCreated ?? null,
+    });
+  } catch (error) {
+    logger.warn({ err: error }, "Android app release details could not be read");
+    return res.status(404).json({ error: "Android app release details are unavailable." });
+  }
+});
+
+router.post(
+  "/admin/app-downloads/android-apk/upload-ticket",
+  requireAdminAuth,
+  requireMasterAdmin,
+  async (req, res) => {
+    const { name, size, contentType, version } = req.body ?? {};
+    if (
+      typeof name !== "string" ||
+      !name.trim().toLowerCase().endsWith(".apk") ||
+      typeof size !== "number" ||
+      !Number.isSafeInteger(size) ||
+      size <= 0 ||
+      typeof contentType !== "string" ||
+      contentType !== ANDROID_APK_CONTENT_TYPE ||
+      typeof version !== "string" ||
+      !version.trim() ||
+      version.trim().length > 64
+    ) {
+      return res.status(400).json({
+        error: "Choose an APK file up to 200 MB and enter a version (up to 64 characters).",
+      });
+    }
+    if (size > ANDROID_APK_MAX_BYTES) {
+      return res.status(413).json({ error: "APK files must be 200 MB or smaller." });
+    }
+
+    try {
+      const ticket = await createPostMediaUploadTicket();
+      return res.status(201).json(ticket);
+    } catch (error) {
+      logger.error({ err: error }, "Android APK upload URL generation failed");
+      return res.status(503).json({ error: "App Storage is unavailable. Try again in a moment." });
+    }
+  },
+);
+
+router.post(
+  "/admin/app-downloads/android-apk/activate",
+  requireAdminAuth,
+  requireMasterAdmin,
+  async (req, res) => {
+    const { mediaKey, version } = req.body ?? {};
+    if (
+      typeof mediaKey !== "string" ||
+      !isAppStorageMediaKey(mediaKey) ||
+      typeof version !== "string" ||
+      !version.trim() ||
+      version.trim().length > 64
+    ) {
+      return res.status(400).json({ error: "The APK release details are invalid." });
+    }
+
+    try {
+      await validateAndroidApkUpload(mediaKey);
+      const release = await activateAndroidApkRelease(mediaKey, version);
+      return res.json({
+        version: release.version,
+        uploadedAt: release.uploadedAt,
+      });
+    } catch (error) {
+      if (error instanceof AndroidApkValidationError) {
+        return res.status(error.status).json({ error: error.message });
+      }
+      logger.error({ err: error }, "Android APK release activation failed");
+      return res.status(503).json({
+        error: "The APK could not be verified or activated. The previous download is unchanged.",
+      });
+    }
+  },
+);
+
 router.get("/admin/app-downloads/android-apk", requireAdminAuth, async (_req, res) => {
   try {
-    const file = getPostMediaFile(ADMIN_ANDROID_APK_MEDIA_KEY);
+    const release = await getAndroidApkRelease();
+    const file = getPostMediaFile(release?.mediaKey ?? ADMIN_ANDROID_APK_MEDIA_KEY);
     const [metadata] = await file.getMetadata();
     const size = Number(metadata.size ?? 0);
     if (!Number.isSafeInteger(size) || size <= 0) {
