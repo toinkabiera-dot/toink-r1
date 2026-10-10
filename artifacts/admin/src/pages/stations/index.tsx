@@ -308,7 +308,7 @@ export default function Stations() {
                         <p className={`text-lg font-bold ${(station.tokens ?? 0) === 0 ? "text-destructive" : (station.tokens ?? 0) <= 30 ? "text-amber-500" : ""}`}>
                           {station.tokens ?? 0}
                         </p>
-                        {(isMaster || permissions.editStations) && (
+                        {isMaster && (
                           <button
                             onClick={(e) => openTokenEdit(station, e)}
                             className="ml-0.5 opacity-0 group-hover:opacity-100 transition-opacity p-0.5 rounded hover:bg-primary/10"

@@ -28,7 +28,7 @@ import {
 } from "@workspace/api-zod";
 import { logger } from "../lib/logger";
 import { verifyAdminAccountPassword } from "../lib/admin-sessions";
-import { requireAdminAuth } from "../middleware/adminAuth";
+import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import { calculateNetPoints } from "../lib/analytics-points";
 import { truncatePoints } from "../lib/points";
 
@@ -1726,7 +1726,7 @@ router.get("/admin/customer-name-edits", requireAdminAuth, async (req, res) => {
 // ── Station token management (master-admin only) ─────────────────────────────
 // PATCH /admin/stations/:id/tokens  { tokens: number }
 // Sets the token count for a station. Only the master admin may call this.
-router.patch("/admin/stations/:id/tokens", requireAdminAuth, async (req, res) => {
+router.patch("/admin/stations/:id/tokens", requireAdminAuth, requireMasterAdmin, async (req, res) => {
   const id = parseInt(String(req.params.id));
   if (isNaN(id)) return res.status(400).json({ error: "Invalid station id" });
 
