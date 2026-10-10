@@ -132,14 +132,20 @@
   position: fixed !important;
 }
 .customer-transaction-history-dialog {
-  position: fixed !important;
-  inset: 0 !important;
-  margin: auto !important;
-  width: min(calc(100vw - 2rem), 48rem) !important;
-  height: fit-content !important;
   max-height: 90dvh !important;
-  transform: none !important;
-  translate: none !important;
+}
+@media (max-width: 767px) {
+  .customer-transaction-history-dialog {
+    position: fixed !important;
+    inset: 0 !important;
+    margin: auto !important;
+    width: calc(100vw - 2rem) !important;
+    max-width: 32rem !important;
+    height: fit-content !important;
+    max-height: calc(100dvh - 2rem) !important;
+    transform: none !important;
+    translate: none !important;
+  }
 }
 .neumorphic {
   @apply bg-card rounded-xl border border-transparent;
