@@ -7,6 +7,8 @@ import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import {
   useListAdminCustomers,
+  useGetAdminCustomerTransactions,
+  getGetAdminCustomerTransactionsQueryKey,
   getListAdminCustomersQueryKey,
   useListStations,
   getListStationsQueryKey,
@@ -45,6 +47,9 @@ import {
   Edit2,
   Check,
   FileDown,
+  History,
+  Gift,
+  MapPin,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { Button } from "@/components/ui/button";
@@ -67,6 +72,18 @@ type AdminCustomerRow = {
 type ModalMode = "edit" | "add" | "minus" | "delete" | null;
 type BatchAction = "delete" | "add" | "minus" | null;
 type BatchStep = "password" | "input";
+
+function resolveRewardImage(value: string | null | undefined): string | null {
+  const image = value?.trim();
+  if (!image) return null;
+  if (/^(data:|https?:\/\/)/i.test(image)) return image;
+  try {
+    const apiBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim().replace(/\/+$/, "") || window.location.origin;
+    return new URL(image, `${apiBase}/`).toString();
+  } catch {
+    return null;
+  }
+}
 
 // ─── Kebab menu component ─────────────────────────────────────────────────────
 function KebabMenu({
@@ -311,6 +328,31 @@ export default function Customers() {
   // Modal state
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [activeCustomer, setActiveCustomer] = useState<AdminCustomerRow | null>(null);
+  const [historyCustomer, setHistoryCustomer] = useState<AdminCustomerRow | null>(null);
+  const [rewardCatalog, setRewardCatalog] = useState<Array<{ id: number; name: string; imageUrl: string | null; pointsRequired: number }>>([]);
+  const historyQuery = useGetAdminCustomerTransactions(historyCustomer?.id ?? 0, {
+    query: {
+      queryKey: getGetAdminCustomerTransactionsQueryKey(historyCustomer?.id ?? 0),
+      enabled: historyCustomer !== null,
+    },
+  });
+
+  useEffect(() => {
+    if (!historyCustomer) return;
+    let cancelled = false;
+    fetch("/api/rewards")
+      .then(response => {
+        if (!response.ok) throw new Error("Could not load rewards");
+        return response.json();
+      })
+      .then((rewards: Array<{ id: number; name: string; imageUrl: string | null; pointsRequired: number }>) => {
+        if (!cancelled) setRewardCatalog(rewards);
+      })
+      .catch(() => {
+        if (!cancelled) setRewardCatalog([]);
+      });
+    return () => { cancelled = true; };
+  }, [historyCustomer]);
 
   // Form fields
   const [editName, setEditName] = useState("");
@@ -642,6 +684,91 @@ export default function Customers() {
 
   return (
     <Layout>
+      <Modal
+        open={historyCustomer !== null}
+        onClose={() => setHistoryCustomer(null)}
+        title="Customer Transaction History"
+        maxWidthClass="max-w-3xl"
+      >
+        {historyCustomer && (
+          <div className="space-y-4">
+            <div className="neumorphic-inset rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="font-bold text-foreground">{historyCustomer.fullName}</p>
+                <p className="text-sm text-muted-foreground">{historyCustomer.phone}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-xs text-muted-foreground">Current balance</p>
+                <p className="font-black text-primary">{Number(historyCustomer.points).toFixed(3)} pts</p>
+              </div>
+            </div>
+            <div className="max-h-[62vh] overflow-y-auto pr-1 space-y-3">
+              {historyQuery.isLoading ? (
+                <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
+                  <Loader2 className="h-5 w-5 animate-spin" /> Loading transactions…
+                </div>
+              ) : historyQuery.isError ? (
+                <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-5 text-center">
+                  <p className="font-semibold text-destructive">Could not load this customer’s transaction history.</p>
+                  <Button variant="outline" className="mt-3 rounded-xl" onClick={() => historyQuery.refetch()}>Try again</Button>
+                </div>
+              ) : !historyQuery.data?.length ? (
+                <div className="neumorphic-inset rounded-2xl py-12 text-center text-muted-foreground">
+                  <History className="mx-auto mb-2 h-7 w-7 opacity-50" />
+                  No transaction history yet.
+                </div>
+              ) : historyQuery.data.map(transaction => {
+                const isEarn = transaction.type === "earn";
+                const movedPoints = Math.abs(Number(transaction.pointsEarned));
+                const nearestReward = !isEarn && rewardCatalog.length
+                  ? rewardCatalog.reduce((nearest, reward) =>
+                      Math.abs(Number(reward.pointsRequired) - movedPoints) < Math.abs(Number(nearest.pointsRequired) - movedPoints)
+                        ? reward
+                        : nearest,
+                    )
+                  : null;
+                const imageSrc = resolveRewardImage(nearestReward?.imageUrl);
+                return (
+                  <article key={transaction.id} className="rounded-2xl border border-border/60 bg-card/70 p-3 sm:p-4">
+                    <div className="flex items-start gap-3">
+                      {!isEarn && (
+                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl neumorphic-inset bg-background flex items-center justify-center">
+                          {imageSrc ? (
+                            <img src={imageSrc} alt={nearestReward?.name ?? "Redeemed reward"} className="h-full w-full object-cover" loading="lazy" />
+                          ) : <Gift className="h-5 w-5 text-primary/70" aria-hidden="true" />}
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                          <p className="font-semibold text-foreground">{isEarn ? "Points earned" : nearestReward?.name ?? "Points redeemed"}</p>
+                          <p className={`font-mono font-bold ${isEarn ? "text-emerald-600" : "text-red-600"}`}>
+                            {isEarn ? "+" : "−"}{movedPoints.toLocaleString(undefined, { maximumFractionDigits: 3 })} pts
+                          </p>
+                        </div>
+                        {!isEarn && nearestReward && (
+                          <p className="mt-0.5 text-xs text-muted-foreground">
+                            Closest reward · {Number(nearestReward.pointsRequired).toLocaleString(undefined, { maximumFractionDigits: 3 })} pts
+                          </p>
+                        )}
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {new Date(transaction.createdAt).toLocaleString("en-PH", {
+                            timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+                          })}
+                        </p>
+                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                          <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{transaction.stationName || `Station ${transaction.stationId}`}</span>
+                          <span>Staff: {transaction.staffName || "—"}</span>
+                          <span>Balance after: <strong className="text-foreground">{Number(transaction.balanceAfter).toLocaleString(undefined, { maximumFractionDigits: 3 })} pts</strong></span>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+          </div>
+        )}
+      </Modal>
       <div className="flex flex-col gap-6">
         <div>
           <h1 className="font-bold text-foreground text-[12px]">Customers</h1>
@@ -1073,9 +1200,16 @@ export default function Customers() {
                           <div className="w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
                             {customer.fullName.charAt(0).toUpperCase()}
                           </div>
-                          <span className="font-semibold text-foreground">
+                          <button
+                            type="button"
+                            className="font-semibold text-foreground text-left hover:text-primary hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
+                            title={`View ${customer.fullName}'s transaction history`}
+                            onPointerDown={event => event.stopPropagation()}
+                            onClick={() => setHistoryCustomer(customer)}
+                            data-testid={`button-customer-history-${customer.id}`}
+                          >
                             {customer.fullName}
-                          </span>
+                          </button>
                         </div>
                       </td>
 

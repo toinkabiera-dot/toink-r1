@@ -451,6 +451,7 @@ export const EarnPointsResponse = zod.object({
   "transaction": zod.union([zod.object({
   "id": zod.number(),
   "stationId": zod.number(),
+  "stationName": zod.string().nullish(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
@@ -488,6 +489,7 @@ export const RedeemPointsResponse = zod.object({
   "transaction": zod.object({
   "id": zod.number(),
   "stationId": zod.number(),
+  "stationName": zod.string().nullish(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
@@ -516,6 +518,7 @@ export const GetCustomerTransactionsParams = zod.object({
 export const GetCustomerTransactionsResponseItem = zod.object({
   "id": zod.number(),
   "stationId": zod.number(),
+  "stationName": zod.string().nullish(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
@@ -543,6 +546,7 @@ export const GetAdminCustomerTransactionsParams = zod.object({
 export const GetAdminCustomerTransactionsResponseItem = zod.object({
   "id": zod.number(),
   "stationId": zod.number(),
+  "stationName": zod.string().nullish(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
@@ -575,6 +579,7 @@ export const GetStationTransactionsQueryParams = zod.object({
 export const GetStationTransactionsResponseItem = zod.object({
   "id": zod.number(),
   "stationId": zod.number(),
+  "stationName": zod.string().nullish(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
@@ -622,6 +627,7 @@ export const GetAdminDashboardResponse = zod.object({
   "recentTransactions": zod.array(zod.object({
   "id": zod.number(),
   "stationId": zod.number(),
+  "stationName": zod.string().nullish(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
@@ -718,6 +724,7 @@ export const ApproveAdminEarnApprovalResponse = zod.object({
   "transaction": zod.union([zod.object({
   "id": zod.number(),
   "stationId": zod.number(),
+  "stationName": zod.string().nullish(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
@@ -772,6 +779,7 @@ export const RejectAdminEarnApprovalResponse = zod.object({
   "transaction": zod.union([zod.object({
   "id": zod.number(),
   "stationId": zod.number(),
+  "stationName": zod.string().nullish(),
   "customerId": zod.number(),
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),

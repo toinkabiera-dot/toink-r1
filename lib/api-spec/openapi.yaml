@@ -2044,6 +2044,8 @@ components:
           type: integer
         stationId:
           type: integer
+        stationName:
+          type: ["string", "null"]
         customerId:
           type: integer
         customerName:

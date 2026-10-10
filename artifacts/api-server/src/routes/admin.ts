@@ -1084,6 +1084,7 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
     .select({
       id: transactionsTable.id,
       stationId: transactionsTable.stationId,
+      stationName: stationsTable.name,
       customerId: transactionsTable.customerId,
       staffId: transactionsTable.staffId,
       type: transactionsTable.type,
@@ -1096,6 +1097,7 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
     })
     .from(transactionsTable)
     .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+    .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))
     .where(and(...conditions))
     .orderBy(desc(transactionsTable.createdAt));
 

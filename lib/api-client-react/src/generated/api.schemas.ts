@@ -320,6 +320,8 @@ export const TransactionType = {
 export interface Transaction {
   id: number;
   stationId: number;
+  /** @nullable */
+  stationName?: string | null;
   customerId: number;
   /** @nullable */
   customerName?: string | null;
