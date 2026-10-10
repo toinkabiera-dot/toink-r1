@@ -3,9 +3,9 @@ import { useState } from 'react';
 import { useLocation, Link } from 'wouter';
 import {
   ArrowLeft, LogOut, Info, Shield, Smartphone, ChevronRight,
-  Building2, Star, Phone,
+  Building2, Star, Phone, Download, Loader2,
 } from 'lucide-react';
-import { getStationSession, logoutStation } from '@/lib/session';
+import { getStationAccessToken, getStationSession, logoutStation } from '@/lib/session';
 import { useToast } from '@/hooks/use-toast';
 
 export default function Settings() {
@@ -14,12 +14,45 @@ export default function Settings() {
   const { toast } = useToast();
   const [loggingOut, setLoggingOut] = useState(false);
   const [showLogoutConfirm, setShowLogoutConfirm] = useState(false);
+  const [downloadingApk, setDownloadingApk] = useState(false);
+  const [apkDownloadError, setApkDownloadError] = useState('');
 
   async function handleLogout() {
     setLoggingOut(true);
     await logoutStation();
     toast({ title: 'Logged out', description: 'You have been signed out.' });
     setLocation('/login');
+  }
+
+  async function handleDownloadApk() {
+    setDownloadingApk(true);
+    setApkDownloadError('');
+    try {
+      const token = await getStationAccessToken();
+      if (!token) throw new Error('Your station session has expired. Sign in again.');
+
+      const response = await fetch('/api/stations/app-downloads/android-apk', {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        throw new Error(response.status === 401
+          ? 'Your station session has expired. Sign in again.'
+          : 'The POS app download is unavailable. Try again later.');
+      }
+
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = objectUrl;
+      link.download = 'R1-POS.apk';
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (error) {
+      setApkDownloadError(error instanceof Error ? error.message : 'Download failed. Try again.');
+    } finally {
+      setDownloadingApk(false);
+    }
   }
 
   const initial = session?.stationName?.[0]?.toUpperCase() ?? 'S';
@@ -77,6 +110,35 @@ export default function Settings() {
                 {session?.deviceId ?? 'Unknown'}
               </p>
             </div>
+          </div>
+
+          {/* Download the POS Android installer */}
+          <div className="px-5 py-3 border-t border-border/40">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                <Download className="w-4 h-4 text-primary" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-sm font-semibold text-foreground">POS Android App</p>
+                <p className="text-xs text-muted-foreground">Download the APK installer</p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDownloadApk}
+                disabled={downloadingApk}
+                className="shrink-0 min-h-10 rounded-xl bg-primary px-3 text-xs font-bold text-primary-foreground flex items-center gap-2 disabled:opacity-60"
+              >
+                {downloadingApk
+                  ? <Loader2 className="w-4 h-4 animate-spin" />
+                  : <Download className="w-4 h-4" />}
+                {downloadingApk ? 'Preparing…' : 'Download'}
+              </button>
+            </div>
+            {apkDownloadError && (
+              <p role="alert" className="mt-2 pl-12 text-xs font-medium text-destructive">
+                {apkDownloadError}
+              </p>
+            )}
           </div>
 
           {/* Log out row */}

@@ -471,6 +471,34 @@ router.get("/admin/app-downloads/android-apk", requireAdminAuth, async (_req, re
   }
 });
 
+router.get("/stations/app-downloads/android-apk", requireStation, async (_req, res) => {
+  try {
+    const file = getPostMediaFile(POS_ANDROID_APK_MEDIA_KEY);
+    const [metadata] = await file.getMetadata();
+    const size = Number(metadata.size ?? 0);
+    if (!Number.isSafeInteger(size) || size <= 0) {
+      return res.status(404).json({ error: "POS Android app download is unavailable." });
+    }
+
+    res.setHeader("Content-Type", "application/vnd.android.package-archive");
+    res.setHeader("Content-Disposition", 'attachment; filename="R1-POS.apk"');
+    res.setHeader("Content-Length", String(size));
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+
+    const stream = file.createReadStream();
+    stream.on("error", (error) => {
+      logger.error({ err: error }, "POS Android APK download stream failed");
+      if (!res.headersSent) res.status(502).end();
+      else res.destroy(error);
+    });
+    return stream.pipe(res);
+  } catch (error) {
+    logger.warn({ err: error }, "POS Android APK could not be read from App Storage");
+    return res.status(404).json({ error: "POS Android app download is unavailable." });
+  }
+});
+
 router.get("/public/posts", async (req, res) => {
   const visitorId = typeof req.query.visitorId === "string" ? req.query.visitorId : null;
   if (visitorId && !UUID_PATTERN.test(visitorId)) {
