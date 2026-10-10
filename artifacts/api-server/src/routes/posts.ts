@@ -30,6 +30,7 @@ const MAX_POSTS = 60;
 const MAX_COMMENTS_PER_POST = 100;
 const COMMENT_WINDOW_MS = 10 * 60 * 1000;
 const MAX_COMMENTS_PER_WINDOW = 5;
+const ADMIN_ANDROID_APK_MEDIA_KEY = "/objects/uploads/5102a943-b112-49dd-aaf8-855267bd2962";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const MEDIA_KEY_PATTERN =
   /^(?:social-posts\/[0-9a-f-]{36}\.(?:jpg|png|webp|gif|mp4|webm|mov)|\/objects\/uploads\/[0-9a-f-]{36})$/i;
@@ -346,6 +347,34 @@ router.delete(
     }
   },
 );
+
+router.get("/admin/app-downloads/android-apk", requireAdminAuth, async (_req, res) => {
+  try {
+    const file = getPostMediaFile(ADMIN_ANDROID_APK_MEDIA_KEY);
+    const [metadata] = await file.getMetadata();
+    const size = Number(metadata.size ?? 0);
+    if (!Number.isSafeInteger(size) || size <= 0) {
+      return res.status(404).json({ error: "Android app download is unavailable." });
+    }
+
+    res.setHeader("Content-Type", "application/vnd.android.package-archive");
+    res.setHeader("Content-Disposition", 'attachment; filename="R1-Loyalty-Admin.apk"');
+    res.setHeader("Content-Length", String(size));
+    res.setHeader("Cache-Control", "private, no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
+
+    const stream = file.createReadStream();
+    stream.on("error", (error) => {
+      logger.error({ err: error }, "Admin Android APK download stream failed");
+      if (!res.headersSent) res.status(502).end();
+      else res.destroy(error);
+    });
+    return stream.pipe(res);
+  } catch (error) {
+    logger.warn({ err: error }, "Admin Android APK could not be read from App Storage");
+    return res.status(404).json({ error: "Android app download is unavailable." });
+  }
+});
 
 router.get("/public/posts", async (req, res) => {
   const visitorId = typeof req.query.visitorId === "string" ? req.query.visitorId : null;

@@ -422,6 +422,67 @@ function NotificationSettingsSection() {
   );
 }
 
+function AndroidAppDownloadSection() {
+  const [downloading, setDownloading] = useState(false);
+  const [downloadError, setDownloadError] = useState("");
+
+  const handleDownload = async () => {
+    setDownloading(true);
+    setDownloadError("");
+    try {
+      const token = getAdminToken();
+      if (!token) throw new Error("Your admin session has expired. Sign in again.");
+
+      const response = await fetch("/api/admin/app-downloads/android-apk", {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!response.ok) {
+        throw new Error(response.status === 401 || response.status === 403
+          ? "Admin access is required to download this file."
+          : "The Android app download is unavailable. Try again later.");
+      }
+
+      const objectUrl = URL.createObjectURL(await response.blob());
+      const link = document.createElement("a");
+      link.href = objectUrl;
+      link.download = "R1-Loyalty-Admin.apk";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (error) {
+      setDownloadError(error instanceof Error ? error.message : "Download failed. Try again.");
+    } finally {
+      setDownloading(false);
+    }
+  };
+
+  return (
+    <SectionCard
+      icon={<Download className="w-5 h-5" />}
+      title="Android App Download"
+      description="Download the R1 Loyalty Android app package. Admin sign-in is required."
+    >
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl neumorphic-inset px-4 py-3">
+        <div>
+          <p className="text-sm font-semibold text-foreground">R1 Loyalty for Android</p>
+          <p className="text-xs text-muted-foreground mt-0.5">
+            APK installer · Android may ask you to confirm installation from this source.
+          </p>
+        </div>
+        <Button
+          onClick={handleDownload}
+          disabled={downloading}
+          className="rounded-xl h-10 px-4 font-bold shrink-0"
+        >
+          {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Download className="w-4 h-4 mr-2" /> Download APK</>}
+        </Button>
+      </div>
+      {downloadError && <p role="alert" className="text-xs font-medium text-destructive px-1">{downloadError}</p>}
+    </SectionCard>
+  );
+}
+
 // ── Excel Importer (4-column: A=Phone | B=Name | C=Pts1 | D=Pts2) ───────────
 
 type XlRow = {
@@ -1124,6 +1185,9 @@ export default function Settings() {
 
         {/* ── Push Notifications ── */}
         <NotificationSettingsSection />
+
+        {/* ── Android app download ── */}
+        <AndroidAppDownloadSection />
 
         {/* ── Import CSV / Excel ── */}
         <SectionCard
