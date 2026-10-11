@@ -60,6 +60,15 @@ export default function DevicesPage() {
     fetchDevices();
   }, [selectedStation]);
 
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const timer = window.setInterval(() => {
+      void fetchDevices();
+      void fetchSettings();
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [isAuthenticated, selectedStation]);
+
   async function fetchAll() {
     await Promise.all([fetchDevices(), fetchSettings()]);
   }
@@ -109,6 +118,7 @@ export default function DevicesPage() {
         description: "Session token revoked — device will be redirected to login on next app open.",
       });
       fetchDevices();
+      fetchSettings();
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive" });
     } finally {
@@ -214,11 +224,11 @@ export default function DevicesPage() {
             <div className="flex items-center gap-2 text-muted-foreground">
               <Loader2 className="w-4 h-4 animate-spin" /> Loading…
             </div>
-          ) : activeDevices.length === 0 ? (
+          ) : devices.length === 0 ? (
             <p className="text-muted-foreground text-sm">No active devices found.</p>
           ) : (
             <div className="space-y-3">
-              {activeDevices.map((device) => (
+              {devices.map((device) => (
                 <div
                   key={device.id}
                   className="neumorphic-inset rounded-2xl px-4 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"

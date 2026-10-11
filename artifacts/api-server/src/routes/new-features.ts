@@ -246,11 +246,12 @@ router.get("/admin/devices", async (req, res) => {
 
   const enriched = rows.map((d) => {
     const sess = sessionMap.get(`${d.stationId}:${d.deviceId}`);
+    const hasActiveSession = d.isActive && !!sess;
     return {
       ...d,
-      isActive: d.isActive && !!sess,
-      hasActiveSession: !!sess,
-      sessionLastUsed: sess?.lastUsedAt ?? null,
+      isActive: hasActiveSession,
+      hasActiveSession,
+      sessionLastUsed: hasActiveSession ? sess?.lastUsedAt ?? null : null,
     };
   });
 
