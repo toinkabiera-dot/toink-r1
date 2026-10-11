@@ -686,10 +686,10 @@ export default function Analytics() {
                     <div className="neumorphic-inset rounded-xl p-3">
                       <p className="text-xs text-muted-foreground font-semibold">Reward Pesos · All Time</p>
                       <p className="text-base font-black text-blue-600">
-                        {fmtMoney(st.lifetimePointsIssued * st.pointsPrice)}
+                        {fmtMoney((st.lifetimePointsIssued - st.lifetimePointsRedeemed) * st.pointsPrice)}
                       </p>
                       <p className="text-[10px] text-muted-foreground mt-0.5">
-                        Total points given × points price
+                        (Points given − redeemed) × points price
                       </p>
                     </div>
                   </div>
