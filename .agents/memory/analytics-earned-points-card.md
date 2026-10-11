@@ -9,6 +9,8 @@ The first metric in each per-station Analytics card is lifetime gross points cre
 
 The per-station Reward Pesos metric is calculated as lifetime points given multiplied by that station’s editable Points price. This display-only conversion does not change customer balances.
 
+The per-station “Pts Redeemed · All Time” value sums every redeem transaction attributed to that station from the beginning, independently of the selected analytics date range.
+
 **Why:** The user asked the summary card to show earned points only; redemption totals are available in a separate card.
 
-**How to apply:** Preserve the gross-versus-net distinction if editing Analytics metrics, labels, or chart behavior. Keep each label explicit so the card is not mistaken for net balance movement; preserve station attribution for import credits and calculate Reward Pesos with the station’s own Points price.
+**How to apply:** Preserve the gross-versus-net distinction if editing Analytics metrics, labels, or chart behavior. Keep each label explicit so the card is not mistaken for net balance movement; preserve station attribution for import credits and redemptions, calculate Reward Pesos with the station’s own Points price, and keep all-time station totals independent of date filters.
