@@ -587,9 +587,7 @@ function RewardsTab() {
                 {/* ── Instagram-style post header ── */}
                 <div className="flex items-center gap-3 px-4 py-3 border-b border-muted/30">
                   {/* Avatar */}
-                  <div className="w-9 h-9 rounded-full overflow-hidden ring-2 ring-primary/25 shrink-0">
-                    <img src={logoSrc} alt="R1 Loyalty" className="w-full h-full object-cover" />
-                  </div>
+                  <img src={logoSrc} alt="R1 Loyalty" className="h-9 w-9 shrink-0 object-contain drop-shadow-sm" />
                   {/* Title / subtitle */}
                   <div className="flex-1 min-w-0">
                     <p className="font-black text-foreground text-sm leading-tight">R1 Loyalty Rewards</p>
