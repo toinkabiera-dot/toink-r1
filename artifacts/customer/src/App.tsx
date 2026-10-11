@@ -244,37 +244,6 @@ async function downloadAsImage(name: string, qrCode: string, stationName: string
   });
   ctx.drawImage(qrCanvas, (W - QR) / 2, 474, QR, QR);
 
-  // Small centered brand mark, backed by white for contrast against QR modules.
-  const logoBadgeSize = 136;
-  const logoBadgeX = (W - logoBadgeSize) / 2;
-  const logoBadgeY = 474 + (QR - logoBadgeSize) / 2;
-  roundedRect(logoBadgeX, logoBadgeY, logoBadgeSize, logoBadgeSize, 22);
-  ctx.fillStyle = WHITE;
-  ctx.fill();
-  ctx.strokeStyle = GOLD;
-  ctx.lineWidth = 5;
-  ctx.stroke();
-
-  if (brandLogo) {
-    const qrLogoSize = 104;
-    const qrLogoScale = Math.min(qrLogoSize / brandLogo.naturalWidth, qrLogoSize / brandLogo.naturalHeight);
-    const qrLogoWidth = brandLogo.naturalWidth * qrLogoScale;
-    const qrLogoHeight = brandLogo.naturalHeight * qrLogoScale;
-    ctx.drawImage(
-      brandLogo,
-      W / 2 - qrLogoWidth / 2,
-      474 + QR / 2 - qrLogoHeight / 2,
-      qrLogoWidth,
-      qrLogoHeight,
-    );
-  } else {
-    ctx.fillStyle = RED;
-    ctx.font = 'bold 42px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('R1', W / 2, 474 + QR / 2);
-  }
-
   ctx.fillStyle = RED;
   ctx.font = 'bold 18px sans-serif';
   ctx.textAlign = 'center';
