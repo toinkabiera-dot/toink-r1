@@ -952,6 +952,7 @@ export const GetAdminAnalyticsResponse = zod.object({
   "stationId": zod.number(),
   "stationName": zod.string(),
   "lifetimePointsIssued": zod.number().describe('Gross points credited to this station across all time, including recorded imports and positive admin adjustments'),
+  "lifetimePointsRedeemed": zod.number().describe('All points redeemed at this station across all time'),
   "pointsPrice": zod.number().describe('Editable non-negative points price configured for this station'),
   "data": zod.array(zod.object({
   "period": zod.string(),

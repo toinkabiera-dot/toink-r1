@@ -250,6 +250,8 @@ export interface AnalyticsStationSeries {
   stationName: string;
   /** Gross points credited to this station across all time, including recorded imports and positive admin adjustments */
   lifetimePointsIssued: number;
+  /** All points redeemed at this station across all time */
+  lifetimePointsRedeemed: number;
   /** Editable non-negative points price configured for this station */
   pointsPrice: number;
   data: AnalyticsDataPoint[];

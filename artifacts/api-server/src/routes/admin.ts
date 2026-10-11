@@ -198,6 +198,7 @@ router.get("/admin/analytics", async (req, res) => {
     stationId: number;
     stationName: string;
     lifetimePointsIssued: number;
+    lifetimePointsRedeemed: number;
     pointsPrice: number;
     data: typeof series;
   }[] = [];
@@ -220,6 +221,18 @@ router.get("/admin/analytics", async (req, res) => {
     for (const row of lifetimeEarnRows) {
       lifetimePointsByStation.set(row.stationId, Number(row.points) || 0);
     }
+
+    const lifetimeRedeemRows = await db
+      .select({
+        stationId: transactionsTable.stationId,
+        points: sql<number>`COALESCE(SUM(ABS(${transactionsTable.pointsEarned})), 0)`,
+      })
+      .from(transactionsTable)
+      .where(eq(transactionsTable.type, "redeem"))
+      .groupBy(transactionsTable.stationId);
+    const lifetimePointsRedeemedByStation = new Map(
+      lifetimeRedeemRows.map(row => [row.stationId, Number(row.points) || 0]),
+    );
 
     const lifetimePointEvents = await db
       .select({ action: auditLogTable.action, details: auditLogTable.details })
@@ -301,6 +314,7 @@ router.get("/admin/analytics", async (req, res) => {
       stationId: st.id,
       stationName: st.name,
       lifetimePointsIssued: truncatePoints(lifetimePointsByStation.get(st.id) ?? 0),
+      lifetimePointsRedeemed: truncatePoints(lifetimePointsRedeemedByStation.get(st.id) ?? 0),
       pointsPrice: pointsPriceByStation.get(st.id) ?? 0,
       data: [...(stDataMap.get(st.id)?.values() ?? [])].sort((a, b) => a.period.localeCompare(b.period)),
     }));
