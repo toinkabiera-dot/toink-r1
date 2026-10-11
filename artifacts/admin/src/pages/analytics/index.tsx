@@ -616,7 +616,7 @@ export default function Analytics() {
                   <div className="grid grid-cols-2 gap-3">
                     <div className="neumorphic-inset rounded-xl p-3">
                       <p className="text-xs text-muted-foreground font-semibold">Total Points Given · All Time</p>
-                      <p className="text-base font-black" style={{ color }}>{fmtPts(st.lifetimePointsIssued)}</p>
+                      <p className="font-black text-[12px]" style={{ color }}>{fmtPts(st.lifetimePointsIssued)}</p>
                       <p className="text-[10px] text-muted-foreground mt-0.5">
                         Earlier Excel imports weren’t recorded
                       </p>
