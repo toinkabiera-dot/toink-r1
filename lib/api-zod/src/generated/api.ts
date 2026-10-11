@@ -952,6 +952,7 @@ export const GetAdminAnalyticsResponse = zod.object({
   "stationId": zod.number(),
   "stationName": zod.string(),
   "lifetimePointsIssued": zod.number().describe('Gross points credited to this station across all time, including recorded imports and positive admin adjustments'),
+  "pointsPrice": zod.number().describe('Editable non-negative points price configured for this station'),
   "data": zod.array(zod.object({
   "period": zod.string(),
   "totalSales": zod.number(),
@@ -960,6 +961,27 @@ export const GetAdminAnalyticsResponse = zod.object({
   "newCustomers": zod.number()
 }))
 }))
+})
+
+
+/**
+ * @summary Update the station's editable points price
+ */
+export const UpdateStationPointsPriceParams = zod.object({
+  "stationId": zod.coerce.number()
+})
+
+export const updateStationPointsPriceBodyPointsPriceMin = 0;
+
+
+
+export const UpdateStationPointsPriceBody = zod.object({
+  "pointsPrice": zod.number().min(updateStationPointsPriceBodyPointsPriceMin)
+})
+
+export const UpdateStationPointsPriceResponse = zod.object({
+  "stationId": zod.number(),
+  "pointsPrice": zod.number()
 })
 
 

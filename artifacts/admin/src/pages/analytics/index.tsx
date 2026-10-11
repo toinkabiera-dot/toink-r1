@@ -662,7 +662,7 @@ export default function Analytics() {
                           type="number"
                           min="0"
                           step="any"
-                          value={pointsPriceEdits[st.stationId] ?? String(st.pointsPrice)}
+                          value={pointsPriceEdits[st.stationId] ?? (st.pointsPrice === 0 ? "0.000" : String(st.pointsPrice))}
                           onChange={event => setPointsPriceEdits(previous => ({ ...previous, [st.stationId]: event.target.value }))}
                           onKeyDown={event => {
                             if (event.key === "Enter") {

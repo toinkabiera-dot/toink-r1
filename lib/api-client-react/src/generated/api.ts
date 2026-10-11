@@ -65,6 +65,8 @@ import type {
   ListCustomersParams,
   PinVerifyInput,
   PinVerifyResult,
+  PointsPrice,
+  PointsPriceUpdate,
   PublicListPostsParams,
   RedeemInput,
   SocialPost,
@@ -2902,6 +2904,77 @@ export function useGetAdminAnalytics<TData = Awaited<ReturnType<typeof getAdminA
 
 
 
+
+export const getUpdateStationPointsPriceUrl = (stationId: number,) => {
+
+
+
+
+  return `/api/admin/stations/${stationId}/points-price`
+}
+
+/**
+ * @summary Update the station's editable points price
+ */
+export const updateStationPointsPrice = async (stationId: number,
+    pointsPriceUpdate: PointsPriceUpdate, options?: RequestInit): Promise<PointsPrice> => {
+
+  return customFetch<PointsPrice>(getUpdateStationPointsPriceUrl(stationId),
+  {
+    ...options,
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(pointsPriceUpdate)
+  }
+);}
+
+
+
+
+export const getUpdateStationPointsPriceMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateStationPointsPrice>>, TError,{stationId: number;data: BodyType<PointsPriceUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof updateStationPointsPrice>>, TError,{stationId: number;data: BodyType<PointsPriceUpdate>}, TContext> => {
+
+const mutationKey = ['updateStationPointsPrice'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof updateStationPointsPrice>>, {stationId: number;data: BodyType<PointsPriceUpdate>}> = (props) => {
+          const {stationId,data} = props ?? {};
+
+          return  updateStationPointsPrice(stationId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type UpdateStationPointsPriceMutationResult = NonNullable<Awaited<ReturnType<typeof updateStationPointsPrice>>>
+    export type UpdateStationPointsPriceMutationBody = BodyType<PointsPriceUpdate>
+    export type UpdateStationPointsPriceMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Update the station's editable points price
+ */
+export const useUpdateStationPointsPrice = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof updateStationPointsPrice>>, TError,{stationId: number;data: BodyType<PointsPriceUpdate>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof updateStationPointsPrice>>,
+        TError,
+        {stationId: number;data: BodyType<PointsPriceUpdate>},
+        TContext
+      > => {
+      return useMutation(getUpdateStationPointsPriceMutationOptions(options));
+    }
 
 export const getGetAdminFuelPointsCalendarUrl = (params: GetAdminFuelPointsCalendarParams,) => {
   const normalizedParams = new URLSearchParams();
