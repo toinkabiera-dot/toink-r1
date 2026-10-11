@@ -1922,12 +1922,15 @@ components:
 
     AnalyticsStationSeries:
       type: object
-      required: [stationId, stationName, data]
+      required: [stationId, stationName, data, lifetimePointsIssued]
       properties:
         stationId:
           type: integer
         stationName:
           type: string
+        lifetimePointsIssued:
+          type: number
+          description: Gross points credited to this station across all time, including recorded imports and positive admin adjustments
         data:
           type: array
           items:

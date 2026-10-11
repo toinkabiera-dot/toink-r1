@@ -248,6 +248,8 @@ export interface AnalyticsDataPoint {
 export interface AnalyticsStationSeries {
   stationId: number;
   stationName: string;
+  /** Gross points credited to this station across all time, including recorded imports and positive admin adjustments */
+  lifetimePointsIssued: number;
   data: AnalyticsDataPoint[];
 }
 

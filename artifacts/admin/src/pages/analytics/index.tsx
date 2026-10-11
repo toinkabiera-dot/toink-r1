@@ -598,12 +598,11 @@ export default function Analytics() {
               const color = STATION_COLORS[idx % STATION_COLORS.length];
               const stSummary = st.data.reduce(
                 (acc, pt) => ({
-                  totalSales: acc.totalSales + pt.totalSales,
                   totalPointsIssued: acc.totalPointsIssued + pt.totalPointsIssued,
                   totalPointsRedeemed: acc.totalPointsRedeemed + pt.totalPointsRedeemed,
                   newCustomers: acc.newCustomers + pt.newCustomers,
                 }),
-                { totalSales: 0, totalPointsIssued: 0, totalPointsRedeemed: 0, newCustomers: 0 }
+                { totalPointsIssued: 0, totalPointsRedeemed: 0, newCustomers: 0 }
               );
               return (
                 <div key={st.stationId} className="neumorphic p-5 rounded-3xl">
@@ -616,8 +615,11 @@ export default function Analytics() {
                   </div>
                   <div className="grid grid-cols-2 gap-3">
                     <div className="neumorphic-inset rounded-xl p-3">
-                      <p className="text-xs text-muted-foreground font-semibold">Liters Sold</p>
-                      <p className="text-base font-black" style={{ color }}>{fmtLiters(stSummary.totalSales)}</p>
+                      <p className="text-xs text-muted-foreground font-semibold">Total Points Given · All Time</p>
+                      <p className="text-base font-black" style={{ color }}>{fmtPts(st.lifetimePointsIssued)}</p>
+                      <p className="text-[10px] text-muted-foreground mt-0.5">
+                        Earlier Excel imports weren’t recorded
+                      </p>
                     </div>
                     <div className="neumorphic-inset rounded-xl p-3">
                       <p className="text-xs text-muted-foreground font-semibold">Net Points</p>

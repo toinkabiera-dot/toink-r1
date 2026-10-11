@@ -194,8 +194,51 @@ router.get("/admin/analytics", async (req, res) => {
 
   const stationList = await db.select({ id: stationsTable.id, name: stationsTable.name }).from(stationsTable).orderBy(asc(stationsTable.name));
 
-  let stationSeries: { stationId: number; stationName: string; data: typeof series }[] = [];
+  let stationSeries: {
+    stationId: number;
+    stationName: string;
+    lifetimePointsIssued: number;
+    data: typeof series;
+  }[] = [];
   if (!stationId) {
+    const lifetimeEarnRows = await db
+      .select({
+        stationId: transactionsTable.stationId,
+        points: sql<number>`COALESCE(SUM(${transactionsTable.pointsEarned}), 0)`,
+      })
+      .from(transactionsTable)
+      .where(eq(transactionsTable.type, "earn"))
+      .groupBy(transactionsTable.stationId);
+    const lifetimePointsByStation = new Map<number, number>();
+    for (const row of lifetimeEarnRows) {
+      lifetimePointsByStation.set(row.stationId, Number(row.points) || 0);
+    }
+
+    const lifetimePointEvents = await db
+      .select({ action: auditLogTable.action, details: auditLogTable.details })
+      .from(auditLogTable)
+      .where(inArray(auditLogTable.action, ["import_customer_points", "adjust_customer_points"]));
+    for (const event of lifetimePointEvents) {
+      try {
+        const details = JSON.parse(event.details ?? "{}") as {
+          stationId?: unknown;
+          pointsAdded?: unknown;
+          delta?: unknown;
+        };
+        const eventStationId = Number(details.stationId);
+        const amount = event.action === "import_customer_points"
+          ? Number(details.pointsAdded)
+          : Math.max(0, Number(details.delta));
+        if (!Number.isInteger(eventStationId) || !Number.isFinite(amount) || amount <= 0) continue;
+        lifetimePointsByStation.set(
+          eventStationId,
+          (lifetimePointsByStation.get(eventStationId) ?? 0) + amount,
+        );
+      } catch {
+        // Ignore malformed historical audit details.
+      }
+    }
+
     const stTxnPeriod = sql`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt} + ${shiftInterval})`;
     const stTxn = await db.select({
       stationId: transactionsTable.stationId,
@@ -250,6 +293,7 @@ router.get("/admin/analytics", async (req, res) => {
     stationSeries = stationList.map(st => ({
       stationId: st.id,
       stationName: st.name,
+      lifetimePointsIssued: truncatePoints(lifetimePointsByStation.get(st.id) ?? 0),
       data: [...(stDataMap.get(st.id)?.values() ?? [])].sort((a, b) => a.period.localeCompare(b.period)),
     }));
   }
@@ -1611,6 +1655,7 @@ router.post("/admin/customers/import", requireAdminAuth, async (req, res) => {
   let imported = 0;
   let updated = 0;
   let skipped = 0;
+  let importedPointsTotal = 0;
 
   for (let i = 0; i < rows.length; i++) {
     const rowNum = i + 1;
@@ -1644,6 +1689,7 @@ router.post("/admin/customers/import", requireAdminAuth, async (req, res) => {
         .set({ points: newPoints, lastUpdatedDate: new Date() })
         .where(eq(customersTable.id, existing.id));
       existingCustomers.set(normalizedPhone, { ...existing, points: newPoints });
+      importedPointsTotal += points;
       updated++;
     } else {
       try {
@@ -1655,12 +1701,24 @@ router.post("/admin/customers/import", requireAdminAuth, async (req, res) => {
           qrCode: generateQrCode(),
         });
         existingCustomers.set(normalizedPhone, { phone: normalizedPhone, id: -1, points });
+        importedPointsTotal += points;
         imported++;
       } catch (err) {
         errors.push(`Row ${rowNum}: failed to insert (${(err as Error).message})`);
         skipped++;
       }
     }
+  }
+
+  if (importedPointsTotal > 0) {
+    await db.insert(auditLogTable).values({
+      accountId: req.admin!.adminId,
+      accountUsername: req.admin!.username,
+      action: "import_customer_points",
+      entityType: "station",
+      entityIds: JSON.stringify([stationId]),
+      details: JSON.stringify({ stationId, pointsAdded: importedPointsTotal, imported, updated }),
+    });
   }
 
   return res.json({ imported, updated, skipped, errors });
