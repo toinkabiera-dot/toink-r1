@@ -7,6 +7,8 @@ The Admin Analytics summary card labeled “Points Earned” is gross earned poi
 
 The first metric in each per-station Analytics card is lifetime gross points credited to that station: earned transaction points, positive admin adjustments, and Excel-import points recorded by station. Redemptions do not reduce it. Excel imports made before import totals were recorded need a verified baseline to be included.
 
+The per-station Reward Pesos metric is calculated as lifetime points given multiplied by that station’s editable Points price. This display-only conversion does not change customer balances.
+
 **Why:** The user asked the summary card to show earned points only; redemption totals are available in a separate card.
 
-**How to apply:** Preserve the gross-versus-net distinction if editing Analytics metrics, labels, or chart behavior. Keep each label explicit so the card is not mistaken for net balance movement; preserve station attribution for import credits.
+**How to apply:** Preserve the gross-versus-net distinction if editing Analytics metrics, labels, or chart behavior. Keep each label explicit so the card is not mistaken for net balance movement; preserve station attribution for import credits and calculate Reward Pesos with the station’s own Points price.
