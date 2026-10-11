@@ -557,7 +557,7 @@ function RewardsTab() {
       {/* ── Page header ── */}
       <div className="text-center pt-2">
         <div className="flex items-center justify-center gap-2 mb-1">
-          <img src={logoSrc} alt="R1" className="w-7 h-7 rounded-full object-cover ring-2 ring-primary/20" />
+          <img src={logoSrc} alt="R1" className="h-7 w-7 object-contain" />
           <h2 className="text-xl font-bold text-foreground">R1 Loyalty Rewards</h2>
         </div>
         <p className="text-sm text-muted-foreground">
