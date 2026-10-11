@@ -17,6 +17,7 @@ import { signStationToken } from "../lib/jwt";
 import { createAdminSession, revokeAdminSession, rotateAdminSession } from "../lib/admin-sessions";
 import { sendPushNotification } from "../lib/fcm";
 import { getFirebaseAuth } from "../lib/firebase-admin";
+import { deactivateStationDevice, getConnectedStationDeviceIds } from "../lib/station-devices";
 
 // ── Refresh-token helpers ────────────────────────────────────────────────────
 
@@ -117,24 +118,17 @@ router.post("/auth/station-login", async (req, res) => {
       )
       .limit(1);
 
-    if (!existingDevice[0]) {
+    const connectedDeviceIds = await getConnectedStationDeviceIds(safeStation.id);
+    if (!connectedDeviceIds.has(deviceId)) {
       const maxDevices = await getMaxDevices(safeStation.id);
-      const activeDevices = await db
-        .select()
-        .from(stationDevicesTable)
-        .where(
-          and(
-            eq(stationDevicesTable.stationId, safeStation.id),
-            eq(stationDevicesTable.isActive, true),
-          ),
-        );
-
-      if (activeDevices.length >= maxDevices) {
+      if (connectedDeviceIds.size >= maxDevices) {
         return res.status(403).json({
           error: `Maximum ${maxDevices} device${maxDevices !== 1 ? "s" : ""} allowed for this station.`,
         });
       }
+    }
 
+    if (!existingDevice[0]) {
       await db.insert(stationDevicesTable).values({
         stationId: safeStation.id,
         deviceId,
@@ -215,7 +209,17 @@ router.post("/auth/station-refresh", async (req, res) => {
 
   const session = sessions[0];
 
-  if (!session || session.isRevoked || session.expiresAt < new Date()) {
+  if (!session) {
+    return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
+  }
+  if (session.isRevoked || session.expiresAt < new Date()) {
+    if (!session.isRevoked) {
+      await db
+        .update(stationSessionsTable)
+        .set({ isRevoked: true })
+        .where(eq(stationSessionsTable.id, session.id));
+    }
+    await deactivateStationDevice(session.stationId, session.deviceId);
     return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
   }
 
@@ -258,10 +262,22 @@ router.post("/auth/station-logout", async (req, res) => {
 
   if (refreshToken) {
     const tokenHash = hashToken(refreshToken);
-    await db
-      .update(stationSessionsTable)
-      .set({ isRevoked: true })
-      .where(eq(stationSessionsTable.refreshTokenHash, tokenHash));
+    const [session] = await db
+      .select({
+        id: stationSessionsTable.id,
+        stationId: stationSessionsTable.stationId,
+        deviceId: stationSessionsTable.deviceId,
+      })
+      .from(stationSessionsTable)
+      .where(eq(stationSessionsTable.refreshTokenHash, tokenHash))
+      .limit(1);
+    if (session) {
+      await db
+        .update(stationSessionsTable)
+        .set({ isRevoked: true })
+        .where(eq(stationSessionsTable.id, session.id));
+      await deactivateStationDevice(session.stationId, session.deviceId);
+    }
   }
 
   return res.json({ ok: true });

@@ -19,6 +19,7 @@ import { verifyMasterPassword } from "../lib/seed-admin";
 import { createAdminSession, revokeAdminSessions } from "../lib/admin-sessions";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import { SUBACCOUNT_ADMIN_PERMISSIONS } from "../lib/jwt";
+import { getConnectedStationDeviceIds } from "../lib/station-devices";
 
 const router = Router();
 
@@ -247,6 +248,7 @@ router.get("/admin/devices", async (req, res) => {
     const sess = sessionMap.get(`${d.stationId}:${d.deviceId}`);
     return {
       ...d,
+      isActive: d.isActive && !!sess,
       hasActiveSession: !!sess,
       sessionLastUsed: sess?.lastUsedAt ?? null,
     };
@@ -548,11 +550,8 @@ router.get("/admin/station-settings", async (_req, res) => {
   const settings = await Promise.all(
     stations.map(async (s) => {
       const cfg = await getOrCreateStationSettings(s.id);
-      const activeDevices = await db
-        .select()
-        .from(stationDevicesTable)
-        .where(and(eq(stationDevicesTable.stationId, s.id), eq(stationDevicesTable.isActive, true)));
-      return { ...cfg, stationName: s.name, activeDeviceCount: activeDevices.length };
+      const connectedDeviceIds = await getConnectedStationDeviceIds(s.id);
+      return { ...cfg, stationName: s.name, activeDeviceCount: connectedDeviceIds.size };
     }),
   );
   return res.json(settings);

@@ -151,7 +151,7 @@ export default function DevicesPage() {
     return `${Math.floor(h / 24)}d ago`;
   }
 
-  const activeDevices = devices.filter((d) => d.isActive);
+  const connectedDeviceCount = devices.filter((d) => d.isActive && d.hasActiveSession).length;
 
   return (
     <Layout>
@@ -203,8 +203,11 @@ export default function DevicesPage() {
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
               <Smartphone className="w-5 h-5 text-primary" />
-              Active Devices ({activeDevices.length})
+              Devices
             </h2>
+            <span className="text-sm font-semibold text-muted-foreground">
+              Connected now: {connectedDeviceCount}
+            </span>
           </div>
 
           {loading ? (
@@ -331,7 +334,7 @@ export default function DevicesPage() {
                     <div>
                       <p className="font-semibold text-foreground text-sm">{s.stationName}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        {s.activeDeviceCount} / {s.maxDevices} devices active
+                        {s.activeDeviceCount} / {s.maxDevices} devices connected
                       </p>
                     </div>
                     <div className="flex items-center gap-2">
