@@ -9,7 +9,7 @@ import {
 } from "../lib/cutoff";
 import fs from "fs";
 import path from "path";
-import { db, stationsTable, customersTable, transactionsTable, earnApprovalsTable, staffTable, customerNameEditsTable, auditLogTable, deletedCustomersTable } from "@workspace/db";
+import { db, stationsTable, customersTable, transactionsTable, earnApprovalsTable, staffTable, customerNameEditsTable, auditLogTable, deletedCustomersTable, stationSettingsTable } from "@workspace/db";
 import { verifyAdminToken } from "../lib/jwt";
 import {
   AdminVerifyPasswordBody,
@@ -198,9 +198,16 @@ router.get("/admin/analytics", async (req, res) => {
     stationId: number;
     stationName: string;
     lifetimePointsIssued: number;
+    pointsPrice: number;
     data: typeof series;
   }[] = [];
   if (!stationId) {
+    const pointsPrices = await db.select({
+      stationId: stationSettingsTable.stationId,
+      pointsPrice: stationSettingsTable.pointsPrice,
+    }).from(stationSettingsTable);
+    const pointsPriceByStation = new Map(pointsPrices.map(setting => [setting.stationId, Number(setting.pointsPrice)]));
+
     const lifetimeEarnRows = await db
       .select({
         stationId: transactionsTable.stationId,
@@ -294,6 +301,7 @@ router.get("/admin/analytics", async (req, res) => {
       stationId: st.id,
       stationName: st.name,
       lifetimePointsIssued: truncatePoints(lifetimePointsByStation.get(st.id) ?? 0),
+      pointsPrice: pointsPriceByStation.get(st.id) ?? 0,
       data: [...(stDataMap.get(st.id)?.values() ?? [])].sort((a, b) => a.period.localeCompare(b.period)),
     }));
   }

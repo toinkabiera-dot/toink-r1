@@ -127,6 +127,7 @@ export const stationSettingsTable = pgTable("station_settings", {
   id: serial("id").primaryKey(),
   stationId: integer("station_id").references(() => stationsTable.id, { onDelete: "cascade" }).notNull().unique(),
   maxDevices: integer("max_devices").default(3).notNull(),
+  pointsPrice: real("points_price").default(0).notNull(),
 });
 
 export type StationSettings = typeof stationSettingsTable.$inferSelect;

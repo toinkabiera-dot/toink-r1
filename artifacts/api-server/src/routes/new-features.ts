@@ -311,6 +311,25 @@ router.get("/admin/stations/:stationId/device-settings", async (req, res) => {
   return res.json(settings);
 });
 
+router.put("/admin/stations/:stationId/points-price", requireAdminAuth, async (req, res) => {
+  const stationId = Number(req.params.stationId);
+  const pointsPrice = req.body?.pointsPrice;
+  if (!Number.isInteger(stationId) || stationId <= 0) {
+    return res.status(400).json({ error: "Invalid stationId" });
+  }
+  if (typeof pointsPrice !== "number" || !Number.isFinite(pointsPrice) || pointsPrice < 0) {
+    return res.status(400).json({ error: "pointsPrice must be a non-negative number" });
+  }
+
+  await getOrCreateStationSettings(stationId);
+  const [updated] = await db.update(stationSettingsTable)
+    .set({ pointsPrice })
+    .where(eq(stationSettingsTable.stationId, stationId))
+    .returning({ stationId: stationSettingsTable.stationId, pointsPrice: stationSettingsTable.pointsPrice });
+  if (!updated) return res.status(404).json({ error: "Station settings not found" });
+  return res.json(updated);
+});
+
 router.put("/admin/stations/:stationId/device-settings", async (req, res) => {
   const stationId = parseInt(req.params.stationId);
   if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });

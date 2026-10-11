@@ -89,6 +89,9 @@ function SummaryCard({
 // ─── Main component ───────────────────────────────────────────────────────────
 export default function Analytics() {
   const [selectedStationId, setSelectedStationId] = useState<number | undefined>(undefined);
+  const [pointsPriceEdits, setPointsPriceEdits] = useState<Record<number, string>>({});
+  const [savingPointsPrice, setSavingPointsPrice] = useState<number | null>(null);
+  const [pointsPriceFeedback, setPointsPriceFeedback] = useState<{ stationId: number; message: string; error?: boolean } | null>(null);
   const [stationDropOpen, setStationDropOpen] = useState(false);
   const [periodMenuOpen, setPeriodMenuOpen] = useState(false);
   const stationTriggerRef = useRef<HTMLButtonElement>(null);
@@ -171,6 +174,36 @@ export default function Analytics() {
       staleTime: 0,
     },
   });
+
+  async function savePointsPrice(stationId: number, currentPrice: number) {
+    const pointsPrice = Number(pointsPriceEdits[stationId] ?? currentPrice);
+    if (!Number.isFinite(pointsPrice) || pointsPrice < 0) {
+      setPointsPriceFeedback({ stationId, message: "Enter a valid price of 0 or more.", error: true });
+      return;
+    }
+
+    setSavingPointsPrice(stationId);
+    setPointsPriceFeedback(null);
+    try {
+      const response = await fetch(`/api/admin/stations/${stationId}/points-price`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pointsPrice }),
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error ?? "Could not save points price.");
+      setPointsPriceEdits(previous => ({ ...previous, [stationId]: String(result.pointsPrice) }));
+      setPointsPriceFeedback({ stationId, message: "Saved" });
+    } catch (error) {
+      setPointsPriceFeedback({
+        stationId,
+        message: error instanceof Error ? error.message : "Could not save points price.",
+        error: true,
+      });
+    } finally {
+      setSavingPointsPrice(null);
+    }
+  }
 
   const chartData = useMemo(() => {
     if (!data?.series?.length) return [];
@@ -622,9 +655,37 @@ export default function Analytics() {
                       </p>
                     </div>
                     <div className="neumorphic-inset rounded-xl p-3">
-                      <p className="text-xs text-muted-foreground font-semibold">Points price 
-</p>
-                      <p className="text-base font-black text-emerald-600">{fmtPts(stSummary.totalPointsIssued)}</p>
+                      <p className="text-xs text-muted-foreground font-semibold">Points price</p>
+                      <div className="mt-1 flex items-center gap-2">
+                        <input
+                          aria-label={`Points price for ${st.stationName}`}
+                          type="number"
+                          min="0"
+                          step="any"
+                          value={pointsPriceEdits[st.stationId] ?? String(st.pointsPrice)}
+                          onChange={event => setPointsPriceEdits(previous => ({ ...previous, [st.stationId]: event.target.value }))}
+                          onKeyDown={event => {
+                            if (event.key === "Enter") {
+                              event.preventDefault();
+                              void savePointsPrice(st.stationId, st.pointsPrice);
+                            }
+                          }}
+                          className="w-full min-w-0 bg-transparent text-base font-black text-emerald-600 outline-none"
+                        />
+                        <button
+                          type="button"
+                          disabled={savingPointsPrice === st.stationId}
+                          onClick={() => void savePointsPrice(st.stationId, st.pointsPrice)}
+                          className="shrink-0 rounded-md px-2 py-1 text-[10px] font-bold text-primary disabled:opacity-50"
+                        >
+                          {savingPointsPrice === st.stationId ? "Saving…" : "Save"}
+                        </button>
+                      </div>
+                      {pointsPriceFeedback?.stationId === st.stationId && (
+                        <p className={`mt-1 text-[10px] ${pointsPriceFeedback.error ? "text-red-600" : "text-muted-foreground"}`}>
+                          {pointsPriceFeedback.message}
+                        </p>
+                      )}
                     </div>
                     <div className="neumorphic-inset rounded-xl p-3">
                       <p className="text-xs text-muted-foreground font-semibold">Pts Redeemed</p>

@@ -1052,6 +1052,31 @@ paths:
               schema:
                 $ref: "#/components/schemas/AnalyticsResponse"
 
+  /admin/stations/{stationId}/points-price:
+    put:
+      operationId: updateStationPointsPrice
+      tags: [admin]
+      summary: Update the station's editable points price
+      parameters:
+        - name: stationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PointsPriceUpdate"
+      responses:
+        "200":
+          description: Updated station points price
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PointsPrice"
+
   /admin/analytics/fuel-points-calendar:
     get:
       operationId: getAdminFuelPointsCalendar
@@ -1922,7 +1947,7 @@ components:
 
     AnalyticsStationSeries:
       type: object
-      required: [stationId, stationName, data, lifetimePointsIssued]
+      required: [stationId, stationName, data, lifetimePointsIssued, pointsPrice]
       properties:
         stationId:
           type: integer
@@ -1931,10 +1956,30 @@ components:
         lifetimePointsIssued:
           type: number
           description: Gross points credited to this station across all time, including recorded imports and positive admin adjustments
+        pointsPrice:
+          type: number
+          description: Editable non-negative points price configured for this station
         data:
           type: array
           items:
             $ref: "#/components/schemas/AnalyticsDataPoint"
+
+    PointsPriceUpdate:
+      type: object
+      required: [pointsPrice]
+      properties:
+        pointsPrice:
+          type: number
+          minimum: 0
+
+    PointsPrice:
+      type: object
+      required: [stationId, pointsPrice]
+      properties:
+        stationId:
+          type: integer
+        pointsPrice:
+          type: number
 
     AnalyticsStationMeta:
       type: object
