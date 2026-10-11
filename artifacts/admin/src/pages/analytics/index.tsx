@@ -622,7 +622,8 @@ export default function Analytics() {
                       </p>
                     </div>
                     <div className="neumorphic-inset rounded-xl p-3">
-                      <p className="text-xs text-muted-foreground font-semibold">Net Points</p>
+                      <p className="text-xs text-muted-foreground font-semibold">Points price 
+</p>
                       <p className="text-base font-black text-emerald-600">{fmtPts(stSummary.totalPointsIssued)}</p>
                     </div>
                     <div className="neumorphic-inset rounded-xl p-3">
