@@ -1228,7 +1228,10 @@ router.get("/admin/stations/summary", async (_req, res) => {
       const [txTodayRow] = await db
         .select({ count: sql<number>`count(*)::int` })
         .from(transactionsTable)
-        .where(gte(transactionsTable.createdAt, todayStart));
+        .where(and(
+          eq(transactionsTable.stationId, station.id),
+          gte(transactionsTable.createdAt, todayStart),
+        ));
 
       const topCustomers = await db
         .select()
