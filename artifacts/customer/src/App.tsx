@@ -663,7 +663,7 @@ function RewardsTab() {
       )}
 
       {/* ── Full-screen image lightbox ── */}
-      {zoomedImg && (
+      {zoomedImg && createPortal((
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center"
           style={{ backgroundColor: 'rgba(0,0,0,0.97)', animation: 'fadeInLightbox 0.2s ease' }}
@@ -697,7 +697,7 @@ function RewardsTab() {
             <p className="text-primary font-bold text-sm">{zoomedImg.pts.toLocaleString()} pts · Redeem at any R1 station</p>
           </div>
         </div>
-      )}
+      ), document.body)}
     </div>
   );
 }
