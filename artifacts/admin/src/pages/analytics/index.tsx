@@ -3,6 +3,7 @@ import { useState, useMemo, useEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { Layout } from "@/components/layout";
 import { TradingPerformanceChart } from "@/components/TradingPerformanceChart";
+import { getAdminAccessToken } from "@/lib/auth";
 import { useGetAdminAnalytics, useGetAdminFuelPointsCalendar } from "@workspace/api-client-react";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
 import { formatPoints } from "@/lib/points";
@@ -185,9 +186,14 @@ export default function Analytics() {
     setSavingPointsPrice(stationId);
     setPointsPriceFeedback(null);
     try {
+      const token = await getAdminAccessToken();
+      if (!token) throw new Error("Your admin session expired. Please sign in again.");
       const response = await fetch(`/api/admin/stations/${stationId}/points-price`, {
         method: "PUT",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
         body: JSON.stringify({ pointsPrice }),
       });
       const result = await response.json();
