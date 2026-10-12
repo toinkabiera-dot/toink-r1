@@ -8,6 +8,7 @@ import { ArrowLeft, Home, Gift, Info, UserPlus, RefreshCw, Fuel, Truck, Sparkles
 import './index.css';
 import MessengerBanner from '@/components/MessengerBanner';
 import CustomerPostsFeed from '@/components/CustomerPostsFeed';
+import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { LegalFooter } from '@/components/LegalFooter';
 import { isPublicInfoPageId, LegalInfoPage, type PublicInfoPageId } from '@/components/LegalInfoPage';
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -539,7 +540,7 @@ function RewardsTab() {
       </div>
 
       {loading ? (
-        <div className="flex justify-center py-10"><Spinner /></div>
+        <LoadingSkeleton label="Rewards" />
       ) : rewards.length === 0 ? (
         <div className="neumorphic py-14 flex flex-col items-center gap-3 text-muted-foreground">
           <Gift className="h-10 w-10 text-primary/60" aria-hidden="true" />
@@ -714,7 +715,7 @@ function MechanicsTab() {
         </p>
 
         {loading ? (
-          <div className="flex justify-center py-4"><Spinner /></div>
+          <LoadingSkeleton label="Mechanics" />
         ) : (
           <div className="space-y-2">
             {fuelInfo.map(({ key, label, icon: FuelIcon, color, iconColor }) => (

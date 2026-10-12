@@ -7,6 +7,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import NotFound from "@/pages/not-found";
 import { NotificationCenter } from "@/components/NotificationCenter";
 import { ApkUpdatePrompt } from "@/components/ApkUpdatePrompt";
+import { QueryLoadingTimeoutNotice } from "@/components/QueryLoadingTimeoutNotice";
 import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
 import Stations from "@/pages/stations/index";
@@ -122,6 +123,13 @@ function Router() {
 
 function App() {
   const [sessionReady, setSessionReady] = useState(false);
+  const [sessionTimedOut, setSessionTimedOut] = useState(false);
+
+  useEffect(() => {
+    if (sessionReady) return;
+    const timeout = window.setTimeout(() => setSessionTimedOut(true), 15_000);
+    return () => window.clearTimeout(timeout);
+  }, [sessionReady]);
 
   useEffect(() => {
     let cancelled = false;
@@ -166,10 +174,31 @@ function App() {
               <ApkUpdatePrompt />
             </>
           ) : (
-            <div className="min-h-screen flex items-center justify-center bg-background text-sm text-muted-foreground">
-              Checking admin session…
+            <div className="min-h-screen bg-background px-5 py-10" role="status" aria-busy={!sessionTimedOut}>
+              <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
+                {sessionTimedOut ? (
+                  <div className="neumorphic rounded-2xl p-6 text-center">
+                    <p className="font-semibold text-foreground">Admin sign-in is taking longer than expected.</p>
+                    <p className="mt-2 text-sm text-muted-foreground">Check your connection, then retry.</p>
+                    <button
+                      type="button"
+                      onClick={() => window.location.reload()}
+                      className="mt-4 rounded-full bg-primary px-5 py-2 text-sm font-bold text-white"
+                    >
+                      Retry
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <p className="text-sm text-muted-foreground">Checking admin session…</p>
+                    <div className="h-20 animate-pulse rounded-2xl bg-muted" />
+                    <div className="h-40 animate-pulse rounded-2xl bg-muted" />
+                  </>
+                )}
+              </div>
             </div>
           )}
+          <QueryLoadingTimeoutNotice />
         </WouterRouter>
         <Toaster />
       </TooltipProvider>

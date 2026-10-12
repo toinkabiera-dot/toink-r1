@@ -73,6 +73,8 @@ export default function CustomerPostsFeed() {
   const [visitorId] = useState(getVisitorId);
   const [posts, setPosts] = useState<FeedPost[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadTimedOut, setLoadTimedOut] = useState(false);
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const [loadError, setLoadError] = useState("");
   const [actionError, setActionError] = useState("");
   const [activeCommentPost, setActiveCommentPost] = useState<number | null>(null);
@@ -85,6 +87,8 @@ export default function CustomerPostsFeed() {
 
   async function loadPosts() {
     setLoading(true);
+    setLoadTimedOut(false);
+    setLoadAttempt((attempt) => attempt + 1);
     setLoadError("");
     try {
       const response = await fetch(
@@ -104,6 +108,15 @@ export default function CustomerPostsFeed() {
   useEffect(() => {
     void loadPosts();
   }, [visitorId]);
+
+  useEffect(() => {
+    if (!loading) {
+      setLoadTimedOut(false);
+      return;
+    }
+    const timeout = window.setTimeout(() => setLoadTimedOut(true), 15_000);
+    return () => window.clearTimeout(timeout);
+  }, [loading, loadAttempt]);
 
   useEffect(() => {
     const sharedPostId = new URLSearchParams(window.location.search).get("post");
@@ -260,10 +273,23 @@ export default function CustomerPostsFeed() {
           </button>
         </div>
       )}
-      {loading && (
-        <div className="neumorphic rounded-2xl p-6 flex items-center justify-center gap-2 text-sm text-muted-foreground">
-          <Loader2 className="w-4 h-4 animate-spin" />
-          Loading posts…
+      {loading && loadTimedOut && (
+        <div className="neumorphic rounded-2xl p-5 text-center space-y-2" role="alert">
+          <p className="text-sm font-semibold text-foreground">Posts are taking longer than expected to load.</p>
+          <p className="text-sm text-muted-foreground">Check your connection, then retry.</p>
+          <button
+            type="button"
+            onClick={() => void loadPosts()}
+            className="text-sm font-semibold text-primary underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      {loading && !loadTimedOut && (
+        <div className="space-y-3" role="status" aria-label="Loading posts">
+          <div className="neumorphic h-44 animate-pulse rounded-2xl" />
+          <div className="neumorphic h-44 animate-pulse rounded-2xl" />
         </div>
       )}
       {!loading && !loadError && posts.length === 0 && (

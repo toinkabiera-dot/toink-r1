@@ -7,6 +7,7 @@ import { Layout } from "@/components/Layout";
 import NotFound from "@/pages/not-found";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
 import { getStationAccessToken } from "@/lib/session";
+import { QueryLoadingTimeoutNotice } from "@/components/QueryLoadingTimeoutNotice";
 
 import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
@@ -64,6 +65,7 @@ function App() {
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <Router />
+          <QueryLoadingTimeoutNotice />
         </WouterRouter>
         <Toaster />
       </TooltipProvider>
