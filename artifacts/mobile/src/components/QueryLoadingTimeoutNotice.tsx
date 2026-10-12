@@ -46,12 +46,14 @@ export function QueryLoadingTimeoutNotice() {
   if (isOnline && !timedOut) return null;
 
   return (
-    <div className="fixed inset-x-3 bottom-4 z-[120] mx-auto max-w-lg rounded-2xl border border-amber-300 bg-background p-4 text-center shadow-xl" role="alert">
+    <div className="fixed inset-x-3 top-3 z-[120] mx-auto max-w-lg rounded-2xl border border-amber-300 bg-background p-4 text-center shadow-xl" role="alert">
       <p className="font-semibold text-foreground">
         {isOnline ? "Data is taking longer than expected to load." : "No internet connection."}
       </p>
       <p className="mt-1 text-sm text-muted-foreground">
-        {isOnline ? "Check your connection, then retry." : "Reconnect to the internet to load app data."}
+        {isOnline
+          ? "Check your connection, then retry."
+          : "Fuel Level shifts can be saved offline and sync when reconnected. Other live data needs internet."}
       </p>
       <button
         type="button"
