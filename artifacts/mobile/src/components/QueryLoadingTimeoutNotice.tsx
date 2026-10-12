@@ -6,8 +6,12 @@ const LOADING_TIMEOUT_MS = 15_000;
 export function QueryLoadingTimeoutNotice() {
   const queryClient = useQueryClient();
   const [timedOut, setTimedOut] = useState(false);
+  const [isOnline, setIsOnline] = useState(() => navigator.onLine);
 
   useEffect(() => {
+    const updateOnlineStatus = () => setIsOnline(navigator.onLine);
+    window.addEventListener("online", updateOnlineStatus);
+    window.addEventListener("offline", updateOnlineStatus);
     const startedAt = new Map<string, number>();
     const checkPendingQueries = () => {
       const now = Date.now();
@@ -34,21 +38,28 @@ export function QueryLoadingTimeoutNotice() {
     return () => {
       unsubscribe();
       window.clearInterval(interval);
+      window.removeEventListener("online", updateOnlineStatus);
+      window.removeEventListener("offline", updateOnlineStatus);
     };
   }, [queryClient]);
 
-  if (!timedOut) return null;
+  if (isOnline && !timedOut) return null;
 
   return (
     <div className="fixed inset-x-3 bottom-4 z-[120] mx-auto max-w-lg rounded-2xl border border-amber-300 bg-background p-4 text-center shadow-xl" role="alert">
-      <p className="font-semibold text-foreground">Data is taking longer than expected to load.</p>
-      <p className="mt-1 text-sm text-muted-foreground">Check your connection, then retry.</p>
+      <p className="font-semibold text-foreground">
+        {isOnline ? "Data is taking longer than expected to load." : "No internet connection."}
+      </p>
+      <p className="mt-1 text-sm text-muted-foreground">
+        {isOnline ? "Check your connection, then retry." : "Reconnect to the internet to load app data."}
+      </p>
       <button
         type="button"
         onClick={() => window.location.reload()}
+        disabled={!isOnline}
         className="mt-3 rounded-full bg-primary px-5 py-2 text-sm font-bold text-white"
       >
-        Retry
+        {isOnline ? "Retry" : "Waiting for connection"}
       </button>
     </div>
   );

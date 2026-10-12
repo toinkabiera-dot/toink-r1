@@ -9,6 +9,7 @@ import './index.css';
 import MessengerBanner from '@/components/MessengerBanner';
 import CustomerPostsFeed from '@/components/CustomerPostsFeed';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
+import { OfflineNotice } from '@/components/OfflineNotice';
 import { LegalFooter } from '@/components/LegalFooter';
 import { isPublicInfoPageId, LegalInfoPage, type PublicInfoPageId } from '@/components/LegalInfoPage';
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -985,6 +986,7 @@ export default function App() {
   if (infoPage) {
     return (
       <div className="customer-shell min-h-[100dvh] flex flex-col bg-background relative">
+        <OfflineNotice />
         <aside className="desktop-rail" aria-label="Customer portal navigation">
           <div className="flex items-center gap-3 px-3 mb-10">
             <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="h-11 w-11 object-contain" />
@@ -1043,6 +1045,7 @@ export default function App() {
 
   return (
     <div className="customer-shell min-h-[100dvh] flex flex-col bg-background relative">
+      <OfflineNotice />
       <aside className="desktop-rail" aria-label="Customer portal navigation">
         <div className="flex items-center gap-3 px-3 mb-10">
           <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="h-11 w-11 object-contain" />
