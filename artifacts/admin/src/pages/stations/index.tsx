@@ -379,7 +379,7 @@ export default function Stations() {
       </Dialog>
       {/* Edit Dialog */}
       <Dialog open={isEditOpen} onOpenChange={setIsEditOpen}>
-        <DialogContent className="neumorphic !left-1/2 !top-1/2 !-translate-x-1/2 !-translate-y-1/2 max-h-[calc(100vh-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto border-none sm:max-w-[425px]">
+        <DialogContent centered className="neumorphic border-none sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Edit Station</DialogTitle>
           </DialogHeader>

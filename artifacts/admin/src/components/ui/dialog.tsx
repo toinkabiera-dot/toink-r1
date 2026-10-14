@@ -52,6 +52,7 @@ const DialogContent = React.forwardRef<
         placeItems: "center",
         overflowY: "auto",
         padding: "1rem",
+        pointerEvents: "none",
         backgroundColor: "transparent",
         border: "none",
         boxShadow: "none",
@@ -61,7 +62,7 @@ const DialogContent = React.forwardRef<
     >
       {centered ? (
         <div className={cn(
-          "neumorphic relative max-h-[calc(100vh-2rem)] max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto border bg-background p-6 shadow-lg sm:rounded-lg",
+          "neumorphic pointer-events-auto relative max-h-[calc(100vh-2rem)] max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto border bg-background p-6 shadow-lg sm:rounded-lg",
           className
         )}>
           {children}
