@@ -5,6 +5,7 @@ import { Layout } from "@/components/layout";
 import { TradingPerformanceChart } from "@/components/TradingPerformanceChart";
 import { getAdminAccessToken } from "@/lib/auth";
 import { useGetAdminAnalytics, useGetAdminFuelPointsCalendar } from "@workspace/api-client-react";
+import { useLocation } from "wouter";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
 import { formatPoints } from "@/lib/points";
 import * as XLSX from "xlsx";
@@ -101,6 +102,7 @@ function SummaryCard({
 
 // ─── Main component ───────────────────────────────────────────────────────────
 export default function Analytics() {
+  const [, setLocation] = useLocation();
   const [selectedStationId, setSelectedStationId] = useState<number | undefined>(undefined);
   const [chartMonth, setChartMonth] = useState(philippinesCalendarMonth);
   const [pointsPriceEdits, setPointsPriceEdits] = useState<Record<number, string>>({});
@@ -609,7 +611,11 @@ export default function Analytics() {
         {/* ── Summary Cards ─────────────────────────────────────────────── */}
         <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
           {summaryCards.map(card => (
-            <SummaryCard key={card.label} {...card} />
+            <SummaryCard
+              key={card.label}
+              {...card}
+              onClick={card.label === "Points Redeemed" ? () => setLocation("/transactions?type=redeem") : undefined}
+            />
           ))}
         </div>
 
