@@ -107,7 +107,7 @@ function SummaryCard({
   if (flipLogo) {
     return (
       <div
-        className="relative min-h-[124px] cursor-pointer [perspective:1000px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+        className="relative h-[132px] cursor-pointer [perspective:1000px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
         onClick={activate}
         role="button"
         tabIndex={0}
@@ -117,7 +117,7 @@ function SummaryCard({
         onKeyDown={onKeyDown}
       >
         <div
-          className="relative min-h-[124px] h-full transition-transform duration-700 ease-in-out motion-reduce:transition-none"
+          className="relative h-full transition-transform duration-700 ease-in-out motion-reduce:transition-none"
           style={{
             transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
             transformStyle: "preserve-3d",
@@ -148,7 +148,7 @@ function SummaryCard({
 
   return (
     <div
-      className={`neumorphic p-5 flex items-center gap-4 ${onClick ? "cursor-pointer hover:shadow-lg transition-shadow" : ""}`}
+      className={`neumorphic h-[132px] p-5 flex items-center gap-4 ${onClick ? "cursor-pointer hover:shadow-lg transition-shadow" : ""}`}
       onClick={onClick}
       role={isInteractive ? "button" : undefined}
       tabIndex={isInteractive ? 0 : undefined}
