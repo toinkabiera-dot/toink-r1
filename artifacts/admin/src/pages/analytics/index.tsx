@@ -75,24 +75,24 @@ function fmtPeriod(isoStr: string, gran: string): string {
 
 // ─── Summary Card ─────────────────────────────────────────────────────────────
 function SummaryCard({
-  label, value, sub, icon: Icon, color, onClick, flipLogo,
+  label, value, sub, icon: Icon, color, onClick,
 }: {
   label: string; value: string; sub?: string;
-  icon: React.ElementType; color: string; onClick?: () => void; flipLogo?: string;
+  icon: React.ElementType; color: string; onClick?: () => void;
 }) {
-  const [flipped, setFlipped] = useState(false);
-  const isInteractive = Boolean(onClick || flipLogo);
-  const activate = () => {
-    if (onClick) onClick();
-    else if (flipLogo) setFlipped(current => !current);
-  };
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (!isInteractive || (event.key !== "Enter" && event.key !== " ")) return;
+    if (!onClick || (event.key !== "Enter" && event.key !== " ")) return;
     event.preventDefault();
-    activate();
+    onClick();
   };
-  const content = (
-    <>
+  return (
+    <div
+      className={`neumorphic h-[132px] w-full p-5 flex items-center gap-4 ${onClick ? "cursor-pointer hover:shadow-lg transition-shadow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary" : ""}`}
+      onClick={onClick}
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onKeyDown}
+    >
       <div className="w-12 h-12 rounded-2xl neumorphic-inset flex items-center justify-center shrink-0" style={{ color }}>
         <Icon className="w-6 h-6" />
       </div>
@@ -101,60 +101,6 @@ function SummaryCard({
         <p className="text-2xl font-black text-foreground leading-tight truncate">{value}</p>
         {sub && <p className="text-xs text-muted-foreground font-medium">{sub}</p>}
       </div>
-    </>
-  );
-
-  if (flipLogo) {
-    return (
-      <div
-        className="relative h-[132px] cursor-pointer [perspective:1000px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
-        onClick={activate}
-        role="button"
-        tabIndex={0}
-        aria-pressed={flipped}
-        aria-label={flipped ? "Show total liters sold" : "Show R1 logo"}
-        title={flipped ? "Click to show liters sold" : "Click to flip and show the R1 logo"}
-        onKeyDown={onKeyDown}
-      >
-        <div
-          className="relative h-full transition-transform duration-700 ease-in-out motion-reduce:transition-none"
-          style={{
-            transform: flipped ? "rotateY(180deg)" : "rotateY(0deg)",
-            transformStyle: "preserve-3d",
-          }}
-        >
-          <div
-            className="absolute inset-0 neumorphic p-5 flex items-center gap-4"
-            style={{ backfaceVisibility: "hidden", WebkitBackfaceVisibility: "hidden" }}
-            aria-hidden={flipped}
-          >
-            {content}
-          </div>
-          <div
-            className="absolute inset-0 neumorphic flex items-center justify-center p-5"
-            style={{
-              transform: "rotateY(180deg)",
-              backfaceVisibility: "hidden",
-              WebkitBackfaceVisibility: "hidden",
-            }}
-            aria-hidden={!flipped}
-          >
-            <img src={flipLogo} alt="" className="h-[84px] max-w-[90%] object-contain" />
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div
-      className={`neumorphic h-[132px] p-5 flex items-center gap-4 ${onClick ? "cursor-pointer hover:shadow-lg transition-shadow" : ""}`}
-      onClick={onClick}
-      role={isInteractive ? "button" : undefined}
-      tabIndex={isInteractive ? 0 : undefined}
-      onKeyDown={onKeyDown}
-    >
-      {content}
     </div>
   );
 }
@@ -673,7 +619,6 @@ export default function Analytics() {
             <SummaryCard
               key={card.label}
               {...card}
-              flipLogo={card.label === "Total Liters Sold" ? `${import.meta.env.BASE_URL}r1-logo.png` : undefined}
               onClick={card.label === "Points Redeemed" ? () => setLocation("/transactions?type=redeem") : undefined}
             />
           ))}
