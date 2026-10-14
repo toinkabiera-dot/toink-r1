@@ -1,9 +1,9 @@
 ---
-name: Analytics gross earned-points card
-description: The Admin Analytics summary card reports gross earned points, while the performance chart remains net.
+name: Analytics points-given metrics
+description: Admin Analytics distinguishes gross earned points, all-station monthly points given, and net station metrics.
 ---
 
-The Admin Analytics summary card labeled “Points Earned” is gross earned points for the selected station and date range. It excludes redemptions and admin adjustments. The performance chart and station breakdowns remain net points.
+The Admin Analytics summary card labeled “Points Earned” is gross earned transaction points for the selected station and date range. It excludes redemptions and admin adjustments. The all-station monthly performance chart is cumulative gross points given: earn transactions plus recorded imports and positive admin adjustments, without subtracting redemptions. Per-station period breakdowns remain net points.
 
 The first metric in each per-station Analytics card is lifetime gross points credited to that station: earned transaction points, positive admin adjustments, and Excel-import points recorded by station. Redemptions do not reduce it. Excel imports made before import totals were recorded need a verified baseline to be included.
 
@@ -11,6 +11,6 @@ The per-station Reward Pesos metric is calculated as (lifetime points given minu
 
 The per-station “Pts Redeemed · All Time” value sums every redeem transaction attributed to that station from the beginning, independently of the selected analytics date range.
 
-**Why:** The user asked the summary card to show earned points only; redemption totals are available in a separate card.
+**Why:** The user distinguishes gross points earned, gross points given, and net point movement. The chart should show all-station points issued by month, while other net metrics retain their existing meanings.
 
-**How to apply:** Preserve the gross-versus-net distinction if editing Analytics metrics, labels, or chart behavior. Keep each label explicit so the card is not mistaken for net balance movement; preserve station attribution for import credits and redemptions, calculate Reward Pesos from lifetime net points using the station’s own Points price, and keep all-time station totals independent of date filters.
+**How to apply:** Preserve the gross-versus-net distinction if editing Analytics metrics, labels, or chart behavior. Keep each label explicit; preserve station attribution for imports and redemptions, calculate Reward Pesos from lifetime net points using the station’s own Points price, and keep all-time station totals independent of date filters.

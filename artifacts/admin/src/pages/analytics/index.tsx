@@ -42,6 +42,18 @@ function formatCalendarMonth(value: string): string {
     timeZone: "UTC",
   });
 }
+function shiftCalendarMonth(value: string, offset: number): string {
+  const [year, month] = value.split("-").map(Number);
+  const shifted = new Date(Date.UTC(year, month - 1 + offset, 1));
+  return `${shifted.getUTCFullYear()}-${String(shifted.getUTCMonth() + 1).padStart(2, "0")}`;
+}
+function calendarMonthBounds(value: string): { from: string; to: string } {
+  const [year, month] = value.split("-").map(Number);
+  return {
+    from: new Date(Date.UTC(year, month - 1, 1)).toISOString().slice(0, 10),
+    to: new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10),
+  };
+}
 function formatCalendarDate(value: string): string {
   return new Date(`${value}T00:00:00Z`).toLocaleDateString("en-PH", {
     weekday: "short",
@@ -90,6 +102,7 @@ function SummaryCard({
 // ─── Main component ───────────────────────────────────────────────────────────
 export default function Analytics() {
   const [selectedStationId, setSelectedStationId] = useState<number | undefined>(undefined);
+  const [chartMonth, setChartMonth] = useState(philippinesCalendarMonth);
   const [pointsPriceEdits, setPointsPriceEdits] = useState<Record<number, string>>({});
   const [savingPointsPrice, setSavingPointsPrice] = useState<number | null>(null);
   const [pointsPriceFeedback, setPointsPriceFeedback] = useState<{ stationId: number; message: string; error?: boolean } | null>(null);
@@ -175,6 +188,22 @@ export default function Analytics() {
       staleTime: 0,
     },
   });
+  const chartMonthRange = useMemo(() => calendarMonthBounds(chartMonth), [chartMonth]);
+  const {
+    data: allStationsMonthData,
+    isLoading: isChartLoading,
+    error: chartError,
+  } = useGetAdminAnalytics({
+    ...chartMonthRange,
+    granularity: "day",
+  }, {
+    query: {
+      queryKey: ["admin-analytics-all-stations-month-chart", chartMonth],
+      refetchInterval: 20_000,
+      refetchOnWindowFocus: true,
+      staleTime: 0,
+    },
+  });
 
   async function savePointsPrice(stationId: number, currentPrice: number) {
     const pointsPrice = Number(pointsPriceEdits[stationId] ?? currentPrice);
@@ -212,30 +241,12 @@ export default function Analytics() {
   }
 
   const chartData = useMemo(() => {
-    if (!data?.series?.length) return [];
-    const byPeriod = new Map<string, Record<string, number>>();
-    data.series.forEach(pt => {
-      byPeriod.set(pt.period, {
-        totalSales: pt.totalSales,
-        totalPointsIssued: pt.totalPointsIssued,
-        totalPointsRedeemed: pt.totalPointsRedeemed,
-        newCustomers: pt.newCustomers,
-      });
-    });
-    if (!selectedStationId && data.stationSeries?.length) {
-      data.stationSeries.forEach(st => {
-        st.data.forEach(pt => {
-          if (!byPeriod.has(pt.period)) byPeriod.set(pt.period, { totalSales: 0, totalPointsIssued: 0, totalPointsRedeemed: 0, newCustomers: 0 });
-          const row = byPeriod.get(pt.period)!;
-          row[`st_${st.stationId}_sales`] = pt.totalSales;
-          row[`st_${st.stationId}_pts`] = pt.totalPointsIssued;
-        });
-      });
-    }
-    return [...byPeriod.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([period, vals]) => ({ period, label: fmtPeriod(period, granularity), ...vals }));
-  }, [data, selectedStationId, granularity]);
+    return (allStationsMonthData?.series ?? []).map(point => ({
+      period: point.period,
+      label: fmtPeriod(point.period, "day"),
+      totalPointsGiven: point.totalPointsGiven,
+    }));
+  }, [allStationsMonthData]);
 
   const stationList = scopeStations(data?.stationList ?? []);
   const selectedStation = stationList.find(s => s.id === selectedStationId);
@@ -603,30 +614,53 @@ export default function Analytics() {
         </div>
 
         {/* ── Main Chart ────────────────────────────────────────────────── */}
-        <div className="neumorphic p-6 rounded-3xl">
-          <div className="flex items-center justify-between mb-6">
+        <div className="neumorphic rounded-2xl p-4 sm:p-5">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="font-bold text-xl text-foreground">Performance Over Time</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {periodLabel} · {cutoffLabel}
-              </p>
+              <h2 className="font-bold text-lg text-foreground">All-Station Points Given</h2>
+              <p className="mt-0.5 text-xs text-muted-foreground">Gross points credited · redemptions not deducted</p>
             </div>
-            <div className="text-right">
-              <p className="text-xs font-bold text-emerald-600">Cumulative Net Points</p>
-              <p className="text-[10px] text-muted-foreground">Earn/add ↑ · redeem/minus ↓</p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setChartMonth(month => shiftCalendarMonth(month, -1))}
+                aria-label="Previous month"
+                title="Previous month"
+                className="grid h-9 w-9 place-items-center rounded-full border border-border/60 bg-background text-foreground shadow-sm transition hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <span className="min-w-[118px] text-center text-sm font-bold text-foreground">
+                {formatCalendarMonth(chartMonth)}
+              </span>
+              <button
+                type="button"
+                onClick={() => setChartMonth(month => shiftCalendarMonth(month, 1))}
+                disabled={chartMonth >= philippinesCalendarMonth()}
+                aria-label="Next month"
+                title="Next month"
+                className="grid h-9 w-9 place-items-center rounded-full border border-border/60 bg-background text-foreground shadow-sm transition hover:border-primary/40 hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
             </div>
           </div>
 
-          {isLoading ? (
-            <div className="h-80 flex items-center justify-center">
+          <div className="mb-2 flex items-center justify-between gap-3 text-[10px] text-muted-foreground">
+            <span>Monthly cumulative total</span>
+            <span>Click or tap the line for point totals</span>
+          </div>
+
+          {isChartLoading ? (
+            <div className="flex h-56 items-center justify-center">
               <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
             </div>
+          ) : chartError ? (
+            <div className="flex h-56 items-center justify-center text-sm text-destructive">
+              Could not load points for this month. Try again shortly.
+            </div>
           ) : (
-            <>
-              <TradingPerformanceChart
-                data={chartData}
-              />
-            </>
+            <TradingPerformanceChart data={chartData} month={chartMonth} />
           )}
         </div>
 

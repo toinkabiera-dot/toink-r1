@@ -1931,7 +1931,7 @@ components:
 
     AnalyticsDataPoint:
       type: object
-      required: [period, totalSales, totalPointsIssued, totalPointsRedeemed, newCustomers]
+      required: [period, totalSales, totalPointsIssued, totalPointsGiven, totalPointsRedeemed, newCustomers]
       properties:
         period:
           type: string
@@ -1940,6 +1940,9 @@ components:
         totalPointsIssued:
           type: number
           description: Net points in the period (earned minus all redemptions plus signed admin adjustments)
+        totalPointsGiven:
+          type: number
+          description: Gross points given in the period, including earn transactions and recorded imports or positive admin adjustments, without subtracting redemptions
         totalPointsRedeemed:
           type: number
         newCustomers:

@@ -1,12 +1,12 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useEffect, useMemo, useRef } from "react";
 import {
+  AreaSeries,
   ColorType,
   CrosshairMode,
-  LineSeries,
   LineStyle,
   createChart,
-  type LineData,
+  type AreaData,
   type Time,
 } from "lightweight-charts";
 import { formatPoints, truncatePoints } from "@/lib/points";
@@ -14,7 +14,7 @@ import { formatPoints, truncatePoints } from "@/lib/points";
 type PerformancePoint = Record<string, number | string> & {
   period: string;
   label: string;
-  totalPointsIssued?: number;
+  totalPointsGiven?: number;
 };
 
 type CumulativePoint = {
@@ -40,22 +40,41 @@ function dateLabel(value: string) {
   });
 }
 
+function chartTimeToDate(value: Time): string | null {
+  if (typeof value === "string") return toChartDate(value);
+  if (typeof value === "number") return new Date(value * 1000).toISOString().slice(0, 10);
+  if ("year" in value && "month" in value && "day" in value) {
+    return `${value.year}-${String(value.month).padStart(2, "0")}-${String(value.day).padStart(2, "0")}`;
+  }
+  return null;
+}
+
 function pointsLabel(value: number) {
   return formatPoints(value);
 }
 
-export function TradingPerformanceChart({ data }: { data: PerformancePoint[] }) {
+function daysInMonth(month: string): string[] {
+  const match = month.match(/^(\d{4})-(\d{2})$/);
+  if (!match) return [];
+  const year = Number(match[1]);
+  const monthIndex = Number(match[2]) - 1;
+  const count = new Date(Date.UTC(year, monthIndex + 1, 0)).getUTCDate();
+  return Array.from({ length: count }, (_, index) =>
+    `${match[1]}-${match[2]}-${String(index + 1).padStart(2, "0")}`,
+  );
+}
+
+export function TradingPerformanceChart({ data, month }: { data: PerformancePoint[]; month: string }) {
   const chartElementRef = useRef<HTMLDivElement>(null);
   const tooltipRef = useRef<HTMLDivElement>(null);
 
   const cumulativeData = useMemo<CumulativePoint[]>(() => {
-    // Lightweight Charts requires one strictly ordered point per calendar day.
-    // Normalize first, then add same-day changes in integer thousandths so the
-    // existing three-decimal truncation rule is preserved without float drift.
+    // Keep a daily point for the whole month so the cumulative line stays flat
+    // on days without point awards.
     const changesByDate = new Map<string, number>();
     data.forEach(point => {
       const period = toChartDate(point.period);
-      const change = truncatePoints(Number(point.totalPointsIssued) || 0);
+      const change = truncatePoints(Number(point.totalPointsGiven) || 0);
       const changeInThousandths = Math.round(change * 1000);
       changesByDate.set(
         period,
@@ -64,9 +83,8 @@ export function TradingPerformanceChart({ data }: { data: PerformancePoint[] }) 
     });
 
     let runningTotal = 0;
-    return [...changesByDate.entries()]
-      .sort(([left], [right]) => left.localeCompare(right))
-      .map(([period, changeInThousandths]) => {
+    return daysInMonth(month).map(period => {
+        const changeInThousandths = changesByDate.get(period) ?? 0;
         const change = changeInThousandths / 1000;
         runningTotal = truncatePoints(runningTotal + change);
         return {
@@ -76,7 +94,7 @@ export function TradingPerformanceChart({ data }: { data: PerformancePoint[] }) 
           value: runningTotal,
         };
       });
-  }, [data]);
+  }, [data, month]);
 
   useEffect(() => {
     const element = chartElementRef.current;
@@ -85,7 +103,7 @@ export function TradingPerformanceChart({ data }: { data: PerformancePoint[] }) 
 
     const chart = createChart(element, {
       width: element.clientWidth,
-      height: 280,
+      height: 220,
       layout: {
         background: { type: ColorType.Solid, color: "transparent" },
         textColor: "hsl(215 14% 34%)",
@@ -97,8 +115,7 @@ export function TradingPerformanceChart({ data }: { data: PerformancePoint[] }) 
         horzLines: { color: "rgba(0, 0, 0, 0.055)" },
       },
       leftPriceScale: {
-        visible: true,
-        borderColor: "rgba(0, 0, 0, 0.12)",
+        visible: false,
         scaleMargins: { top: 0.12, bottom: 0.12 },
       },
       rightPriceScale: { visible: false },
@@ -116,28 +133,31 @@ export function TradingPerformanceChart({ data }: { data: PerformancePoint[] }) 
           width: 1,
           style: LineStyle.Dashed,
           labelBackgroundColor: "#10B981",
+          labelVisible: false,
         },
         horzLine: {
           color: "rgba(16, 185, 129, 0.25)",
           width: 1,
           style: LineStyle.Dashed,
           labelBackgroundColor: "#10B981",
+          labelVisible: false,
         },
       },
       handleScroll: false,
       handleScale: false,
     });
 
-    const line = chart.addSeries(LineSeries, {
-      color: "#10B981",
-      lineWidth: 3,
+    const line = chart.addSeries(AreaSeries, {
+      lineColor: "#10B981",
+      topColor: "rgba(16, 185, 129, 0.28)",
+      bottomColor: "rgba(16, 185, 129, 0.015)",
+      lineWidth: 2,
       crosshairMarkerVisible: true,
       crosshairMarkerRadius: 5,
-      pointMarkersVisible: true,
-      pointMarkersRadius: 3,
       priceLineVisible: false,
       lastValueVisible: false,
-      priceScaleId: "left",
+      // Empty ID puts the series on an overlay scale with no visible Y-axis.
+      priceScaleId: "",
       title: "",
       priceFormat: {
         type: "custom",
@@ -160,41 +180,48 @@ export function TradingPerformanceChart({ data }: { data: PerformancePoint[] }) 
     line.setData(cumulativeData.map(point => ({
       time: point.time,
       value: point.value,
-    })) as LineData<Time>[]);
-
-    line.createPriceLine({
-      price: 0,
-      color: "rgba(100, 116, 139, 0.55)",
-      lineWidth: 1,
-      lineStyle: LineStyle.Dashed,
-      axisLabelVisible: false,
-      title: "",
-    });
+    })) as AreaData<Time>[]);
 
     chart.timeScale().fitContent();
 
+    let tooltipPinned = false;
+    const renderTooltip = (point: CumulativePoint, x: number, y: number) => {
+      const left = Math.min(element.clientWidth - 202, Math.max(8, x + 14));
+      const top = Math.max(8, y - 68);
+      tooltip.innerHTML = `
+        <p style="margin:0 0 6px;font-weight:700;color:#111827">${dateLabel(point.period)}</p>
+        <p style="margin:2px 0;color:#374151">Points given: <strong style="color:#059669">+${pointsLabel(point.change)} pts</strong></p>
+        <p style="margin:2px 0;color:#374151">Month to date: <strong>${pointsLabel(point.value)} pts</strong></p>
+      `;
+      tooltip.style.display = "block";
+      tooltip.style.transform = `translate(${left}px, ${top}px)`;
+    };
     chart.subscribeCrosshairMove(param => {
+      if (tooltipPinned) return;
       if (!param.point || param.time === undefined) {
         tooltip.style.display = "none";
         return;
       }
 
-      const hovered = cumulativeData.find(point => point.time === param.time);
+      const hoveredDate = chartTimeToDate(param.time);
+      const hovered = cumulativeData.find(point => point.period === hoveredDate);
       if (!hovered) {
         tooltip.style.display = "none";
         return;
       }
-
-      const direction = hovered.change >= 0 ? "+" : "−";
-      tooltip.innerHTML = `
-        <p style="margin:0 0 6px;font-weight:700;color:#111827">${dateLabel(hovered.period)}</p>
-        <p style="margin:2px 0;color:#374151">Net change: <strong style="color:${hovered.change >= 0 ? "#059669" : "#dc2626"}">${direction}${pointsLabel(Math.abs(hovered.change))} pts</strong></p>
-        <p style="margin:2px 0;color:#374151">Running net: <strong>${pointsLabel(hovered.value)} pts</strong></p>
-      `;
-      tooltip.style.display = "block";
-      const left = Math.min(element.clientWidth - 202, Math.max(8, param.point.x + 14));
-      const top = Math.max(8, param.point.y - 68);
-      tooltip.style.transform = `translate(${left}px, ${top}px)`;
+      renderTooltip(hovered, param.point.x, param.point.y);
+    });
+    chart.subscribeClick(param => {
+      if (!param.point || param.time === undefined) {
+        tooltipPinned = false;
+        tooltip.style.display = "none";
+        return;
+      }
+      const selectedDate = chartTimeToDate(param.time);
+      const selected = cumulativeData.find(point => point.period === selectedDate);
+      if (!selected) return;
+      tooltipPinned = true;
+      renderTooltip(selected, param.point.x, param.point.y);
     });
 
     const resizeObserver = new ResizeObserver(entries => {
@@ -211,25 +238,25 @@ export function TradingPerformanceChart({ data }: { data: PerformancePoint[] }) 
 
   if (cumulativeData.length === 0) {
     return (
-      <div className="flex h-[280px] items-center justify-center text-sm font-medium text-muted-foreground">
-        No net-point activity for this station and date range.
+      <div className="flex h-[220px] items-center justify-center text-sm font-medium text-muted-foreground">
+        No points were given across all stations in this month.
       </div>
     );
   }
 
   return (
-    <div className="relative h-[280px] w-full overflow-hidden">
+    <div className="relative h-[220px] w-full overflow-hidden">
       <div
         ref={chartElementRef}
         className="h-full w-full"
-        aria-label="Cumulative net points line graph"
+        aria-label="Monthly cumulative points given across all stations"
       />
       <div
         ref={tooltipRef}
         className="pointer-events-none absolute left-0 top-0 z-10 hidden min-w-[190px] rounded-xl border border-border/60 bg-card/95 p-3 text-[11px] shadow-xl backdrop-blur-sm"
       />
       <div className="pointer-events-none absolute left-2 top-2 rounded-lg border border-emerald-200 bg-emerald-50/90 px-2.5 py-1.5 text-[10px] font-bold text-emerald-700">
-        Cumulative Net Points
+        Points given · cumulative
       </div>
     </div>
   );

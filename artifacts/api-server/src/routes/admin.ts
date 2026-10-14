@@ -138,11 +138,41 @@ router.get("/admin/analytics", async (req, res) => {
   const manualAdjustmentTotal = manualAdjustments.reduce((sum, row) => sum + row.delta, 0);
   const manualByPeriod = new Map<string, number>();
   const manualByStationPeriod = new Map<string, number>();
+  const pointsGivenByPeriod = new Map<string, number>();
+  const pointsGivenByStationPeriod = new Map<string, number>();
   for (const row of manualAdjustments) {
     const period = analyticsPeriodKey(row.createdAt, gran);
     manualByPeriod.set(period, (manualByPeriod.get(period) ?? 0) + row.delta);
     const stationPeriod = `${row.stationId}:${period}`;
     manualByStationPeriod.set(stationPeriod, (manualByStationPeriod.get(stationPeriod) ?? 0) + row.delta);
+    if (row.delta > 0) {
+      pointsGivenByPeriod.set(period, (pointsGivenByPeriod.get(period) ?? 0) + row.delta);
+      pointsGivenByStationPeriod.set(stationPeriod, (pointsGivenByStationPeriod.get(stationPeriod) ?? 0) + row.delta);
+    }
+  }
+
+  const importRows = await db
+    .select({ details: auditLogTable.details, createdAt: auditLogTable.createdAt })
+    .from(auditLogTable)
+    .where(and(
+      eq(auditLogTable.action, "import_customer_points"),
+      gte(auditLogTable.createdAt, fromDate),
+      lte(auditLogTable.createdAt, toDate),
+    ));
+  for (const row of importRows) {
+    try {
+      const details = JSON.parse(row.details ?? "{}") as { stationId?: unknown; pointsAdded?: unknown };
+      const importStationId = Number(details.stationId);
+      const pointsAdded = Number(details.pointsAdded);
+      if (!Number.isInteger(importStationId) || !Number.isFinite(pointsAdded) || pointsAdded <= 0) continue;
+      if (stationId && importStationId !== stationId) continue;
+      const period = analyticsPeriodKey(row.createdAt, gran);
+      const stationPeriod = `${importStationId}:${period}`;
+      pointsGivenByPeriod.set(period, (pointsGivenByPeriod.get(period) ?? 0) + pointsAdded);
+      pointsGivenByStationPeriod.set(stationPeriod, (pointsGivenByStationPeriod.get(stationPeriod) ?? 0) + pointsAdded);
+    } catch {
+      // Ignore malformed historical import audit details.
+    }
   }
 
   // Shift timestamps into their business date before truncating so each period
@@ -160,12 +190,13 @@ router.get("/admin/analytics", async (req, res) => {
     .groupBy(periodExpr)
     .orderBy(periodExpr);
 
-  const seriesMap = new Map<string, { period: string; totalSales: number; totalPointsIssued: number; totalPointsRedeemed: number; newCustomers: number }>();
+  const seriesMap = new Map<string, { period: string; totalSales: number; totalPointsIssued: number; totalPointsGiven: number; totalPointsRedeemed: number; newCustomers: number }>();
   for (const r of txnSeries) {
     const key = normPeriod(r.period);
     seriesMap.set(key, {
       period: key,
       totalSales: Number(r.totalSales),
+      totalPointsGiven: truncatePoints(Number(r.totalPointsEarned) + (pointsGivenByPeriod.get(key) ?? 0)),
       totalPointsIssued: calculateNetPoints(
         Number(r.totalPointsEarned),
         Number(r.allPointsRedeemed),
@@ -175,9 +206,14 @@ router.get("/admin/analytics", async (req, res) => {
       newCustomers: 0,
     });
   }
+  for (const [key, pointsGiven] of pointsGivenByPeriod) {
+    if (!seriesMap.has(key)) {
+      seriesMap.set(key, { period: key, totalSales: 0, totalPointsIssued: 0, totalPointsGiven: truncatePoints(pointsGiven), totalPointsRedeemed: 0, newCustomers: 0 });
+    }
+  }
   for (const [key, delta] of manualByPeriod) {
     if (!seriesMap.has(key)) {
-      seriesMap.set(key, { period: key, totalSales: 0, totalPointsIssued: delta, totalPointsRedeemed: 0, newCustomers: 0 });
+      seriesMap.set(key, { period: key, totalSales: 0, totalPointsIssued: delta, totalPointsGiven: truncatePoints(pointsGivenByPeriod.get(key) ?? 0), totalPointsRedeemed: 0, newCustomers: 0 });
     }
   }
   const customerAnchor = seriesMap.keys().next().value ?? analyticsPeriodKey(fromDate, gran);
@@ -185,6 +221,7 @@ router.get("/admin/analytics", async (req, res) => {
     period: customerAnchor,
     totalSales: 0,
     totalPointsIssued: 0,
+    totalPointsGiven: 0,
     totalPointsRedeemed: 0,
     newCustomers: 0,
   };
@@ -279,7 +316,7 @@ router.get("/admin/analytics", async (req, res) => {
       .groupBy(customersTable.stationId)
       .orderBy(customersTable.stationId);
 
-    const stDataMap = new Map<number, Map<string, { period: string; totalSales: number; totalPointsIssued: number; totalPointsRedeemed: number; newCustomers: number }>>();
+    const stDataMap = new Map<number, Map<string, { period: string; totalSales: number; totalPointsIssued: number; totalPointsGiven: number; totalPointsRedeemed: number; newCustomers: number }>>();
     for (const r of stTxn) {
       const key = normPeriod(r.period);
       if (!stDataMap.has(r.stationId)) stDataMap.set(r.stationId, new Map());
@@ -287,6 +324,7 @@ router.get("/admin/analytics", async (req, res) => {
         period: key,
         totalSales: Number(r.totalSales),
         totalPointsIssued: calculateNetPoints(Number(r.totalPointsEarned), Number(r.allPointsRedeemed)),
+        totalPointsGiven: truncatePoints(Number(r.totalPointsEarned)),
         totalPointsRedeemed: Number(r.totalPointsRedeemed),
         newCustomers: 0,
       });
@@ -298,8 +336,27 @@ router.get("/admin/analytics", async (req, res) => {
       const adjustmentStationId = Number(adjustmentStationIdText);
       if (!stDataMap.has(adjustmentStationId)) stDataMap.set(adjustmentStationId, new Map());
       const existing = stDataMap.get(adjustmentStationId)!.get(period);
-      if (existing) existing.totalPointsIssued = truncatePoints(existing.totalPointsIssued + delta);
-      else stDataMap.get(adjustmentStationId)!.set(period, { period, totalSales: 0, totalPointsIssued: truncatePoints(delta), totalPointsRedeemed: 0, newCustomers: 0 });
+      if (existing) {
+        existing.totalPointsIssued = truncatePoints(existing.totalPointsIssued + delta);
+        if (delta > 0) existing.totalPointsGiven = truncatePoints(existing.totalPointsGiven + delta);
+      } else {
+        stDataMap.get(adjustmentStationId)!.set(period, { period, totalSales: 0, totalPointsIssued: truncatePoints(delta), totalPointsGiven: Math.max(0, truncatePoints(delta)), totalPointsRedeemed: 0, newCustomers: 0 });
+      }
+    }
+    for (const [stationPeriod, pointsGiven] of pointsGivenByStationPeriod) {
+      const separatorIndex = stationPeriod.indexOf(":");
+      const importStationId = Number(stationPeriod.slice(0, separatorIndex));
+      const period = stationPeriod.slice(separatorIndex + 1);
+      if (!stDataMap.has(importStationId)) stDataMap.set(importStationId, new Map());
+      const existing = stDataMap.get(importStationId)!.get(period);
+      if (existing) {
+        // Positive admin adjustments were already included above; add imports only.
+        const positiveAdjustment = manualByStationPeriod.get(stationPeriod) ?? 0;
+        const importedPoints = Math.max(0, pointsGiven - Math.max(0, positiveAdjustment));
+        existing.totalPointsGiven = truncatePoints(existing.totalPointsGiven + importedPoints);
+      } else {
+        stDataMap.get(importStationId)!.set(period, { period, totalSales: 0, totalPointsIssued: 0, totalPointsGiven: truncatePoints(pointsGiven), totalPointsRedeemed: 0, newCustomers: 0 });
+      }
     }
     for (const r of stCust) {
       if (!stDataMap.has(r.stationId)) stDataMap.set(r.stationId, new Map());
@@ -307,7 +364,7 @@ router.get("/admin/analytics", async (req, res) => {
       const key = stationData.keys().next().value ?? analyticsPeriodKey(fromDate, gran);
       const existing = stationData.get(key);
       if (existing) existing.newCustomers = Number(r.newCustomers);
-      else stationData.set(key, { period: key, totalSales: 0, totalPointsIssued: 0, totalPointsRedeemed: 0, newCustomers: Number(r.newCustomers) });
+      else stationData.set(key, { period: key, totalSales: 0, totalPointsIssued: 0, totalPointsGiven: 0, totalPointsRedeemed: 0, newCustomers: Number(r.newCustomers) });
     }
 
     stationSeries = stationList.map(st => ({

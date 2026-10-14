@@ -13,7 +13,7 @@
 - [Web-push preview limitation](web-push-preview-limitation.md) — Chrome incognito/Replit Preview may block Push API registration; verify notifications in a normal top-level browser.
 - [Point decimal truncation](point-decimal-truncation.md) — loyalty points keep three decimals by truncation, never rounding the fourth digit upward.
 - [Historical transaction corrections](historical-transaction-corrections.md) — reconcile current balances by signed point delta, preserve original balance snapshots, and audit before/after values.
-- [Analytics earned-points card](analytics-earned-points-card.md) — summary card is gross earnings; the performance chart and station breakdowns remain net.
+- [Analytics points-given metrics](analytics-earned-points-card.md) — summary card is gross earned; all-station monthly chart is gross points given; station period breakdowns remain net.
 - [Checkerboard logo backgrounds](checkerboard-logo-backgrounds.md) — inspect alpha first; remove only border-connected background to preserve enclosed white logo details.
 - [Guest post comments](social-post-comments.md) — customer post comments display as Guest and collect no name or sign-in.
 - [Duplicate earn approvals](duplicate-earn-approvals.md) — repeat earns wait uncredited for review; station access and reviewer identity are enforced and audited.

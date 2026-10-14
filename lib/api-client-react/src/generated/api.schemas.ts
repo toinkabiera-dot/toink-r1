@@ -241,6 +241,8 @@ export interface AnalyticsDataPoint {
   totalSales: number;
   /** Net points in the period (earned minus all redemptions plus signed admin adjustments) */
   totalPointsIssued: number;
+  /** Gross points given in the period, including earn transactions and recorded imports or positive admin adjustments, without subtracting redemptions */
+  totalPointsGiven: number;
   totalPointsRedeemed: number;
   newCustomers: number;
 }
