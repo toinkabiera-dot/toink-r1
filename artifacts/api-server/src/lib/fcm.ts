@@ -2,6 +2,9 @@
 import * as fs from "fs";
 import * as path from "path";
 import { getFirebaseMessaging } from "./firebase-admin";
+import {
+  applyNotificationHistoryRetention,
+} from "./notification-history-retention";
 
 const CONFIG_PATH = path.join(process.cwd(), "data", "notifications-config.json");
 
@@ -17,6 +20,7 @@ interface NotifConfig {
   fcmTokens: string[];
   fuelThreshold: number; // litres
   history?: NotifHistoryItem[];
+  lastNotificationId?: number;
 }
 
 function readConfig(): NotifConfig {
@@ -27,24 +31,45 @@ function readConfig(): NotifConfig {
   }
 }
 
-const HISTORY_LIMIT = 100;
-
 /** Append a notification event to the on-disk history (newest first). */
 function logNotification(title: string, body: string, type: string): void {
   const cfg = readConfig();
   const history = cfg.history ?? [];
-  const nextId = history.length > 0 ? Math.max(...history.map(h => h.id)) + 1 : 1;
-  cfg.history = [
+  const greatestStoredId = history.reduce((greatest, item) => Math.max(greatest, item.id), 0);
+  const nextId = Math.max(cfg.lastNotificationId ?? 0, greatestStoredId) + 1;
+  cfg.lastNotificationId = nextId;
+  const updatedHistory = [
     { id: nextId, title, body, type, timestamp: Date.now() },
     ...history,
-  ].slice(0, HISTORY_LIMIT);
+  ];
+  cfg.history = applyNotificationHistoryRetention(updatedHistory).items;
   saveConfig(cfg);
 }
 
 /** Latest notification events (newest first), optionally only those after `sinceId`. */
 export function getNotificationHistory(sinceId?: number): NotifHistoryItem[] {
-  const history = readConfig().history ?? [];
-  return sinceId ? history.filter(h => h.id > sinceId) : history.slice(0, 50);
+  const cfg = readConfig();
+  const before = cfg.history ?? [];
+  const retained = applyNotificationHistoryRetention(before);
+  if (retained.deletedCount > 0) {
+    cfg.history = retained.items;
+    saveConfig(cfg);
+  }
+  return sinceId
+    ? retained.items.filter(item => item.id > sinceId)
+    : retained.items.slice(0, 50);
+}
+
+/** Permanently remove expired entries and trim full history batches. */
+export function cleanupNotificationHistory(): number {
+  const cfg = readConfig();
+  const before = cfg.history ?? [];
+  const retained = applyNotificationHistoryRetention(before);
+  if (retained.deletedCount > 0) {
+    cfg.history = retained.items;
+    saveConfig(cfg);
+  }
+  return retained.deletedCount;
 }
 
 function saveConfig(cfg: NotifConfig): void {
