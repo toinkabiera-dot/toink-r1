@@ -89,7 +89,7 @@ router.post("/fuel-levels/batch", async (req, res) => {
   }
 
   // Check if any fuel type dropped below the admin-configured threshold
-  const threshold = getFuelThreshold();
+  const threshold = await getFuelThreshold();
   const lowEntries = saved.filter((r) => r.actualEnding < threshold);
   if (lowEntries.length > 0) {
     const list = lowEntries.map((r) => `${r.fuelType}: ${r.actualEnding}L`).join(", ");

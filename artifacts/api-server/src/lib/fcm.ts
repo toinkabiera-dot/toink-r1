@@ -1,12 +1,14 @@
-//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import * as fs from "fs";
 import * as path from "path";
+import Database from "@replit/database";
 import { getFirebaseMessaging } from "./firebase-admin";
 import {
   applyNotificationHistoryRetention,
 } from "./notification-history-retention";
 
 const CONFIG_PATH = path.join(process.cwd(), "data", "notifications-config.json");
+const CONFIG_DB_KEY = "r1_notifications_config_v1";
+const notificationDb = new Database();
 
 export interface NotifHistoryItem {
   id: number;
@@ -23,37 +25,109 @@ interface NotifConfig {
   lastNotificationId?: number;
 }
 
-function readConfig(): NotifConfig {
-  try {
-    return JSON.parse(fs.readFileSync(CONFIG_PATH, "utf-8")) as NotifConfig;
-  } catch {
-    return { fcmTokens: [], fuelThreshold: 500, history: [] };
+type DatabaseGetResult = {
+  ok: boolean;
+  value?: unknown;
+  error?: { statusCode?: number };
+};
+
+function normalizeConfig(value: unknown): NotifConfig {
+  const parsed = typeof value === "string" ? JSON.parse(value) as unknown : value;
+  if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+    throw new Error("The stored notification configuration is invalid.");
   }
+
+  const config = parsed as Partial<NotifConfig>;
+  return {
+    fcmTokens: Array.isArray(config.fcmTokens)
+      ? config.fcmTokens.filter((token): token is string => typeof token === "string")
+      : [],
+    fuelThreshold: Number.isFinite(config.fuelThreshold) ? config.fuelThreshold! : 500,
+    history: Array.isArray(config.history) ? config.history as NotifHistoryItem[] : [],
+    lastNotificationId: Number.isFinite(config.lastNotificationId)
+      ? config.lastNotificationId
+      : 0,
+  };
+}
+
+async function readDatabaseConfig(): Promise<NotifConfig | null> {
+  const raw: unknown = await notificationDb.get(CONFIG_DB_KEY);
+  let value = raw;
+
+  if (typeof raw === "object" && raw !== null && "ok" in raw) {
+    const wrapped = raw as DatabaseGetResult;
+    if (!wrapped.ok) {
+      if (wrapped.error?.statusCode === 404) return null;
+      throw new Error("Could not read notification configuration from Replit Database.");
+    }
+    value = wrapped.value;
+  }
+
+  if (value === null || value === undefined) return null;
+  return normalizeConfig(value);
+}
+
+function readLegacyConfig(): NotifConfig {
+  if (!fs.existsSync(CONFIG_PATH)) {
+    return { fcmTokens: [], fuelThreshold: 500, history: [], lastNotificationId: 0 };
+  }
+
+  return normalizeConfig(fs.readFileSync(CONFIG_PATH, "utf-8"));
+}
+
+async function readConfig(): Promise<NotifConfig> {
+  const stored = await readDatabaseConfig();
+  if (stored) return stored;
+
+  // One-time migration: seed the durable database from the old JSON file.
+  // All subsequent writes go only to Replit Database.
+  const legacy = readLegacyConfig();
+  await notificationDb.set(CONFIG_DB_KEY, JSON.stringify(legacy));
+  return legacy;
+}
+
+let configWriteQueue: Promise<void> = Promise.resolve();
+
+function updateConfig<T>(update: (config: NotifConfig) => T): Promise<{ config: NotifConfig; result: T }> {
+  const operation = configWriteQueue.then(async () => {
+    const config = await readConfig();
+    const result = update(config);
+    await notificationDb.set(CONFIG_DB_KEY, JSON.stringify(config));
+    return { config, result };
+  });
+  configWriteQueue = operation.then(() => undefined, () => undefined);
+  return operation;
 }
 
 /** Append a notification event to the on-disk history (newest first). */
-function logNotification(title: string, body: string, type: string): void {
-  const cfg = readConfig();
-  const history = cfg.history ?? [];
-  const greatestStoredId = history.reduce((greatest, item) => Math.max(greatest, item.id), 0);
-  const nextId = Math.max(cfg.lastNotificationId ?? 0, greatestStoredId) + 1;
-  cfg.lastNotificationId = nextId;
-  const updatedHistory = [
-    { id: nextId, title, body, type, timestamp: Date.now() },
-    ...history,
-  ];
-  cfg.history = applyNotificationHistoryRetention(updatedHistory).items;
-  saveConfig(cfg);
+async function logNotification(title: string, body: string, type: string): Promise<void> {
+  await updateConfig((cfg) => {
+    const history = cfg.history ?? [];
+    const greatestStoredId = history.reduce((greatest, item) => Math.max(greatest, item.id), 0);
+    const nextId = Math.max(cfg.lastNotificationId ?? 0, greatestStoredId) + 1;
+    cfg.lastNotificationId = nextId;
+    cfg.history = applyNotificationHistoryRetention([
+      { id: nextId, title, body, type, timestamp: Date.now() },
+      ...history,
+    ]).items;
+  });
 }
 
 /** Latest notification events (newest first), optionally only those after `sinceId`. */
-export function getNotificationHistory(sinceId?: number): NotifHistoryItem[] {
-  const cfg = readConfig();
+export async function getNotificationHistory(sinceId?: number): Promise<NotifHistoryItem[]> {
+  const cfg = await readConfig();
   const before = cfg.history ?? [];
   const retained = applyNotificationHistoryRetention(before);
   if (retained.deletedCount > 0) {
-    cfg.history = retained.items;
-    saveConfig(cfg);
+    const updated = await updateConfig((latest) => {
+      const next = applyNotificationHistoryRetention(latest.history ?? []);
+      latest.history = next.items;
+      return next.items;
+    });
+    const items = updated.result;
+    return sinceId
+      ? items.filter((item) => item.id > sinceId)
+      : items.slice(0, 50);
   }
   return sinceId
     ? retained.items.filter(item => item.id > sinceId)
@@ -61,46 +135,40 @@ export function getNotificationHistory(sinceId?: number): NotifHistoryItem[] {
 }
 
 /** Permanently remove expired entries and trim full history batches. */
-export function cleanupNotificationHistory(): number {
-  const cfg = readConfig();
+export async function cleanupNotificationHistory(): Promise<number> {
+  const cfg = await readConfig();
   const before = cfg.history ?? [];
   const retained = applyNotificationHistoryRetention(before);
   if (retained.deletedCount > 0) {
-    cfg.history = retained.items;
-    saveConfig(cfg);
+    await updateConfig((latest) => {
+      latest.history = applyNotificationHistoryRetention(latest.history ?? []).items;
+    });
   }
   return retained.deletedCount;
 }
 
-function saveConfig(cfg: NotifConfig): void {
-  fs.mkdirSync(path.dirname(CONFIG_PATH), { recursive: true });
-  fs.writeFileSync(CONFIG_PATH, JSON.stringify(cfg, null, 2));
-}
-
-export function getConfig(): NotifConfig {
+export async function getConfig(): Promise<NotifConfig> {
   return readConfig();
 }
 
-export function addFCMToken(token: string): void {
-  const cfg = readConfig();
-  if (!cfg.fcmTokens.includes(token)) {
-    cfg.fcmTokens = [...cfg.fcmTokens, token];
-    saveConfig(cfg);
-  }
+export async function addFCMToken(token: string): Promise<void> {
+  await updateConfig((cfg) => {
+    if (!cfg.fcmTokens.includes(token)) cfg.fcmTokens = [...cfg.fcmTokens, token];
+  });
 }
 
-export function hasFCMToken(token: string): boolean {
-  return readConfig().fcmTokens.includes(token);
+export async function hasFCMToken(token: string): Promise<boolean> {
+  return (await readConfig()).fcmTokens.includes(token);
 }
 
-export function getFuelThreshold(): number {
-  return readConfig().fuelThreshold;
+export async function getFuelThreshold(): Promise<number> {
+  return (await readConfig()).fuelThreshold;
 }
 
-export function setFuelThreshold(value: number): void {
-  const cfg = readConfig();
-  cfg.fuelThreshold = value;
-  saveConfig(cfg);
+export async function setFuelThreshold(value: number): Promise<void> {
+  await updateConfig((cfg) => {
+    cfg.fuelThreshold = value;
+  });
 }
 
 const INVALID_TOKEN_ERRORS = new Set([
@@ -117,12 +185,12 @@ export async function sendPushNotification(
   // Always record the event so the admin-web notification bell can display it,
   // even when FCM push is not configured.
   try {
-    logNotification(title, body, data?.type ?? "info");
+    await logNotification(title, body, data?.type ?? "info");
   } catch (e) {
     console.warn("[notifications] failed to record history:", e);
   }
 
-  const cfg = readConfig();
+  const cfg = await readConfig();
   if (cfg.fcmTokens.length === 0) {
     console.info(`[FCM] Recorded without push recipients: ${title}`);
     return;
@@ -169,10 +237,11 @@ export async function sendPushNotification(
     }
 
     if (invalidTokens.size > 0) {
-      cfg.fcmTokens = cfg.fcmTokens.filter(
-        (token) => !invalidTokens.has(token),
-      );
-      saveConfig(cfg);
+      await updateConfig((latest) => {
+        latest.fcmTokens = latest.fcmTokens.filter(
+          (token) => !invalidTokens.has(token),
+        );
+      });
     }
 
     console.info(

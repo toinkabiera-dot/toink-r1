@@ -3,9 +3,9 @@ import { logger } from "./logger";
 
 const CLEANUP_INTERVAL_MS = 24 * 60 * 60 * 1000;
 
-function runNotificationHistoryCleanup(): void {
+async function runNotificationHistoryCleanup(): Promise<void> {
   try {
-    const deletedCount = cleanupNotificationHistory();
+    const deletedCount = await cleanupNotificationHistory();
     if (deletedCount > 0) {
       logger.info(
         { count: deletedCount },
@@ -21,7 +21,7 @@ function runNotificationHistoryCleanup(): void {
 
 /** Run immediately at startup, then once per day. */
 export function startNotificationHistoryCleanup(): void {
-  runNotificationHistoryCleanup();
-  setInterval(runNotificationHistoryCleanup, CLEANUP_INTERVAL_MS);
+  void runNotificationHistoryCleanup();
+  setInterval(() => void runNotificationHistoryCleanup(), CLEANUP_INTERVAL_MS);
   logger.info("Notification history cleanup scheduler started (interval: 24h)");
 }

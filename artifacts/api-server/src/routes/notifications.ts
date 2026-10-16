@@ -10,10 +10,10 @@ const router = Router();
  * Returns recent notification events (newest first) for the admin bell.
  * With sinceId, returns only events newer than that id.
  */
-router.get("/notifications/feed", requireAdminAuth, (req, res) => {
+router.get("/notifications/feed", requireAdminAuth, async (req, res) => {
   const sinceIdRaw = req.query.sinceId;
   const sinceId = sinceIdRaw !== undefined ? Number(sinceIdRaw) : undefined;
-  const items = getNotificationHistory(
+  const items = await getNotificationHistory(
     sinceId !== undefined && Number.isFinite(sinceId) && sinceId > 0 ? sinceId : undefined,
   );
   return res.json({ items });
@@ -24,12 +24,12 @@ router.get("/notifications/feed", requireAdminAuth, (req, res) => {
  * Admin browser calls this after receiving its FCM registration token.
  * Token is persisted so the server can send push messages to it.
  */
-router.post("/notifications/fcm-token", requireAdminAuth, (req, res) => {
+router.post("/notifications/fcm-token", requireAdminAuth, async (req, res) => {
   const { token } = req.body as { token?: string };
   if (!token || typeof token !== "string" || !token.trim()) {
     return res.status(400).json({ error: "token required" });
   }
-  addFCMToken(token.trim());
+  await addFCMToken(token.trim());
   return res.json({ ok: true });
 });
 
@@ -38,20 +38,20 @@ router.post("/notifications/fcm-token", requireAdminAuth, (req, res) => {
  * Checks whether this browser's token is registered without returning the
  * server's stored token list.
  */
-router.post("/notifications/fcm-token/status", requireAdminAuth, (req, res) => {
+router.post("/notifications/fcm-token/status", requireAdminAuth, async (req, res) => {
   const { token } = req.body as { token?: string };
   if (!token || typeof token !== "string" || !token.trim()) {
     return res.status(400).json({ error: "token required" });
   }
-  return res.json({ registered: hasFCMToken(token.trim()) });
+  return res.json({ registered: await hasFCMToken(token.trim()) });
 });
 
 /**
  * GET /notifications/settings
  * Returns current notification configuration (threshold, registered token count).
  */
-router.get("/notifications/settings", requireAdminAuth, (_req, res) => {
-  const cfg = getConfig();
+router.get("/notifications/settings", requireAdminAuth, async (_req, res) => {
+  const cfg = await getConfig();
   return res.json({
     fuelThreshold: cfg.fuelThreshold,
     tokenCount: cfg.fcmTokens.length,
@@ -62,12 +62,12 @@ router.get("/notifications/settings", requireAdminAuth, (_req, res) => {
  * PUT /notifications/fuel-threshold
  * Admin updates the litre threshold below which a push alert fires.
  */
-router.put("/notifications/fuel-threshold", requireAdminAuth, (req, res) => {
+router.put("/notifications/fuel-threshold", requireAdminAuth, async (req, res) => {
   const value = Number(req.body.threshold);
   if (isNaN(value) || value < 0) {
     return res.status(400).json({ error: "threshold must be a non-negative number" });
   }
-  setFuelThreshold(value);
+  await setFuelThreshold(value);
   return res.json({ ok: true, fuelThreshold: value });
 });
 
