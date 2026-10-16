@@ -1,3 +1,4 @@
+//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import * as fs from "fs";
 import * as path from "path";
 import Database from "@replit/database";
@@ -99,7 +100,7 @@ function updateConfig<T>(update: (config: NotifConfig) => T): Promise<{ config: 
   return operation;
 }
 
-/** Append a notification event to the on-disk history (newest first). */
+/** Append a notification event to the durable history (newest first). */
 async function logNotification(title: string, body: string, type: string): Promise<void> {
   await updateConfig((cfg) => {
     const history = cfg.history ?? [];
