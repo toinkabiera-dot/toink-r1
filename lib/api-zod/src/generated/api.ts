@@ -439,12 +439,20 @@ export const EarnPointsParams = zod.object({
   "customerId": zod.coerce.number()
 })
 
+export const earnPointsBodyMessageMax = 1000;
+
+export const earnPointsBodyImageMediaKeyMax = 256;
+
+
+
 export const EarnPointsBody = zod.object({
   "stationId": zod.number(),
   "staffId": zod.number(),
   "fuelType": zod.enum(['unleaded', 'diesel', 'premium']),
   "amount": zod.number(),
-  "idempotencyKey": zod.string().uuid().optional()
+  "idempotencyKey": zod.string().uuid().optional(),
+  "message": zod.string().max(earnPointsBodyMessageMax).optional(),
+  "imageMediaKey": zod.string().max(earnPointsBodyImageMediaKeyMax).optional()
 })
 
 export const EarnPointsResponse = zod.object({
@@ -469,6 +477,31 @@ export const EarnPointsResponse = zod.object({
   "pendingApproval": zod.boolean(),
   "approvalId": zod.number().nullable(),
   "pointsPending": zod.number().nullable()
+})
+
+
+/**
+ * @summary Request an upload URL for an earn-note image
+ */
+export const RequestEarnAttachmentUploadTicketParams = zod.object({
+  "customerId": zod.coerce.number()
+})
+
+export const requestEarnAttachmentUploadTicketBodyNameMax = 200;
+
+export const requestEarnAttachmentUploadTicketBodySizeMax = 10485760;
+
+
+
+export const RequestEarnAttachmentUploadTicketBody = zod.object({
+  "name": zod.string().min(1).max(requestEarnAttachmentUploadTicketBodyNameMax),
+  "size": zod.number().min(1).max(requestEarnAttachmentUploadTicketBodySizeMax),
+  "contentType": zod.enum(['image/jpeg', 'image/png', 'image/webp'])
+})
+
+export const RequestEarnAttachmentUploadTicketResponse = zod.object({
+  "mediaKey": zod.string(),
+  "uploadUrl": zod.string().url()
 })
 
 

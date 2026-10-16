@@ -4,6 +4,9 @@ export interface NotificationFeedItem {
   body: string;
   type: string;
   timestamp: number;
+  stationName?: string;
+  message?: string;
+  imageMediaKey?: string;
 }
 
 export const NOTIFICATION_LAST_SEEN_KEY = "notif_last_seen_id";

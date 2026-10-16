@@ -7,12 +7,14 @@ import {
   BellRing,
   Clock3,
   Gift,
+  ImagePlus,
   Loader2,
   Smartphone,
   Store,
   Users,
   Volume2,
   VolumeX,
+  X,
   type LucideIcon,
 } from "lucide-react";
 import { Layout } from "@/components/layout";
@@ -37,6 +39,7 @@ import {
 const notificationIcons: Record<string, { Icon: LucideIcon; tone: string }> = {
   new_customer: { Icon: Users, tone: "bg-sky-500/10 text-sky-700 ring-sky-500/20 dark:text-sky-300" },
   new_station: { Icon: Store, tone: "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300" },
+  station_message: { Icon: Store, tone: "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300" },
   fuel_low: { Icon: AlertTriangle, tone: "bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300" },
   new_device: { Icon: Smartphone, tone: "bg-violet-500/10 text-violet-700 ring-violet-500/20 dark:text-violet-300" },
   redemption: { Icon: Gift, tone: "bg-rose-500/10 text-rose-700 ring-rose-500/20 dark:text-rose-300" },
@@ -72,6 +75,10 @@ export default function NotificationsPage() {
       : "unregistered"
   ));
   const [pushSetup, setPushSetup] = useState<"idle" | "loading" | "error">("idle");
+  const [selectedNotification, setSelectedNotification] = useState<NotificationFeedItem | null>(null);
+  const [selectedImageUrl, setSelectedImageUrl] = useState("");
+  const [imageLoading, setImageLoading] = useState(false);
+  const [imageError, setImageError] = useState("");
   const didMarkInitialRead = useRef(false);
 
   async function toggleNotificationSound() {
@@ -153,6 +160,39 @@ export default function NotificationsPage() {
       window.clearInterval(interval);
     };
   }, [isAuthenticated]);
+
+  useEffect(() => {
+    if (!selectedNotification?.imageMediaKey) {
+      setSelectedImageUrl("");
+      setImageError("");
+      setImageLoading(false);
+      return;
+    }
+    let cancelled = false;
+    let objectUrl = "";
+    setImageLoading(true);
+    setImageError("");
+    void (async () => {
+      try {
+        const token = getAdminToken();
+        if (!token) throw new Error("Your admin session is unavailable.");
+        const response = await fetch(`/api/notifications/${selectedNotification.id}/image`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (!response.ok) throw new Error("Image could not be loaded.");
+        objectUrl = URL.createObjectURL(await response.blob());
+        if (!cancelled) setSelectedImageUrl(objectUrl);
+      } catch (cause) {
+        if (!cancelled) setImageError(cause instanceof Error ? cause.message : "Image could not be loaded.");
+      } finally {
+        if (!cancelled) setImageLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [selectedNotification?.id, selectedNotification?.imageMediaKey]);
 
   useEffect(() => {
     if (!isAuthenticated) return;
@@ -374,36 +414,43 @@ export default function NotificationsPage() {
                       isUnread ? "ring-1 ring-primary/25" : ""
                     }`}
                   >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="flex min-w-0 items-start gap-2.5">
-                        <div className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl shadow-sm ring-1 ${tone}`} aria-hidden="true">
-                          <Icon className="h-[18px] w-[18px]" strokeWidth={2.1} />
+                    <button type="button" className="w-full text-left" onClick={() => setSelectedNotification(item)}>
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="flex min-w-0 items-start gap-2.5">
+                          <div className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl shadow-sm ring-1 ${tone}`} aria-hidden="true">
+                            <Icon className="h-[18px] w-[18px]" strokeWidth={2.1} />
+                          </div>
+                          <div className="min-w-0">
+                            <h3 className="font-semibold leading-snug text-foreground">{item.stationName || titleWithoutNotificationEmoji(item)}</h3>
+                            <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+                              {item.message || item.body}
+                            </p>
+                            {item.imageMediaKey && (
+                              <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary">
+                                <ImagePlus className="h-3.5 w-3.5" /> Image attached · view details
+                              </span>
+                            )}
+                          </div>
                         </div>
-                        <div className="min-w-0">
-                          <h3 className="font-semibold leading-snug text-foreground">{titleWithoutNotificationEmoji(item)}</h3>
-                          <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-                            {item.body}
-                          </p>
-                        </div>
+                        {isUnread && (
+                          <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+                            New
+                          </span>
+                        )}
                       </div>
-                      {isUnread && (
-                        <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
-                          New
-                        </span>
-                      )}
-                    </div>
-                    <time
-                      className="mt-3 block text-[11px] text-muted-foreground/70"
-                      dateTime={Number.isNaN(date.getTime()) ? undefined : date.toISOString()}
-                    >
-                      {date.toLocaleString([], {
-                        month: "short",
-                        day: "numeric",
-                        year: "numeric",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </time>
+                      <time
+                        className="mt-3 block text-[11px] text-muted-foreground/70"
+                        dateTime={Number.isNaN(date.getTime()) ? undefined : date.toISOString()}
+                      >
+                        {date.toLocaleString([], {
+                          month: "short",
+                          day: "numeric",
+                          year: "numeric",
+                          hour: "2-digit",
+                          minute: "2-digit",
+                        })}
+                      </time>
+                    </button>
                   </article>
                 );
               })}
@@ -411,6 +458,58 @@ export default function NotificationsPage() {
           )}
         </section>
       </div>
+      {selectedNotification && (
+        <div
+          className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 p-4"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setSelectedNotification(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="notification-detail-title"
+            className="max-h-[90dvh] w-full max-w-xl overflow-y-auto rounded-3xl bg-card p-5 shadow-2xl sm:p-7"
+          >
+            <header className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-widest text-primary">Station message</p>
+                <h2 id="notification-detail-title" className="mt-1 text-xl font-bold text-foreground">
+                  {selectedNotification.stationName || titleWithoutNotificationEmoji(selectedNotification)}
+                </h2>
+              </div>
+              <button
+                type="button"
+                aria-label="Close notification details"
+                onClick={() => setSelectedNotification(null)}
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-background text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+            <p className="mt-5 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
+              {selectedNotification.message || selectedNotification.body}
+            </p>
+            {selectedNotification.imageMediaKey && (
+              <div className="mt-5">
+                {imageLoading && <p className="text-sm text-muted-foreground">Loading image…</p>}
+                {imageError && <p role="alert" className="text-sm text-destructive">{imageError}</p>}
+                {selectedImageUrl && (
+                  <img
+                    src={selectedImageUrl}
+                    alt={`Attachment from ${selectedNotification.stationName || "station"}`}
+                    className="max-h-[55dvh] w-full rounded-2xl object-contain"
+                  />
+                )}
+              </div>
+            )}
+            <time className="mt-5 block text-xs text-muted-foreground">
+              {new Date(selectedNotification.timestamp).toLocaleString()}
+            </time>
+          </section>
+        </div>
+      )}
     </Layout>
   );
 }

@@ -1,7 +1,8 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { addFCMToken, getConfig, setFuelThreshold, getNotificationHistory, hasFCMToken } from "../lib/fcm";
+import { addFCMToken, getConfig, setFuelThreshold, getNotificationHistory, getNotificationImageMediaKey, hasFCMToken } from "../lib/fcm";
 import { requireAdminAuth } from "../middleware/adminAuth";
+import { getPostMediaFile, isAppStorageMediaKey } from "../lib/app-storage";
 
 const router = Router();
 
@@ -17,6 +18,40 @@ router.get("/notifications/feed", requireAdminAuth, async (req, res) => {
     sinceId !== undefined && Number.isFinite(sinceId) && sinceId > 0 ? sinceId : undefined,
   );
   return res.json({ items });
+});
+
+router.get("/notifications/:notificationId/image", requireAdminAuth, async (req, res): Promise<void> => {
+  const notificationId = Number(req.params.notificationId);
+  if (!Number.isSafeInteger(notificationId) || notificationId <= 0) {
+    res.status(400).json({ error: "Invalid notification ID." });
+    return;
+  }
+  const mediaKey = await getNotificationImageMediaKey(notificationId);
+  if (!mediaKey || !isAppStorageMediaKey(mediaKey)) {
+    res.status(404).json({ error: "Notification image not found." });
+    return;
+  }
+  try {
+    const file = getPostMediaFile(mediaKey);
+    const [metadata] = await file.getMetadata();
+    const contentType = metadata.contentType ?? "";
+    if (!["image/jpeg", "image/png", "image/webp"].includes(contentType)) {
+      res.status(415).json({ error: "Unsupported notification image." });
+      return;
+    }
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "private, no-store");
+    file.createReadStream().on("error", () => res.destroy()).pipe(res);
+    return;
+  } catch {
+    if (!res.headersSent) {
+      res.status(404).json({ error: "Notification image not found." });
+      return;
+    }
+    res.destroy();
+    return;
+  }
 });
 
 /**

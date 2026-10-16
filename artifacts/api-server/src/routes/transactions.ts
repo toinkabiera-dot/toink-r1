@@ -1,14 +1,17 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
 import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
-import { db, customersTable, earnApprovalsTable, transactionsTable, staffTable, pointRatesTable } from "@workspace/db";
-import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
+import { db, customersTable, earnApprovalsTable, transactionsTable, staffTable, pointRatesTable, stationsTable } from "@workspace/db";
+import { EarnPointsBody, RequestEarnAttachmentUploadTicketBody, RedeemPointsBody } from "@workspace/api-zod";
 import { requireStation } from "../middleware/requireStation";
 import { sendPushNotification } from "../lib/fcm";
 import { truncatePoints } from "../lib/points";
+import { createPostMediaUploadTicket, isAppStorageMediaKey } from "../lib/app-storage";
 
 const router = Router();
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
+const MAX_EARN_NOTE_IMAGE_BYTES = 10 * 1024 * 1024;
+const EARN_NOTE_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
 async function calcPoints(fuelType: string, amount: number): Promise<number> {
   // Use live rates from DB; fall back to defaults if not seeded yet
@@ -21,9 +24,54 @@ async function calcPoints(fuelType: string, amount: number): Promise<number> {
   return truncatePoints(amount * multiplier);
 }
 
+async function notifyStationMessage(
+  stationId: number,
+  customerId: number,
+  message: string,
+  imageMediaKey: string,
+  transactionId?: number,
+): Promise<void> {
+  if (!message && !imageMediaKey) return;
+  const [stationRow] = await db
+    .select({ name: stationsTable.name })
+    .from(stationsTable)
+    .where(eq(stationsTable.id, stationId))
+    .limit(1);
+  const stationName = stationRow?.name ?? `Station #${stationId}`;
+  void sendPushNotification(
+    stationName,
+    message || "Image attached",
+    {
+      type: "station_message",
+      stationName,
+      message,
+      ...(imageMediaKey ? { imageMediaKey } : {}),
+      customerId: String(customerId),
+      ...(transactionId ? { transactionId: String(transactionId) } : {}),
+    },
+  ).catch(() => {});
+}
+
 // requireStation verifies the JWT and attaches req.verifiedStation.
 // The stationId for the transaction is taken ONLY from the verified token —
 // never from the request body — so a station cannot assign points to another branch.
+router.post("/customers/:customerId/earn/attachment-upload-ticket", requireStation, async (req, res) => {
+  const customerId = parseInt(String(req.params.customerId), 10);
+  if (!Number.isSafeInteger(customerId) || customerId <= 0) {
+    return res.status(400).json({ error: "Invalid customerId" });
+  }
+  const parsed = RequestEarnAttachmentUploadTicketBody.safeParse(req.body);
+  if (!parsed.success || !EARN_NOTE_IMAGE_TYPES.has(parsed.data.contentType) ||
+      parsed.data.size > MAX_EARN_NOTE_IMAGE_BYTES) {
+    return res.status(400).json({ error: "Choose a JPG, PNG, or WEBP image up to 10 MB." });
+  }
+  try {
+    return res.status(201).json(await createPostMediaUploadTicket());
+  } catch {
+    return res.status(503).json({ error: "Image storage is unavailable. Try again shortly." });
+  }
+});
+
 router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   const customerId = parseInt(String(req.params.customerId), 10);
   if (isNaN(customerId)) return res.status(400).json({ error: "Invalid customerId" });
@@ -34,6 +82,11 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   // stationId comes from the verified JWT — ignore any stationId in the body
   const stationId = req.verifiedStation!.stationId;
   const { staffId, fuelType, amount } = parsed.data;
+  const message = parsed.data.message?.trim() ?? "";
+  const imageMediaKey = parsed.data.imageMediaKey?.trim() ?? "";
+  if (message.length > 1000 || (imageMediaKey && !isAppStorageMediaKey(imageMediaKey))) {
+    return res.status(400).json({ error: "Invalid message or image attachment." });
+  }
 
   // Offline retries must return the original transaction or pending approval.
   const idempotencyKey = typeof req.body.idempotencyKey === "string" && req.body.idempotencyKey.trim()
@@ -208,6 +261,7 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   if (earned.kind === "not_found") return res.status(404).json({ error: "Customer not found" });
 
   if (earned.kind === "pending") {
+    void notifyStationMessage(stationId, customerId, message, imageMediaKey).catch(() => {});
     return res.json({
       transaction: null,
       newBalance: earned.customer.points,
@@ -218,6 +272,7 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   }
 
   const { customer, transaction } = earned;
+  void notifyStationMessage(stationId, customerId, message, imageMediaKey, transaction.id).catch(() => {});
 
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
 

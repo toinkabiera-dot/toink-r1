@@ -17,6 +17,9 @@ export interface NotifHistoryItem {
   body: string;
   type: string;
   timestamp: number; // ms epoch
+  stationName?: string;
+  message?: string;
+  imageMediaKey?: string;
 }
 
 interface NotifConfig {
@@ -101,14 +104,19 @@ function updateConfig<T>(update: (config: NotifConfig) => T): Promise<{ config: 
 }
 
 /** Append a notification event to the durable history (newest first). */
-async function logNotification(title: string, body: string, type: string): Promise<void> {
+async function logNotification(
+  title: string,
+  body: string,
+  type: string,
+  details?: { stationName?: string; message?: string; imageMediaKey?: string },
+): Promise<void> {
   await updateConfig((cfg) => {
     const history = cfg.history ?? [];
     const greatestStoredId = history.reduce((greatest, item) => Math.max(greatest, item.id), 0);
     const nextId = Math.max(cfg.lastNotificationId ?? 0, greatestStoredId) + 1;
     cfg.lastNotificationId = nextId;
     cfg.history = applyNotificationHistoryRetention([
-      { id: nextId, title, body, type, timestamp: Date.now() },
+      { id: nextId, title, body, type, timestamp: Date.now(), ...details },
       ...history,
     ]).items;
   });
@@ -133,6 +141,11 @@ export async function getNotificationHistory(sinceId?: number): Promise<NotifHis
   return sinceId
     ? retained.items.filter(item => item.id > sinceId)
     : retained.items.slice(0, 50);
+}
+
+export async function getNotificationImageMediaKey(id: number): Promise<string | null> {
+  const cfg = await readConfig();
+  return cfg.history?.find((item) => item.id === id)?.imageMediaKey ?? null;
 }
 
 /** Permanently remove expired entries and trim full history batches. */
@@ -186,7 +199,11 @@ export async function sendPushNotification(
   // Always record the event so the admin-web notification bell can display it,
   // even when FCM push is not configured.
   try {
-    await logNotification(title, body, data?.type ?? "info");
+    await logNotification(title, body, data?.type ?? "info", {
+      stationName: data?.stationName,
+      message: data?.message,
+      imageMediaKey: data?.imageMediaKey,
+    });
   } catch (e) {
     console.warn("[notifications] failed to record history:", e);
   }

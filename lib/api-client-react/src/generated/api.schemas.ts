@@ -319,6 +319,38 @@ export interface EarnInput {
   fuelType: EarnInputFuelType;
   amount: number;
   idempotencyKey?: string;
+  /** @maxLength 1000 */
+  message?: string;
+  /** @maxLength 256 */
+  imageMediaKey?: string;
+}
+
+export type EarnAttachmentUploadInputContentType = typeof EarnAttachmentUploadInputContentType[keyof typeof EarnAttachmentUploadInputContentType];
+
+
+export const EarnAttachmentUploadInputContentType = {
+  'image/jpeg': 'image/jpeg',
+  'image/png': 'image/png',
+  'image/webp': 'image/webp',
+} as const;
+
+export interface EarnAttachmentUploadInput {
+  /**
+     * @minLength 1
+     * @maxLength 200
+     */
+  name: string;
+  /**
+     * @minimum 1
+     * @maximum 10485760
+     */
+  size: number;
+  contentType: EarnAttachmentUploadInputContentType;
+}
+
+export interface EarnAttachmentUploadTicket {
+  mediaKey: string;
+  uploadUrl: string;
 }
 
 export interface RedeemInput {

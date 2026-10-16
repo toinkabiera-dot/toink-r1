@@ -49,6 +49,8 @@ import type {
   CustomerNameUpdate,
   CustomerUpdate,
   DashboardSummary,
+  EarnAttachmentUploadInput,
+  EarnAttachmentUploadTicket,
   EarnInput,
   EarnPointsResponse,
   ErrorResponse,
@@ -1885,6 +1887,77 @@ export const useEarnPoints = <TError = ErrorType<unknown>,
         TContext
       > => {
       return useMutation(getEarnPointsMutationOptions(options));
+    }
+
+export const getRequestEarnAttachmentUploadTicketUrl = (customerId: number,) => {
+
+
+
+
+  return `/api/customers/${customerId}/earn/attachment-upload-ticket`
+}
+
+/**
+ * @summary Request an upload URL for an earn-note image
+ */
+export const requestEarnAttachmentUploadTicket = async (customerId: number,
+    earnAttachmentUploadInput: EarnAttachmentUploadInput, options?: RequestInit): Promise<EarnAttachmentUploadTicket> => {
+
+  return customFetch<EarnAttachmentUploadTicket>(getRequestEarnAttachmentUploadTicketUrl(customerId),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(earnAttachmentUploadInput)
+  }
+);}
+
+
+
+
+export const getRequestEarnAttachmentUploadTicketMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestEarnAttachmentUploadTicket>>, TError,{customerId: number;data: BodyType<EarnAttachmentUploadInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof requestEarnAttachmentUploadTicket>>, TError,{customerId: number;data: BodyType<EarnAttachmentUploadInput>}, TContext> => {
+
+const mutationKey = ['requestEarnAttachmentUploadTicket'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof requestEarnAttachmentUploadTicket>>, {customerId: number;data: BodyType<EarnAttachmentUploadInput>}> = (props) => {
+          const {customerId,data} = props ?? {};
+
+          return  requestEarnAttachmentUploadTicket(customerId,data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RequestEarnAttachmentUploadTicketMutationResult = NonNullable<Awaited<ReturnType<typeof requestEarnAttachmentUploadTicket>>>
+    export type RequestEarnAttachmentUploadTicketMutationBody = BodyType<EarnAttachmentUploadInput>
+    export type RequestEarnAttachmentUploadTicketMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Request an upload URL for an earn-note image
+ */
+export const useRequestEarnAttachmentUploadTicket = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof requestEarnAttachmentUploadTicket>>, TError,{customerId: number;data: BodyType<EarnAttachmentUploadInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof requestEarnAttachmentUploadTicket>>,
+        TError,
+        {customerId: number;data: BodyType<EarnAttachmentUploadInput>},
+        TContext
+      > => {
+      return useMutation(getRequestEarnAttachmentUploadTicketMutationOptions(options));
     }
 
 export const getRedeemPointsUrl = (customerId: number,) => {
