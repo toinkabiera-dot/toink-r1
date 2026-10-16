@@ -35,3 +35,6 @@ VITE_FIREBASE_STORAGE_BUCKET = "r1loyalty-2c3e7.firebasestorage.app"
 UNISOFTSMS_API_KEY = "sk_OMU_sRxFhPwK4jykoqrdKOQpPjQaVHg6rDBeBRZqEb38HQU5QlbiDVLr_6FD7U_6Boe4lNTQ6ySuRJV-QAv6RA-1489"
 UNISOFTSMS_SENDER_ID = "R1 loyalty"
 SMS_PIN_EXPIRE_SEC = "120"
+
+[objectStorage]
+defaultBucketID = "replit-objstore-7777c908-2c50-4594-914f-8b51a05f7038"
