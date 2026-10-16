@@ -170,6 +170,7 @@ export default function NotificationsPage() {
     }
     let cancelled = false;
     let objectUrl = "";
+    setSelectedImageUrl("");
     setImageLoading(true);
     setImageError("");
     void (async () => {
