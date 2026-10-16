@@ -43,6 +43,14 @@ self.addEventListener('activate', (event) => {
 // assets   → cache-first, network fallback (hashed filenames = safe to cache)
 self.addEventListener('fetch', (event) => {
   const { request } = event;
+  const requestUrl = new URL(request.url);
+
+  // Version probes must bypass this worker's asset cache and must not create
+  // a timestamped cache entry. The page uses the result to detect new builds.
+  if (requestUrl.searchParams.has('__r1_version_check')) {
+    event.respondWith(fetch(request, { cache: 'no-store' }));
+    return;
+  }
 
   // Always go to the network for API calls — never serve stale data.
   if (request.url.includes('/api/')) {
