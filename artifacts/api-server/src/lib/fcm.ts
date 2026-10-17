@@ -6,6 +6,7 @@ import { getFirebaseMessaging } from "./firebase-admin";
 import {
   applyNotificationHistoryRetention,
 } from "./notification-history-retention";
+import { notificationHistoryDetailsFromData } from "./notification-history-data";
 
 const CONFIG_PATH = path.join(process.cwd(), "data", "notifications-config.json");
 const CONFIG_DB_KEY = "r1_notifications_config_v1";
@@ -17,6 +18,9 @@ export interface NotifHistoryItem {
   body: string;
   type: string;
   timestamp: number; // ms epoch
+  stationId?: number;
+  customerId?: number;
+  transactionId?: number;
   stationName?: string;
   message?: string;
   imageMediaKey?: string;
@@ -115,6 +119,9 @@ async function logNotification(
   type: string,
   details?: Pick<
     NotifHistoryItem,
+    | "stationId"
+    | "customerId"
+    | "transactionId"
     | "stationName"
     | "message"
     | "imageMediaKey"
@@ -211,25 +218,15 @@ export async function sendPushNotification(
   body: string,
   data?: Record<string, string>,
 ): Promise<void> {
-  const parseOptionalNumber = (value?: string): number | undefined => {
-    if (!value?.trim()) return undefined;
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  };
-
   // Always record the event so the admin-web notification bell can display it,
   // even when FCM push is not configured.
   try {
-    await logNotification(title, body, data?.type ?? "info", {
-      stationName: data?.stationName,
-      message: data?.message,
-      imageMediaKey: data?.imageMediaKey,
-      customerName: data?.customerName,
-      pointsAdded: parseOptionalNumber(data?.pointsAdded),
-      currentPoints: parseOptionalNumber(data?.currentPoints),
-      staffName: data?.staffName,
-      pointsState: data?.pointsState === "pending" ? "pending" : data?.pointsState === "added" ? "added" : undefined,
-    });
+    await logNotification(
+      title,
+      body,
+      data?.type ?? "info",
+      notificationHistoryDetailsFromData(data),
+    );
   } catch (e) {
     console.warn("[notifications] failed to record history:", e);
   }

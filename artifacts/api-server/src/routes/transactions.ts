@@ -7,20 +7,17 @@ import { requireStation } from "../middleware/requireStation";
 import { sendPushNotification } from "../lib/fcm";
 import { truncatePoints } from "../lib/points";
 import { createPostMediaUploadTicket, isAppStorageMediaKey } from "../lib/app-storage";
+import {
+  addedEarnStationMessageDetails,
+  buildStationMessageNotification,
+  pendingEarnStationMessageDetails,
+  type StationMessageEarnDetails,
+} from "../lib/station-message-notification";
 
 const router = Router();
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
 const MAX_EARN_NOTE_IMAGE_BYTES = 10 * 1024 * 1024;
 const EARN_NOTE_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
-
-interface StationMessageEarnDetails {
-  customerName: string;
-  pointsAdded: number;
-  currentPoints: number;
-  staffName: string | null;
-  pointsState: "added" | "pending";
-  transactionId?: number;
-}
 
 async function calcPoints(fuelType: string, amount: number): Promise<number> {
   // Use live rates from DB; fall back to defaults if not seeded yet
@@ -47,23 +44,16 @@ async function notifyStationMessage(
     .where(eq(stationsTable.id, stationId))
     .limit(1);
   const stationName = stationRow?.name ?? `Station #${stationId}`;
-  void sendPushNotification(
+  const notification = buildStationMessageNotification(
+    stationId,
     stationName,
-    message || "Image attached",
-    {
-      type: "station_message",
-      stationName,
-      message,
-      ...(imageMediaKey ? { imageMediaKey } : {}),
-      customerId: String(customerId),
-      customerName: earnDetails.customerName,
-      pointsAdded: String(earnDetails.pointsAdded),
-      currentPoints: String(earnDetails.currentPoints),
-      ...(earnDetails.staffName ? { staffName: earnDetails.staffName } : {}),
-      pointsState: earnDetails.pointsState,
-      ...(earnDetails.transactionId ? { transactionId: String(earnDetails.transactionId) } : {}),
-    },
-  ).catch(() => {});
+    customerId,
+    message,
+    imageMediaKey,
+    earnDetails,
+  );
+  if (!notification) return;
+  void sendPushNotification(notification.title, notification.body, notification.data).catch(() => {});
 }
 
 // requireStation verifies the JWT and attaches req.verifiedStation.
@@ -282,11 +272,11 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
         .where(eq(staffTable.id, staffId))
         .limit(1);
       void notifyStationMessage(stationId, customerId, message, imageMediaKey, {
-        customerName: earned.customer.fullName,
-        pointsAdded: earned.approval.pointsEarned,
-        currentPoints: earned.customer.points,
-        staffName: staffRow?.fullName ?? null,
-        pointsState: "pending",
+        ...pendingEarnStationMessageDetails(
+          earned.customer,
+          earned.approval,
+          staffRow?.fullName ?? null,
+        ),
       }).catch(() => {});
     }
     return res.json({
@@ -301,12 +291,11 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   const { customer, transaction } = earned;
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
   void notifyStationMessage(stationId, customerId, message, imageMediaKey, {
-    customerName: customer.fullName,
-    pointsAdded: transaction.pointsEarned,
-    currentPoints: transaction.balanceAfter,
-    staffName: staffRow[0]?.fullName ?? null,
-    pointsState: "added",
-    transactionId: transaction.id,
+    ...addedEarnStationMessageDetails(
+      customer,
+      transaction,
+      staffRow[0]?.fullName ?? null,
+    ),
   }).catch(() => {});
 
   return res.json({
