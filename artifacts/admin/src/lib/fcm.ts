@@ -31,8 +31,11 @@ export async function getCurrentFCMToken(): Promise<string | null> {
   try {
     const swReg = await navigator.serviceWorker.register(
       `${BASE_URL}firebase-messaging-sw.js`,
-      { scope: BASE_URL }
+      { scope: BASE_URL, updateViaCache: "none" }
     );
+    swReg.update().catch((error) => {
+      console.warn("[FCM] service worker update check failed:", error);
+    });
     await navigator.serviceWorker.ready;
 
     const token = await getToken(messaging(), {

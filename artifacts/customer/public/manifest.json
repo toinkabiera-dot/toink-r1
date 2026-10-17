@@ -3,21 +3,21 @@
   "short_name": "R1 Loyalty",
   "description": "R1 Fuel/Oil customer loyalty portal — check points, rewards, and register",
   "id": "com.r1gasstation.customer",
-  "start_url": "/customer/",
-  "scope": "/customer/",
+  "start_url": "/",
+  "scope": "/",
   "display": "standalone",
   "orientation": "portrait",
   "background_color": "#F2F3F5",
   "theme_color": "#E31837",
   "icons": [
     {
-      "src": "/customer/r1-logo-192.png",
+      "src": "/r1-logo-192.png",
       "sizes": "192x192",
       "type": "image/png",
       "purpose": "any"
     },
     {
-      "src": "/customer/r1-logo-512.png",
+      "src": "/r1-logo-512.png",
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "any maskable"
