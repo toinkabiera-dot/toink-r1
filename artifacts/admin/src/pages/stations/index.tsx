@@ -485,7 +485,7 @@ export default function Stations() {
       </Dialog>
       {/* Delete Alert */}
       <AlertDialog open={isDeleteOpen} onOpenChange={setIsDeleteOpen}>
-        <AlertDialogContent className="neumorphic border-none">
+        <AlertDialogContent className="neumorphic border-none w-[calc(100vw-2rem)] max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <AlertDialogHeader>
             <AlertDialogTitle>Delete Station?</AlertDialogTitle>
             <AlertDialogDescription>
