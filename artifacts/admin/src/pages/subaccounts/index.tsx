@@ -1,12 +1,12 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import {
-  Loader2, UserCog, Plus, Pencil, Trash2, X,
+  Loader2, UserCog, Plus, Pencil, Trash2, X, Menu, ChevronDown, Check,
   ShieldCheck, KeyRound, Wifi, WifiOff,
   Activity, RotateCcw, UserMinus, AlertTriangle,
 } from "lucide-react";
@@ -123,6 +123,36 @@ export default function SubaccountsPage() {
   const { toast } = useToast();
   const { data: stations } = useListStations({});
   const [activeTab, setActiveTab] = useState<"admin" | "stations" | "audit" | "deleted">("admin");
+  const [tabMenuOpen, setTabMenuOpen] = useState(false);
+  const tabMenuRef = useRef<HTMLDivElement>(null);
+
+  const sectionItems = [
+    { id: "admin" as const, label: "Admin Accounts", icon: UserCog },
+    { id: "stations" as const, label: "Station Passwords", icon: KeyRound },
+    ...(isMaster ? [
+      { id: "audit" as const, label: "Activity Log", icon: Activity },
+      { id: "deleted" as const, label: "Deleted Only", icon: UserMinus },
+    ] : []),
+  ];
+  const activeSection = sectionItems.find((item) => item.id === activeTab) ?? sectionItems[0];
+
+  useEffect(() => {
+    if (!tabMenuOpen) return;
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (event.target instanceof Node && !tabMenuRef.current?.contains(event.target)) {
+        setTabMenuOpen(false);
+      }
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTabMenuOpen(false);
+    };
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [tabMenuOpen]);
 
   // ── Admin accounts state ─────────────────────────────────────────────
   const [accounts, setAccounts] = useState<AdminAccount[]>([]);
@@ -410,55 +440,55 @@ export default function SubaccountsPage() {
           </p>
         </div>
 
-        {/* Tabs */}
-        <div className="flex flex-wrap gap-1 neumorphic-inset rounded-2xl p-1 w-fit">
+        {/* Section menu */}
+        <div ref={tabMenuRef} className="relative w-fit">
           <button
-            onClick={() => setActiveTab("admin")}
-            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-              activeTab === "admin"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
+            type="button"
+            aria-haspopup="menu"
+            aria-expanded={tabMenuOpen}
+            aria-controls="account-management-sections"
+            onClick={() => setTabMenuOpen((open) => !open)}
+            className="flex min-w-[230px] items-center gap-3 rounded-2xl neumorphic-inset px-4 py-3 text-left transition-colors hover:bg-secondary/50"
           >
-            <UserCog className="w-4 h-4 inline mr-2" />
-            Admin Accounts
+            <Menu className="h-5 w-5 shrink-0 text-primary" />
+            <span className="flex-1">
+              <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Section</span>
+              <span className="block text-sm font-semibold text-foreground">{activeSection.label}</span>
+            </span>
+            <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${tabMenuOpen ? "rotate-180" : ""}`} />
           </button>
-          <button
-            onClick={() => setActiveTab("stations")}
-            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-              activeTab === "stations"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <KeyRound className="w-4 h-4 inline mr-2" />
-            Station Passwords
-          </button>
-          {isMaster && (
-            <button
-              onClick={() => setActiveTab("audit")}
-              className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                activeTab === "audit"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
+          {tabMenuOpen && (
+            <div
+              id="account-management-sections"
+              role="menu"
+              aria-label="Account management sections"
+              className="absolute left-0 top-full z-30 mt-2 min-w-full overflow-hidden rounded-2xl border border-border bg-card p-1.5 shadow-xl"
             >
-              <Activity className="w-4 h-4 inline mr-2" />
-              Activity Log
-            </button>
-          )}
-          {isMaster && (
-            <button
-              onClick={() => setActiveTab("deleted")}
-              className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                activeTab === "deleted"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <UserMinus className="w-4 h-4 inline mr-2" />
-              Deleted Only
-            </button>
+              {sectionItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setTabMenuOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors ${
+                      isActive
+                        ? "bg-primary text-primary-foreground"
+                        : "text-foreground hover:bg-secondary"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4 shrink-0" />
+                    <span className="flex-1">{item.label}</span>
+                    {isActive && <Check className="h-4 w-4" />}
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
 
