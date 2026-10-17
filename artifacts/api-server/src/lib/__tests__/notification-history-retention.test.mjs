@@ -8,21 +8,24 @@ import {
 const now = Date.UTC(2026, 9, 14, 12);
 
 describe("notification history retention", () => {
-  it("keeps entries younger than five calendar months and deletes older entries", () => {
-    const cutoff = notificationRetentionCutoff(now);
+  it("expires entries before the five-calendar-month cutoff, including at month ends", () => {
+    const monthEndNow = Date.UTC(2026, 6, 31, 12);
+    const expectedCutoff = Date.UTC(2026, 1, 28, 12);
+    const monthEndCutoff = notificationRetentionCutoff(monthEndNow);
+    assert.equal(monthEndCutoff, expectedCutoff);
     const history = [
-      { id: 3, timestamp: now },
-      { id: 2, timestamp: cutoff },
-      { id: 1, timestamp: cutoff - 1 },
+      { id: 3, timestamp: monthEndNow },
+      { id: 2, timestamp: expectedCutoff },
+      { id: 1, timestamp: expectedCutoff - 1 },
     ];
 
-    const result = applyNotificationHistoryRetention(history, now);
+    const result = applyNotificationHistoryRetention(history, monthEndNow);
 
     assert.deepEqual(result.items.map(item => item.id), [3, 2]);
     assert.equal(result.deletedCount, 1);
   });
 
-  it("deletes the oldest 50 entries when the retained history reaches 100", () => {
+  it("trims 100 retained entries to the newest 50", () => {
     const history = Array.from({ length: 100 }, (_, index) => ({
       id: index + 1,
       timestamp: now - index * 1_000,
@@ -46,5 +49,14 @@ describe("notification history retention", () => {
 
     assert.equal(result.deletedCount, 0);
     assert.equal(result.items.length, 99);
+  });
+
+  it("keeps a notification in history after it has been marked read", () => {
+    const readNotification = { id: 10, timestamp: now, isRead: true };
+
+    const result = applyNotificationHistoryRetention([readNotification], now);
+
+    assert.deepEqual(result.items, [readNotification]);
+    assert.equal(result.deletedCount, 0);
   });
 });
