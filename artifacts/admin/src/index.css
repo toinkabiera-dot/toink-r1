@@ -135,7 +135,8 @@
   isolation: isolate;
 }
 [data-radix-dialog-content],
-[data-radix-alert-dialog-content] {
+[data-radix-alert-dialog-content],
+[role="alertdialog"] {
   position: fixed !important;
 }
 .neumorphic {
