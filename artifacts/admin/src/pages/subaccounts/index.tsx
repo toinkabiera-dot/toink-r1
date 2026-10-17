@@ -460,7 +460,7 @@ export default function SubaccountsPage() {
               }`}
             >
               <UserMinus className="w-4 h-4 inline mr-2" />
-              Deleted Customers
+              Deleted Only
             </button>
           )}
         </div>

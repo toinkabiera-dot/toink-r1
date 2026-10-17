@@ -260,8 +260,7 @@ router.get("/accounts/deleted-customers", requireAdminAuth, requireMasterAdmin, 
     .select()
     .from(deletedCustomersTable)
     .where(isNull(deletedCustomersTable.restoredAt))
-    .orderBy(desc(deletedCustomersTable.deletedAt))
-    .limit(500);
+    .orderBy(desc(deletedCustomersTable.deletedAt));
   return res.json(rows);
 });
 
