@@ -52,6 +52,10 @@ function titleWithoutNotificationEmoji(item: NotificationFeedItem): string {
     : item.title;
 }
 
+function formatPoints(value: number): string {
+  return new Intl.NumberFormat(undefined, { maximumFractionDigits: 3 }).format(value);
+}
+
 export default function NotificationsPage() {
   const { isAuthenticated } = useAuth();
   const [, setLocation] = useLocation();
@@ -411,11 +415,17 @@ export default function NotificationsPage() {
                 return (
                   <article
                     key={item.id}
+                    data-testid={`article-notification-${item.id}`}
                     className={`neumorphic-inset rounded-2xl p-4 ${
                       isUnread ? "ring-1 ring-primary/25" : ""
                     }`}
                   >
-                    <button type="button" className="w-full text-left" onClick={() => setSelectedNotification(item)}>
+                    <button
+                      type="button"
+                      data-testid={`button-notification-${item.id}`}
+                      className="w-full text-left"
+                      onClick={() => setSelectedNotification(item)}
+                    >
                       <div className="flex items-start justify-between gap-3">
                         <div className="flex min-w-0 items-start gap-2.5">
                           <div className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl shadow-sm ring-1 ${tone}`} aria-hidden="true">
@@ -426,6 +436,19 @@ export default function NotificationsPage() {
                             <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
                               {item.message || item.body}
                             </p>
+                            {item.type === "station_message" && (
+                              <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-xs text-foreground/80">
+                                {item.customerName && <span>Customer: {item.customerName}</span>}
+                                {item.pointsAdded != null && (
+                                  <span>
+                                    {item.pointsState === "pending" ? "Pending" : "+"}
+                                    {formatPoints(item.pointsAdded)} pts
+                                  </span>
+                                )}
+                                {item.currentPoints != null && <span>Current points: {formatPoints(item.currentPoints)}</span>}
+                                {item.staffName && <span>Staff: {item.staffName}</span>}
+                              </p>
+                            )}
                             {item.imageMediaKey && (
                               <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary">
                                 <ImagePlus className="h-3.5 w-3.5" /> Image attached · view details
@@ -492,6 +515,59 @@ export default function NotificationsPage() {
             <p className="mt-5 whitespace-pre-wrap break-words text-sm leading-relaxed text-foreground">
               {selectedNotification.message || selectedNotification.body}
             </p>
+            {selectedNotification.type === "station_message" && (
+              <>
+                {selectedNotification.customerName ||
+                selectedNotification.pointsAdded != null ||
+                selectedNotification.currentPoints != null ||
+                selectedNotification.staffName ? (
+                  <dl className="mt-5 grid grid-cols-1 gap-3 rounded-2xl bg-secondary/50 p-4 sm:grid-cols-2">
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Station</dt>
+                      <dd className="mt-1 text-sm font-semibold text-foreground">
+                        {selectedNotification.stationName || "Not recorded"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Customer</dt>
+                      <dd className="mt-1 text-sm font-semibold text-foreground">
+                        {selectedNotification.customerName || "Not recorded"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        {selectedNotification.pointsState === "pending" ? "Points pending approval" : "Points added"}
+                      </dt>
+                      <dd className="mt-1 text-sm font-semibold text-foreground">
+                        {selectedNotification.pointsAdded != null
+                          ? `${formatPoints(selectedNotification.pointsAdded)} points`
+                          : "Not recorded"}
+                      </dd>
+                    </div>
+                    <div>
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                        Current points at notification
+                      </dt>
+                      <dd className="mt-1 text-sm font-semibold text-foreground">
+                        {selectedNotification.currentPoints != null
+                          ? formatPoints(selectedNotification.currentPoints)
+                          : "Not recorded"}
+                      </dd>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Staff</dt>
+                      <dd className="mt-1 text-sm font-semibold text-foreground">
+                        {selectedNotification.staffName || "Not recorded"}
+                      </dd>
+                    </div>
+                  </dl>
+                ) : (
+                  <p className="mt-5 rounded-xl bg-secondary/50 p-3 text-sm text-muted-foreground">
+                    Earn details were not saved for this older notification.
+                  </p>
+                )}
+              </>
+            )}
             {selectedNotification.imageMediaKey && (
               <div className="mt-5">
                 {imageLoading && <p className="text-sm text-muted-foreground">Loading image…</p>}

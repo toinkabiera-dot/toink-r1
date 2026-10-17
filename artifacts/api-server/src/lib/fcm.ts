@@ -20,6 +20,11 @@ export interface NotifHistoryItem {
   stationName?: string;
   message?: string;
   imageMediaKey?: string;
+  customerName?: string;
+  pointsAdded?: number;
+  currentPoints?: number;
+  staffName?: string;
+  pointsState?: "added" | "pending";
 }
 
 interface NotifConfig {
@@ -108,7 +113,17 @@ async function logNotification(
   title: string,
   body: string,
   type: string,
-  details?: { stationName?: string; message?: string; imageMediaKey?: string },
+  details?: Pick<
+    NotifHistoryItem,
+    | "stationName"
+    | "message"
+    | "imageMediaKey"
+    | "customerName"
+    | "pointsAdded"
+    | "currentPoints"
+    | "staffName"
+    | "pointsState"
+  >,
 ): Promise<void> {
   await updateConfig((cfg) => {
     const history = cfg.history ?? [];
@@ -196,6 +211,12 @@ export async function sendPushNotification(
   body: string,
   data?: Record<string, string>,
 ): Promise<void> {
+  const parseOptionalNumber = (value?: string): number | undefined => {
+    if (!value?.trim()) return undefined;
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  };
+
   // Always record the event so the admin-web notification bell can display it,
   // even when FCM push is not configured.
   try {
@@ -203,6 +224,11 @@ export async function sendPushNotification(
       stationName: data?.stationName,
       message: data?.message,
       imageMediaKey: data?.imageMediaKey,
+      customerName: data?.customerName,
+      pointsAdded: parseOptionalNumber(data?.pointsAdded),
+      currentPoints: parseOptionalNumber(data?.currentPoints),
+      staffName: data?.staffName,
+      pointsState: data?.pointsState === "pending" ? "pending" : data?.pointsState === "added" ? "added" : undefined,
     });
   } catch (e) {
     console.warn("[notifications] failed to record history:", e);

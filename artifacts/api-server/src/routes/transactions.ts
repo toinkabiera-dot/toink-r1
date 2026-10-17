@@ -13,6 +13,15 @@ const DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
 const MAX_EARN_NOTE_IMAGE_BYTES = 10 * 1024 * 1024;
 const EARN_NOTE_IMAGE_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
+interface StationMessageEarnDetails {
+  customerName: string;
+  pointsAdded: number;
+  currentPoints: number;
+  staffName: string | null;
+  pointsState: "added" | "pending";
+  transactionId?: number;
+}
+
 async function calcPoints(fuelType: string, amount: number): Promise<number> {
   // Use live rates from DB; fall back to defaults if not seeded yet
   const rates = await db.select().from(pointRatesTable);
@@ -29,7 +38,7 @@ async function notifyStationMessage(
   customerId: number,
   message: string,
   imageMediaKey: string,
-  transactionId?: number,
+  earnDetails: StationMessageEarnDetails,
 ): Promise<void> {
   if (!message && !imageMediaKey) return;
   const [stationRow] = await db
@@ -47,7 +56,12 @@ async function notifyStationMessage(
       message,
       ...(imageMediaKey ? { imageMediaKey } : {}),
       customerId: String(customerId),
-      ...(transactionId ? { transactionId: String(transactionId) } : {}),
+      customerName: earnDetails.customerName,
+      pointsAdded: String(earnDetails.pointsAdded),
+      currentPoints: String(earnDetails.currentPoints),
+      ...(earnDetails.staffName ? { staffName: earnDetails.staffName } : {}),
+      pointsState: earnDetails.pointsState,
+      ...(earnDetails.transactionId ? { transactionId: String(earnDetails.transactionId) } : {}),
     },
   ).catch(() => {});
 }
@@ -261,7 +275,20 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   if (earned.kind === "not_found") return res.status(404).json({ error: "Customer not found" });
 
   if (earned.kind === "pending") {
-    void notifyStationMessage(stationId, customerId, message, imageMediaKey).catch(() => {});
+    if (message || imageMediaKey) {
+      const [staffRow] = await db
+        .select({ fullName: staffTable.fullName })
+        .from(staffTable)
+        .where(eq(staffTable.id, staffId))
+        .limit(1);
+      void notifyStationMessage(stationId, customerId, message, imageMediaKey, {
+        customerName: earned.customer.fullName,
+        pointsAdded,
+        currentPoints: earned.customer.points,
+        staffName: staffRow?.fullName ?? null,
+        pointsState: "pending",
+      }).catch(() => {});
+    }
     return res.json({
       transaction: null,
       newBalance: earned.customer.points,
@@ -272,9 +299,15 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   }
 
   const { customer, transaction } = earned;
-  void notifyStationMessage(stationId, customerId, message, imageMediaKey, transaction.id).catch(() => {});
-
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
+  void notifyStationMessage(stationId, customerId, message, imageMediaKey, {
+    customerName: customer.fullName,
+    pointsAdded: transaction.pointsEarned,
+    currentPoints: transaction.balanceAfter,
+    staffName: staffRow[0]?.fullName ?? null,
+    pointsState: "added",
+    transactionId: transaction.id,
+  }).catch(() => {});
 
   return res.json({
     transaction: {

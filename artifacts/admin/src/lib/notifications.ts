@@ -7,6 +7,11 @@ export interface NotificationFeedItem {
   stationName?: string;
   message?: string;
   imageMediaKey?: string;
+  customerName?: string;
+  pointsAdded?: number;
+  currentPoints?: number;
+  staffName?: string;
+  pointsState?: "added" | "pending";
 }
 
 export const NOTIFICATION_LAST_SEEN_KEY = "notif_last_seen_id";
