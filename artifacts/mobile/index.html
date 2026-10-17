@@ -76,7 +76,7 @@
             button.textContent = 'Refresh';
             button.style.cssText = 'border:0;border-radius:10px;padding:9px 14px;background:#e31837;color:#fff;font:700 14px Inter,system-ui,sans-serif;cursor:pointer';
             button.addEventListener('click', function () {
-              window.location.reload();
+              window.dispatchEvent(new Event('r1-sw-update-refresh'));
             });
 
             banner.append(message, button);
@@ -162,6 +162,21 @@
             return true;
           }
         }
+
+        window.addEventListener("r1-sw-update-refresh", function () {
+          const hasPendingShifts = hasPendingOfflineShifts();
+          const hasUnsavedChanges = hasUnsavedFormChanges();
+          if (hasPendingShifts || hasUnsavedChanges) {
+            const message = document.querySelector("#r1-sw-update-banner span");
+            if (message) {
+              message.textContent = hasPendingShifts
+                ? "Sync pending shifts before refreshing"
+                : "Save form changes before refreshing";
+            }
+            return;
+          }
+          window.location.reload();
+        });
 
         async function checkForFreshVersion() {
           if (checking || document.hidden || !navigator.onLine || Date.now() - lastCheckAt < 5000) return;
