@@ -1,5 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useEffect, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, Store, Users, BarChart3, Bell, Settings, Zap, Gift, ReceiptText, ClipboardCheck,
@@ -95,8 +95,6 @@ export function Layout({ children }: LayoutProps) {
     window.addEventListener(ADMIN_NOTIFICATION_COUNT_EVENT, handleNotificationCount);
     return () => window.removeEventListener(ADMIN_NOTIFICATION_COUNT_EVENT, handleNotificationCount);
   }, []);
-
-  const canLogout = !isMaster;
 
   // ── Reusable nav item for collapsed-mode tooltip ───────────────────────────
   const NavItem = ({
@@ -321,43 +319,40 @@ export function Layout({ children }: LayoutProps) {
                     {visibleAccountItems.map((item) => {
                       const isActive = location === item.href || location.startsWith(`${item.href}/`);
                       return (
-                        <NavItem
-                          key={item.href}
-                          href={item.href}
-                          label={item.label}
-                          icon={item.icon}
-                          isActive={isActive}
-                          isAccountChild
-                        />
+                        <div key={item.href}>
+                          <NavItem
+                            href={item.href}
+                            label={item.label}
+                            icon={item.icon}
+                            isActive={isActive}
+                            isAccountChild
+                          />
+                          {item.href === "/settings" && (
+                            <div className="group relative">
+                              <button
+                                data-testid="button-logout-desktop"
+                                aria-label="Log Out"
+                                onClick={logout}
+                                className={`flex items-center rounded-xl w-full text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all duration-150 ${
+                                  sidebarExpanded ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"
+                                }`}
+                              >
+                                <LogOut className="w-4 h-4 shrink-0" />
+                                <span className={`whitespace-nowrap transition-all duration-200 ${sidebarExpanded ? "opacity-100" : "opacity-0 w-0 overflow-hidden absolute"}`}>
+                                  Log Out
+                                </span>
+                                {!sidebarExpanded && (
+                                  <span className="pointer-events-none absolute left-full ml-3 px-2.5 py-1.5 bg-gray-900 text-white text-xs font-semibold rounded-lg opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0 transition-all duration-150 whitespace-nowrap z-[100] shadow-lg">
+                                    Log Out
+                                    <span className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
+                                  </span>
+                                )}
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       );
                     })}
-                    {canLogout && (
-                      <div className="group relative">
-                        <button
-                          onClick={logout}
-                          className={`flex items-center rounded-xl w-full text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all duration-150
-                            ${sidebarExpanded ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"}`}
-                        >
-                          <LogOut className="w-4 h-4 shrink-0" />
-                          <span className={`whitespace-nowrap transition-all duration-200 ${sidebarExpanded ? "opacity-100" : "opacity-0 w-0 overflow-hidden absolute"}`}>
-                            Log Out
-                          </span>
-                          {!sidebarExpanded && (
-                            <span className="
-                              pointer-events-none absolute left-full ml-3 px-2.5 py-1.5
-                              bg-gray-900 text-white text-xs font-semibold rounded-lg
-                              opacity-0 group-hover:opacity-100
-                              translate-x-1 group-hover:translate-x-0
-                              transition-all duration-150 whitespace-nowrap z-[100]
-                              shadow-lg
-                            ">
-                              Log Out
-                              <span className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
-                            </span>
-                          )}
-                        </button>
-                      </div>
-                    )}
                   </div>
                 )}
               </div>
@@ -506,45 +501,44 @@ export function Layout({ children }: LayoutProps) {
                   const Icon = item.icon;
                   const isActive = location === item.href || location.startsWith(`${item.href}/`);
                   return (
-                    <Link key={item.href} href={item.href}>
-                      <div
-                        className={`flex flex-col items-center gap-2 p-3 rounded-2xl transition-all ${
-                          isActive
-                            ? "bg-primary text-white"
-                            : "bg-secondary/50 hover:bg-primary/10"
-                        }`}
-                      >
+                    <Fragment key={item.href}>
+                      <Link href={item.href}>
                         <div
-                          className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                            isActive ? "bg-white/20" : "bg-background/80"
+                          className={`flex flex-col items-center gap-2 p-3 rounded-2xl transition-all ${
+                            isActive
+                              ? "bg-primary text-white"
+                              : "bg-secondary/50 hover:bg-primary/10"
                           }`}
                         >
-                          <Icon className={`w-5 h-5 ${isActive ? "text-white" : "text-primary"}`} />
+                          <div
+                            className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                              isActive ? "bg-white/20" : "bg-background/80"
+                            }`}
+                          >
+                            <Icon className={`w-5 h-5 ${isActive ? "text-white" : "text-primary"}`} />
+                          </div>
+                          <span
+                            className={`text-xs font-semibold text-center leading-tight ${
+                              isActive ? "text-white" : "text-foreground"
+                            }`}
+                          >
+                            {item.label}
+                          </span>
                         </div>
-                        <span
-                          className={`text-xs font-semibold text-center leading-tight ${
-                            isActive ? "text-white" : "text-foreground"
-                          }`}
+                      </Link>
+                      {item.href === "/settings" && (
+                        <button
+                          data-testid="button-logout-mobile"
+                          className="col-span-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive/10 py-3 font-semibold text-destructive hover:bg-destructive/20 transition-all"
+                          onClick={() => { setAccountSheetOpen(false); logout(); }}
                         >
-                          {item.label}
-                        </span>
-                      </div>
-                    </Link>
+                          <LogOut className="w-4 h-4" />
+                          Log Out
+                        </button>
+                      )}
+                    </Fragment>
                   );
                 })}
-                {canLogout && (
-                  <button
-                    onClick={() => { setAccountSheetOpen(false); logout(); }}
-                    className="flex flex-col items-center gap-2 p-3 rounded-2xl bg-destructive/10 hover:bg-destructive/20 transition-all"
-                  >
-                    <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-background/80">
-                      <LogOut className="w-5 h-5 text-destructive" />
-                    </div>
-                    <span className="text-xs font-semibold text-destructive text-center leading-tight">
-                      Log Out
-                    </span>
-                  </button>
-                )}
               </div>
             </div>
           </div>

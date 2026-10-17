@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import {
   Loader2, UserCog, Plus, Pencil, Trash2, X,
-  ShieldCheck, LogOut, KeyRound, Wifi, WifiOff,
+  ShieldCheck, KeyRound, Wifi, WifiOff,
   Activity, RotateCcw, UserMinus, AlertTriangle,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -118,7 +118,7 @@ function Modal({
 // ── Main page ─────────────────────────────────────────────────────────────
 
 export default function SubaccountsPage() {
-  const { isAuthenticated, logout, isMaster, token: authToken } = useAuth();
+  const { isAuthenticated, isMaster, token: authToken } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { data: stations } = useListStations({});
@@ -398,9 +398,6 @@ export default function SubaccountsPage() {
                 <Plus className="w-4 h-4 mr-2" /> New Account
               </Button>
             )}
-            <Button onClick={logout} variant="outline" className="h-11 rounded-2xl font-bold">
-              <LogOut className="w-4 h-4 mr-2" /> Log Out
-            </Button>
           </div>
         </div>
 

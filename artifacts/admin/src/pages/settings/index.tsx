@@ -25,7 +25,6 @@ import {
   Loader2,
   CheckCircle2,
   AlertTriangle,
-  LogOut,
   RefreshCw,
   FileSpreadsheet,
   QrCode,
@@ -1273,7 +1272,6 @@ function QrAccessSection() {
 // ── Main component ───────────────────────────────────────────────────────────
 
 export default function Settings() {
-  const { logout } = useAuth();
   const [, setLocation] = useLocation();
 
   const { data: allStationsSet } = useListStations({
@@ -1453,7 +1451,6 @@ export default function Settings() {
   // ── Account popup ─────────────────────────────────────────────────────────
   const [accountOpen, setAccountOpen] = useState(false);
 
-  const handleLogout = () => { setAccountOpen(false); logout(); };
   const handleChangeAccount = () => { setAccountOpen(false); removeAdminToken(); setLocation("/login"); };
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -1748,7 +1745,7 @@ export default function Settings() {
         <SectionCard
           icon={<UserCircle className="w-5 h-5" />}
           title="Account"
-          description="Sign out or switch to a different admin account"
+          description="Switch to a different admin account"
         >
           <Button
             variant="outline"
@@ -1765,16 +1762,9 @@ export default function Settings() {
       <Modal open={accountOpen} onClose={() => setAccountOpen(false)} title="Account">
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Logout to end this session, or change account to sign in as someone else.
+            Change to a different admin account.
           </p>
           <div className="flex flex-col gap-3">
-            <Button
-              onClick={handleLogout}
-              className="h-12 rounded-2xl bg-destructive hover:bg-destructive/90 text-white font-bold justify-center"
-            >
-              <LogOut className="w-4 h-4 mr-2" />
-              Logout
-            </Button>
             <Button
               variant="outline"
               onClick={handleChangeAccount}
