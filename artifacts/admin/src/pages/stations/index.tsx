@@ -459,7 +459,7 @@ export default function Stations() {
         </DialogContent>
       </Dialog>
       <Dialog open={isPasswordResetOpen} onOpenChange={setIsPasswordResetOpen}>
-        <DialogContent className="neumorphic border-none sm:max-w-[425px]">
+        <DialogContent centered className="neumorphic border-none sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Reset {selectedStation?.name} password</DialogTitle>
           </DialogHeader>
