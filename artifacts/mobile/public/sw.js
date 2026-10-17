@@ -1,9 +1,9 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 /* R1 Loyalty Station PWA — Service Worker
- * __CACHE_VERSION__ is replaced at build/dev time by the Vite plugin.
+ * Bump CACHE_VERSION for each release to retire this app's previous cache.
  */
-const CACHE_VERSION = '__CACHE_VERSION__';
-const CACHE_NAME = `r1-loyalty-v${CACHE_VERSION}`;
+const CACHE_VERSION = 'v1';
+const CACHE_NAME = `r1-loyalty-${CACHE_VERSION}`;
 
 // ── Install: pre-cache the app shell, then activate immediately ──────────────
 self.addEventListener('install', (event) => {
@@ -38,9 +38,8 @@ self.addEventListener('activate', (event) => {
 
 // ── Fetch strategies ──────────────────────────────────────────────────────────
 // API      → network only (never serve stale data)
-// HTML/nav → network-first, cache fallback (fresh shell after each deploy,
-//            cached shell only when offline)
-// assets   → cache-first, network fallback (hashed filenames = safe to cache)
+// HTML/nav and CSS/JS → network-first, cached fallback only when offline.
+// Other assets → cache-first, network fallback.
 self.addEventListener('fetch', (event) => {
   const { request } = event;
   const requestUrl = new URL(request.url);
@@ -61,31 +60,60 @@ self.addEventListener('fetch', (event) => {
   // Navigations / HTML: network-first so a new deploy is picked up immediately.
   if (request.mode === 'navigate' || request.destination === 'document') {
     event.respondWith(
-      fetch(request)
-        .then((res) => {
-          const copy = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
-          return res;
-        })
-        .catch(() =>
-          caches.match(request).then((cached) => cached ?? caches.match('/mobile/index.html'))
-        )
+      (async () => {
+        try {
+          const response = await fetch(request, { cache: 'no-store' });
+          if (response.ok) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(request, response.clone());
+          }
+          return response;
+        } catch {
+          const cache = await caches.open(CACHE_NAME);
+          return (await cache.match(request)) ?? (await cache.match('/mobile/index.html'));
+        }
+      })()
     );
     return;
   }
 
-  // Static assets: cache-first, fall back to network (and cache the result).
-  event.respondWith(
-    caches.match(request).then(
-      (cached) =>
-        cached ??
-        fetch(request).then((res) => {
-          if (res.ok && request.url.startsWith(self.location.origin)) {
-            const copy = res.clone();
-            caches.open(CACHE_NAME).then((cache) => cache.put(request, copy));
+  // CSS and JavaScript: network-first; use the cached copy only when offline.
+  if (
+    request.destination === 'style' ||
+    request.destination === 'script' ||
+    /\.(?:css|js|mjs)$/i.test(requestUrl.pathname)
+  ) {
+    event.respondWith(
+      (async () => {
+        try {
+          const response = await fetch(request, { cache: 'no-cache' });
+          if (response.ok && requestUrl.origin === self.location.origin) {
+            const cache = await caches.open(CACHE_NAME);
+            await cache.put(request, response.clone());
           }
-          return res;
-        })
-    )
+          return response;
+        } catch {
+          const cache = await caches.open(CACHE_NAME);
+          const cached = await cache.match(request);
+          if (cached) return cached;
+          throw new Error(`No network or cached copy for ${request.url}`);
+        }
+      })()
+    );
+    return;
+  }
+
+  // Other static assets: cache-first, fall back to network (and cache the result).
+  event.respondWith(
+    (async () => {
+      const cache = await caches.open(CACHE_NAME);
+      const cached = await cache.match(request);
+      if (cached) return cached;
+      const response = await fetch(request);
+      if (response.ok && requestUrl.origin === self.location.origin) {
+        await cache.put(request, response.clone());
+      }
+      return response;
+    })()
   );
 });
