@@ -283,7 +283,7 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
         .limit(1);
       void notifyStationMessage(stationId, customerId, message, imageMediaKey, {
         customerName: earned.customer.fullName,
-        pointsAdded,
+        pointsAdded: earned.approval.pointsEarned,
         currentPoints: earned.customer.points,
         staffName: staffRow?.fullName ?? null,
         pointsState: "pending",
