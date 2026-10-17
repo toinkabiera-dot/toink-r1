@@ -335,7 +335,7 @@ export default function Stations() {
       </div>
       {/* Create Dialog */}
       <Dialog open={isCreateOpen} onOpenChange={setIsCreateOpen}>
-        <DialogContent className="neumorphic border-none sm:max-w-[425px]">
+        <DialogContent centered className="neumorphic border-none sm:max-w-[425px]">
           <DialogHeader>
             <DialogTitle>Add New Station</DialogTitle>
           </DialogHeader>
