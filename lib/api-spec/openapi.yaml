@@ -40,6 +40,83 @@ paths:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
 
+  /notifications/feed:
+    get:
+      operationId: getNotificationFeed
+      tags: [admin]
+      summary: List active or archived admin notifications
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: sinceId
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+        - name: view
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [active, deleted]
+            default: active
+      responses:
+        "200":
+          description: Notifications in the requested view
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NotificationFeedResponse"
+        "400":
+          description: Invalid view or notification cursor
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /notifications/{notificationId}:
+    delete:
+      operationId: archiveNotification
+      tags: [admin]
+      summary: Move a notification to the deleted view
+      security:
+        - bearerAuth: []
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "204":
+          description: Notification moved to deleted
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Master admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Notification not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   # ── Auth ────────────────────────────────────────────────────────────
   /auth/station-login:
     post:
