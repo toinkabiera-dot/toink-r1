@@ -91,178 +91,49 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
 // ── Download as Image (used by HomeTab profile card) ───────────────────────
 // Pure canvas render — avoids html2canvas CORS / taint issues inside Replit proxy.
 
-async function downloadAsImage(name: string, qrCode: string, stationName: string | null) {
-  const W = 900, H = 1320;
-  const BLACK = '#000000';
-  const RED = '#C8102E';
-  const GOLD = '#D4AF37';
-  const WHITE = '#FFFFFF';
-
+async function downloadAsImage(_name: string, qrCode: string, _stationName: string | null) {
+  // Keep the supplied card artwork intact while exporting it at 4× its source size.
+  const template = await loadImage(import.meta.env.BASE_URL + 'r1-loyalty-card-template.png');
+  const scale = 4;
   const canvas = document.createElement('canvas');
-  canvas.width  = W;
-  canvas.height = H;
+  canvas.width = template.naturalWidth * scale;
+  canvas.height = template.naturalHeight * scale;
   const maybeContext = canvas.getContext('2d');
   if (!maybeContext) throw new Error('Unable to create the loyalty card image.');
   const ctx: CanvasRenderingContext2D = maybeContext;
+  ctx.drawImage(template, 0, 0, canvas.width, canvas.height);
 
-  function roundedRect(x: number, y: number, w: number, h: number, radius: number) {
-    ctx.beginPath();
-    ctx.moveTo(x + radius, y);
-    ctx.lineTo(x + w - radius, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + radius);
-    ctx.lineTo(x + w, y + h - radius);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
-    ctx.lineTo(x + radius, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - radius);
-    ctx.lineTo(x, y + radius);
-    ctx.quadraticCurveTo(x, y, x + radius, y);
-    ctx.closePath();
-  }
-
-  function fittedCenteredText(
-    text: string,
-    y: number,
-    maxWidth: number,
-    size: number,
-    minSize: number,
-    weight: 'normal' | 'bold',
-    color: string,
-  ) {
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    let fontSize = size;
-    ctx.font = `${weight} ${fontSize}px sans-serif`;
-    while (fontSize > minSize && ctx.measureText(text).width > maxWidth) {
-      fontSize -= 2;
-      ctx.font = `${weight} ${fontSize}px sans-serif`;
-    }
-    ctx.fillStyle = color;
-    ctx.fillText(text, W / 2, y, maxWidth);
-  }
-
-  // Modern black card with a gold frame and restrained red accents.
-  ctx.fillStyle = BLACK;
-  ctx.fillRect(0, 0, W, H);
-  roundedRect(28, 28, W - 56, H - 56, 42);
-  ctx.strokeStyle = GOLD;
-  ctx.lineWidth = 5;
-  ctx.stroke();
-  roundedRect(43, 43, W - 86, H - 86, 32);
-  ctx.strokeStyle = RED;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-
-  let brandLogo: HTMLImageElement | null = null;
-  try {
-    brandLogo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png');
-  } catch {
-    // Keep the pass downloadable if the logo asset is temporarily unavailable.
-  }
-
-  // Brand logo and header.
-  roundedRect(78, 78, 104, 104, 24);
-  ctx.fillStyle = WHITE;
-  ctx.fill();
-  ctx.strokeStyle = GOLD;
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.save();
-  roundedRect(84, 84, 92, 92, 18);
-  ctx.clip();
-  if (brandLogo) {
-    const logoScale = Math.min(84 / brandLogo.naturalWidth, 84 / brandLogo.naturalHeight);
-    const logoWidth = brandLogo.naturalWidth * logoScale;
-    const logoHeight = brandLogo.naturalHeight * logoScale;
-    ctx.drawImage(
-      brandLogo,
-      130 - logoWidth / 2,
-      130 - logoHeight / 2,
-      logoWidth,
-      logoHeight,
-    );
-  } else {
-    ctx.fillStyle = RED;
-    ctx.fillRect(84, 84, 92, 92);
-    ctx.fillStyle = WHITE;
-    ctx.font = 'bold 48px sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('R1', 130, 130);
-  }
-  ctx.restore();
-
-  ctx.textAlign = 'left';
-  ctx.fillStyle = GOLD;
-  ctx.font = 'bold 22px sans-serif';
-  ctx.fillText('R1 FUEL & OIL', 214, 108);
-  ctx.fillStyle = WHITE;
-  ctx.font = 'bold 38px sans-serif';
-  ctx.fillText('LOYALTY PASS', 214, 153);
-
-  roundedRect(680, 102, 140, 54, 27);
-  ctx.fillStyle = RED;
-  ctx.fill();
-  ctx.strokeStyle = GOLD;
-  ctx.lineWidth = 2;
-  ctx.stroke();
-  ctx.fillStyle = WHITE;
-  ctx.font = 'bold 17px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('MEMBER', 750, 129);
-
+  // Clear the printed sample matrix inside its existing framed QR window.
+  // Coordinates are in the 565 × 318 source artwork; the outer gold frame remains visible.
+  const clearX = 433, clearY = 156, clearSize = 102;
+  const radius = 8 * scale;
+  const x = clearX * scale, y = clearY * scale, size = clearSize * scale;
   ctx.beginPath();
-  ctx.moveTo(80, 222);
-  ctx.lineTo(820, 222);
-  ctx.strokeStyle = GOLD;
-  ctx.lineWidth = 3;
-  ctx.stroke();
-
-  // Masked customer and station details.
-  ctx.fillStyle = GOLD;
-  ctx.font = 'bold 18px sans-serif';
-  ctx.fillText('CARD HOLDER', W / 2, 268);
-  fittedCenteredText(name, 318, 740, 44, 28, 'bold', WHITE);
-
-  ctx.fillStyle = RED;
-  ctx.font = 'bold 16px sans-serif';
-  ctx.fillText('REGISTERED STATION', W / 2, 362);
-  fittedCenteredText(stationName || 'R1 Station', 400, 740, 23, 16, 'normal', WHITE);
-
-  // High-contrast QR on a clean white panel for reliable scanning.
-  const panelX = 112, panelY = 444, panelW = 676, panelH = 684;
-  roundedRect(panelX, panelY, panelW, panelH, 34);
-  ctx.fillStyle = WHITE;
+  ctx.moveTo(x + radius, y);
+  ctx.lineTo(x + size - radius, y);
+  ctx.quadraticCurveTo(x + size, y, x + size, y + radius);
+  ctx.lineTo(x + size, y + size - radius);
+  ctx.quadraticCurveTo(x + size, y + size, x + size - radius, y + size);
+  ctx.lineTo(x + radius, y + size);
+  ctx.quadraticCurveTo(x, y + size, x, y + size - radius);
+  ctx.lineTo(x, y + radius);
+  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.closePath();
+  ctx.fillStyle = '#FFFFFF';
   ctx.fill();
-  ctx.strokeStyle = GOLD;
-  ctx.lineWidth = 6;
-  ctx.stroke();
 
-  const QR = 556;
+  // Generate the real account QR directly at export resolution; nearest-neighbour
+  // drawing prevents any blur when placing its dark/light modules on the artwork.
+  const qrSize = 90 * scale;
   const qrCanvas = document.createElement('canvas');
   await QRCode.toCanvas(qrCanvas, qrCode, {
-    width: QR, margin: 1,
+    width: qrSize,
+    margin: 2,
     errorCorrectionLevel: 'H',
-    color: { dark: BLACK, light: WHITE },
+    color: { dark: '#111111', light: '#FFFFFF' },
   });
-  ctx.drawImage(qrCanvas, (W - QR) / 2, 474, QR, QR);
-
-  ctx.fillStyle = RED;
-  ctx.font = 'bold 18px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText('R1 LOYALTY CODE', W / 2, 1070);
-
-  ctx.beginPath();
-  ctx.moveTo(190, 1162);
-  ctx.lineTo(710, 1162);
-  ctx.strokeStyle = RED;
-  ctx.lineWidth = 3;
-  ctx.stroke();
-  ctx.fillStyle = GOLD;
-  ctx.font = 'bold 24px sans-serif';
-  ctx.fillText('SCAN TO EARN & REDEEM', W / 2, 1202);
-  ctx.fillStyle = WHITE;
-  ctx.font = '16px sans-serif';
-  ctx.fillText('PRESENT THIS PASS AT ANY R1 STATION', W / 2, 1242);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(qrCanvas, 439 * scale, 162 * scale, qrSize, qrSize);
 
   // Download with a generic filename so customer details are not exposed there.
   canvas.toBlob((blob) => {
