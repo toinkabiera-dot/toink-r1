@@ -97,6 +97,7 @@ export default function NotificationsPage() {
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState("");
   const didMarkInitialRead = useRef(false);
+  const showingDeleted = isMaster && showDeleted;
   const historyCustomerId = historyCustomer?.customerId ?? 0;
   const historyQuery = useGetAdminCustomerTransactions(historyCustomerId, {
     query: {
@@ -161,6 +162,14 @@ export default function NotificationsPage() {
       .finally(() => { if (!cancelled) setDeletedLoading(false); });
     return () => { cancelled = true; };
   }, [showDeleted, isAuthenticated, isMaster]);
+
+  useEffect(() => {
+    if (isMaster) return;
+    setShowDeleted(false);
+    setDeletedNotifications([]);
+    setDeletedLoading(false);
+    setDeletedError("");
+  }, [isMaster]);
 
   async function toggleNotificationSound() {
     if (soundEnabled) {
@@ -423,9 +432,9 @@ export default function NotificationsPage() {
         <section className="neumorphic flex flex-col gap-4 p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <h2 className="font-bold text-foreground">{showDeleted ? "Deleted notifications" : "Recent activity"}</h2>
+              <h2 className="font-bold text-foreground">{showingDeleted ? "Deleted notifications" : "Recent activity"}</h2>
               <p className="mt-1 text-xs text-muted-foreground">
-                {showDeleted ? "Archived notifications are kept here." : "This list refreshes automatically."}
+                {showingDeleted ? "Archived notifications are kept here." : "This list refreshes automatically."}
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -451,7 +460,7 @@ export default function NotificationsPage() {
               </button>
               <div className="inline-flex items-center gap-2 rounded-full border border-border/60 bg-background/80 px-2.5 py-1.5 text-xs text-muted-foreground">
                 <Clock3 className="h-3.5 w-3.5 text-primary" />
-                <span>{(showDeleted ? deletedNotifications : notifications).length} {(showDeleted ? deletedNotifications : notifications).length === 1 ? "notification" : "notifications"}</span>
+                <span>{(showingDeleted ? deletedNotifications : notifications).length} {(showingDeleted ? deletedNotifications : notifications).length === 1 ? "notification" : "notifications"}</span>
               </div>
             </div>
           </div>
@@ -472,25 +481,25 @@ export default function NotificationsPage() {
           )}
           {deletedError && <p role="alert" className="text-sm text-destructive">{deletedError}</p>}
 
-          {(showDeleted ? deletedLoading : loading) && (showDeleted ? deletedNotifications : notifications).length === 0 ? (
+          {(showingDeleted ? deletedLoading : loading) && (showingDeleted ? deletedNotifications : notifications).length === 0 ? (
             <div className="flex items-center justify-center gap-2 py-12 text-sm text-muted-foreground">
               <Loader2 className="h-4 w-4 animate-spin" />
               Loading notifications…
             </div>
-          ) : (showDeleted ? deletedNotifications : notifications).length === 0 ? (
+          ) : (showingDeleted ? deletedNotifications : notifications).length === 0 ? (
             <div className="flex flex-col items-center justify-center py-12 text-center">
               <div className="neumorphic-inset mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-primary/5 text-primary/70 ring-1 ring-primary/10">
                 <BellRing className="h-6 w-6" strokeWidth={1.9} />
               </div>
-              <p className="font-semibold text-foreground">{showDeleted ? "No deleted notifications" : "No notifications yet"}</p>
+              <p className="font-semibold text-foreground">{showingDeleted ? "No deleted notifications" : "No notifications yet"}</p>
               <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                {showDeleted ? "Notifications archived by the Master Admin will appear here." : "New customer, station, redemption, device, and fuel alerts will appear here."}
+                {showingDeleted ? "Notifications archived by the Master Admin will appear here." : "New customer, station, redemption, device, and fuel alerts will appear here."}
               </p>
             </div>
           ) : (
             <div className="flex flex-col gap-3">
-              {(showDeleted ? deletedNotifications : notifications).map(item => {
-                const isUnread = !showDeleted && item.id > lastSeenId;
+              {(showingDeleted ? deletedNotifications : notifications).map(item => {
+                const isUnread = !showingDeleted && item.id > lastSeenId;
                 const date = new Date(item.timestamp);
                 const { Icon, tone } = notificationIcons[item.type] ?? {
                   Icon: Bell,
@@ -573,7 +582,7 @@ export default function NotificationsPage() {
                           {item.staffName && <span>Staff: {item.staffName}</span>}
                         </div>
                       )}
-                      {isMaster && !showDeleted && (
+                      {isMaster && !showingDeleted && (
                         <div className="mt-2 flex justify-end">
                           <button
                             type="button"

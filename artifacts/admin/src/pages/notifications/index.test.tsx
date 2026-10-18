@@ -1,20 +1,27 @@
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import NotificationsPage from "./index";
 import { NOTIFICATION_POLL_INTERVAL_MS } from "@/lib/notifications";
+
+const mockAuth = vi.hoisted(() => ({ isMaster: true }));
 
 vi.mock("@/components/layout", () => ({
   Layout: ({ children }: { children: React.ReactNode }) => children,
 }));
 
 vi.mock("@/lib/auth", () => ({
-  useAuth: () => ({ isAuthenticated: true }),
+  useAuth: () => ({ isAuthenticated: true, isMaster: mockAuth.isMaster }),
   getAdminToken: () => "test-admin-token",
 }));
 
 vi.mock("@/lib/fcm", () => ({
   getCurrentFCMToken: vi.fn(),
   initFCM: vi.fn(),
+}));
+
+vi.mock("@workspace/api-client-react", () => ({
+  getGetAdminCustomerTransactionsQueryKey: () => [],
+  useGetAdminCustomerTransactions: () => ({}),
 }));
 
 vi.mock("wouter", () => ({
@@ -41,6 +48,12 @@ const feedItem = {
   type: "new_customer",
   timestamp: 1_791_600_000_000,
 };
+const deletedFeedItem = {
+  ...feedItem,
+  id: 203,
+  title: "👤 Archived customer notification",
+  body: "Previously archived notification",
+};
 
 function setBrowserEnvironment(userAgent: string) {
   Object.defineProperty(navigator, "userAgent", {
@@ -66,10 +79,12 @@ function setBrowserEnvironment(userAgent: string) {
 }
 
 function mockFeedRequest() {
-  const request = vi.fn().mockResolvedValue({
+  const request = vi.fn().mockImplementation((url: string) => Promise.resolve({
     ok: true,
-    json: async () => ({ items: [feedItem] }),
-  });
+    json: async () => ({
+      items: String(url).includes("view=deleted") ? [deletedFeedItem] : [feedItem],
+    }),
+  }));
   vi.stubGlobal("fetch", request);
   return request;
 }
@@ -77,6 +92,7 @@ function mockFeedRequest() {
 describe("Notifications page browser fallbacks", () => {
   beforeEach(() => {
     localStorage.clear();
+    mockAuth.isMaster = true;
   });
 
   afterEach(() => {
@@ -124,4 +140,58 @@ describe("Notifications page browser fallbacks", () => {
       expect(screen.queryByText(/does not support push notifications/i)).toBeNull();
     },
   );
+
+  it("hides archive controls and never requests deleted notifications for a subaccount", async () => {
+    mockAuth.isMaster = false;
+    setBrowserEnvironment(webViewUserAgent);
+    const request = mockFeedRequest();
+
+    render(<NotificationsPage />);
+
+    expect(await screen.findByText("Maya Santos joined the loyalty program.")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Deleted" })).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: /Delete notification from/ }),
+    ).toBeNull();
+    expect(request.mock.calls.some(([url]) => String(url).includes("view=deleted"))).toBe(false);
+    expect(request.mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false);
+  });
+
+  it("shows archive controls and loads the Deleted view for a Master Admin", async () => {
+    mockAuth.isMaster = true;
+    setBrowserEnvironment(webViewUserAgent);
+    const request = mockFeedRequest();
+
+    render(<NotificationsPage />);
+
+    expect(await screen.findByText("Maya Santos joined the loyalty program.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Deleted" })).toBeTruthy();
+    expect(
+      screen.getByRole("button", { name: "Delete notification from New customer registered" }),
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Deleted" }));
+
+    await waitFor(() => {
+      expect(request.mock.calls.some(([url]) => String(url).includes("view=deleted"))).toBe(true);
+    });
+    expect(await screen.findByText("Previously archived notification")).toBeTruthy();
+  });
+
+  it("hides already-loaded archived notifications when a session changes to a subaccount", async () => {
+    setBrowserEnvironment(webViewUserAgent);
+    const request = mockFeedRequest();
+    const { rerender } = render(<NotificationsPage />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Deleted" }));
+    expect(await screen.findByText("Previously archived notification")).toBeTruthy();
+
+    mockAuth.isMaster = false;
+    rerender(<NotificationsPage />);
+
+    expect(await screen.findByText("Recent activity")).toBeTruthy();
+    expect(screen.queryByText("Previously archived notification")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Deleted" })).toBeNull();
+    expect(request.mock.calls.filter(([url]) => String(url).includes("view=deleted"))).toHaveLength(1);
+  });
 });
