@@ -20,3 +20,4 @@
 - [Android SDK bootstrap](android-sdk-bootstrap.md) — when the package catalog lacks the SDK, compose it from Nixpkgs with explicit license acceptance.
 - [Subaccount access policy](subaccount-access-policy.md) — subaccounts have network-wide admin access, but station creation/deletion, token editing, and account management are master-only.
 - [Android APK distribution](android-apk-distribution.md) — Admin/POS web content is live; APK replacement requires matching package/signature and a higher Android versionCode.
+- [Express 5 route testing](express5-route-testing.md) — mount routers in an Express app during HTTP tests so Express supplies its response helpers and completion callback.
