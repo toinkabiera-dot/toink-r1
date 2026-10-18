@@ -5,6 +5,8 @@ export interface NotificationFeedItem {
   type: string;
   timestamp: number;
   stationName?: string;
+  customerId?: number;
+  transactionId?: number;
   message?: string;
   imageMediaKey?: string;
   customerName?: string;

@@ -7,8 +7,10 @@ import {
   BellRing,
   Clock3,
   Gift,
+  History,
   ImagePlus,
   Loader2,
+  MapPin,
   Smartphone,
   Store,
   Users,
@@ -22,6 +24,10 @@ import { useAuth, getAdminToken } from "@/lib/auth";
 import { getCurrentFCMToken, initFCM } from "@/lib/fcm";
 import { isAndroidWebView, supportsWebPush } from "@/lib/browser-support";
 import { useLocation } from "wouter";
+import {
+  getGetAdminCustomerTransactionsQueryKey,
+  useGetAdminCustomerTransactions,
+} from "@workspace/api-client-react";
 import {
   getStoredNotificationId,
   isAdminNotificationSoundEnabled,
@@ -80,10 +86,24 @@ export default function NotificationsPage() {
   ));
   const [pushSetup, setPushSetup] = useState<"idle" | "loading" | "error">("idle");
   const [selectedNotification, setSelectedNotification] = useState<NotificationFeedItem | null>(null);
+  const [historyCustomer, setHistoryCustomer] = useState<NotificationFeedItem | null>(null);
   const [selectedImageUrl, setSelectedImageUrl] = useState("");
   const [imageLoading, setImageLoading] = useState(false);
   const [imageError, setImageError] = useState("");
   const didMarkInitialRead = useRef(false);
+  const historyCustomerId = historyCustomer?.customerId ?? 0;
+  const historyQuery = useGetAdminCustomerTransactions(historyCustomerId, {
+    query: {
+      queryKey: getGetAdminCustomerTransactionsQueryKey(historyCustomerId),
+      enabled: historyCustomer?.customerId != null,
+    },
+  });
+
+  function openCustomerHistory(item: NotificationFeedItem) {
+    if (!item.customerId) return;
+    setSelectedNotification(null);
+    setHistoryCustomer(item);
+  }
 
   async function toggleNotificationSound() {
     if (soundEnabled) {
@@ -420,61 +440,76 @@ export default function NotificationsPage() {
                       isUnread ? "ring-1 ring-primary/25" : ""
                     }`}
                   >
-                    <button
-                      type="button"
-                      data-testid={`button-notification-${item.id}`}
-                      className="w-full text-left"
-                      onClick={() => setSelectedNotification(item)}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="flex min-w-0 items-start gap-2.5">
-                          <div className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl shadow-sm ring-1 ${tone}`} aria-hidden="true">
-                            <Icon className="h-[18px] w-[18px]" strokeWidth={2.1} />
-                          </div>
-                          <div className="min-w-0">
-                            <h3 className="font-semibold leading-snug text-foreground">{item.stationName || titleWithoutNotificationEmoji(item)}</h3>
-                            <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
-                              {item.message || item.body}
-                            </p>
-                            {item.type === "station_message" && (
-                              <p className="mt-2 flex flex-wrap gap-x-2 gap-y-1 text-xs text-foreground/80">
-                                {item.customerName && <span>Customer: {item.customerName}</span>}
-                                {item.pointsAdded != null && (
-                                  <span>
-                                    {item.pointsState === "pending" ? "Pending" : "+"}
-                                    {formatPoints(item.pointsAdded)} pts
-                                  </span>
-                                )}
-                                {item.currentPoints != null && <span>Current points: {formatPoints(item.currentPoints)}</span>}
-                                {item.staffName && <span>Staff: {item.staffName}</span>}
-                              </p>
-                            )}
-                            {item.imageMediaKey && (
-                              <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary">
-                                <ImagePlus className="h-3.5 w-3.5" /> Image attached · view details
-                              </span>
-                            )}
-                          </div>
-                        </div>
-                        {isUnread && (
-                          <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
-                            New
-                          </span>
-                        )}
-                      </div>
-                      <time
-                        className="mt-3 block text-[11px] text-muted-foreground/70"
-                        dateTime={Number.isNaN(date.getTime()) ? undefined : date.toISOString()}
+                    <div className="w-full">
+                      <button
+                        type="button"
+                        data-testid={`button-notification-${item.id}`}
+                        className="w-full text-left"
+                        onClick={() => setSelectedNotification(item)}
                       >
-                        {date.toLocaleString([], {
-                          month: "short",
-                          day: "numeric",
-                          year: "numeric",
-                          hour: "2-digit",
-                          minute: "2-digit",
-                        })}
-                      </time>
-                    </button>
+                        <div className="flex items-start justify-between gap-3">
+                          <div className="flex min-w-0 items-start gap-2.5">
+                            <div className={`mt-0.5 grid h-10 w-10 shrink-0 place-items-center rounded-2xl shadow-sm ring-1 ${tone}`} aria-hidden="true">
+                              <Icon className="h-[18px] w-[18px]" strokeWidth={2.1} />
+                            </div>
+                            <div className="min-w-0">
+                              <h3 className="font-semibold leading-snug text-foreground">{item.stationName || titleWithoutNotificationEmoji(item)}</h3>
+                              <p className="mt-1 whitespace-pre-wrap text-sm leading-relaxed text-muted-foreground">
+                                {item.message || item.body}
+                              </p>
+                              {item.imageMediaKey && (
+                                <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary">
+                                  <ImagePlus className="h-3.5 w-3.5" /> Image attached · view details
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          {isUnread && (
+                            <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] font-bold text-primary">
+                              New
+                            </span>
+                          )}
+                        </div>
+                        <time
+                          className="mt-3 block text-[11px] text-muted-foreground/70"
+                          dateTime={Number.isNaN(date.getTime()) ? undefined : date.toISOString()}
+                        >
+                          {date.toLocaleString([], {
+                            month: "short",
+                            day: "numeric",
+                            year: "numeric",
+                            hour: "2-digit",
+                            minute: "2-digit",
+                          })}
+                        </time>
+                      </button>
+                      {item.type === "station_message" && (
+                        <div className="ml-[52px] mt-2 flex flex-wrap gap-x-3 gap-y-1 text-xs text-foreground/80">
+                          {item.customerName && (
+                            item.customerId ? (
+                              <button
+                                type="button"
+                                className="inline-flex items-center gap-1 font-semibold text-primary underline-offset-2 hover:underline"
+                                onClick={() => openCustomerHistory(item)}
+                                aria-label={`View transaction history for ${item.customerName}`}
+                              >
+                                Customer: {item.customerName} <History className="h-3.5 w-3.5" />
+                              </button>
+                            ) : (
+                              <span>Customer: {item.customerName}</span>
+                            )
+                          )}
+                          {item.pointsAdded != null && (
+                            <span>
+                              {item.pointsState === "pending" ? "Pending" : "+"}
+                              {formatPoints(item.pointsAdded)} pts
+                            </span>
+                          )}
+                          {item.currentPoints != null && <span>Current points: {formatPoints(item.currentPoints)}</span>}
+                          {item.staffName && <span>Staff: {item.staffName}</span>}
+                        </div>
+                      )}
+                    </div>
                   </article>
                 );
               })}
