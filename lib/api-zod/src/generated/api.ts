@@ -17,6 +17,53 @@ export const HealthCheckResponse = zod.object({
 
 
 /**
+ * @summary List active or archived admin notifications
+ */
+
+export const getNotificationFeedQueryViewDefault = `active`;
+
+export const GetNotificationFeedQueryParams = zod.object({
+  "sinceId": zod.coerce.number().min(1).optional(),
+  "view": zod.enum(['active', 'deleted']).default(getNotificationFeedQueryViewDefault)
+})
+
+export const GetNotificationFeedResponse = zod.object({
+  "items": zod.array(zod.object({
+  "id": zod.number(),
+  "title": zod.string(),
+  "body": zod.string(),
+  "type": zod.string(),
+  "timestamp": zod.number(),
+  "deletedAt": zod.number().optional(),
+  "stationId": zod.number().optional(),
+  "customerId": zod.number().optional(),
+  "transactionId": zod.number().optional(),
+  "stationName": zod.string().optional(),
+  "message": zod.string().optional(),
+  "imageMediaKey": zod.string().optional(),
+  "customerName": zod.string().optional(),
+  "pointsAdded": zod.number().optional(),
+  "currentPoints": zod.number().optional(),
+  "staffName": zod.string().optional(),
+  "pointsState": zod.enum(['added', 'pending']).optional()
+}))
+})
+
+
+/**
+ * @summary Move a notification to the deleted view
+ */
+
+
+
+export const ArchiveNotificationParams = zod.object({
+  "notificationId": zod.coerce.number().min(1)
+})
+
+export const ArchiveNotificationResponse = zod.void()
+
+
+/**
  * @summary Station login with username + password
  */
 export const StationLoginBody = zod.object({

@@ -29,6 +29,7 @@ export interface NotifHistoryItem {
   currentPoints?: number;
   staffName?: string;
   pointsState?: "added" | "pending";
+  deletedAt?: number;
 }
 
 interface NotifConfig {
@@ -145,7 +146,10 @@ async function logNotification(
 }
 
 /** Latest notification events (newest first), optionally only those after `sinceId`. */
-export async function getNotificationHistory(sinceId?: number): Promise<NotifHistoryItem[]> {
+export async function getNotificationHistory(
+  sinceId?: number,
+  view: "active" | "deleted" = "active",
+): Promise<NotifHistoryItem[]> {
   const cfg = await readConfig();
   const before = cfg.history ?? [];
   const retained = applyNotificationHistoryRetention(before);
@@ -156,13 +160,29 @@ export async function getNotificationHistory(sinceId?: number): Promise<NotifHis
       return next.items;
     });
     const items = updated.result;
-    return sinceId
-      ? items.filter((item) => item.id > sinceId)
-      : items.slice(0, 50);
+    return filterNotificationView(items, sinceId, view);
   }
-  return sinceId
-    ? retained.items.filter(item => item.id > sinceId)
-    : retained.items.slice(0, 50);
+  return filterNotificationView(retained.items, sinceId, view);
+}
+
+function filterNotificationView(
+  history: NotifHistoryItem[],
+  sinceId: number | undefined,
+  view: "active" | "deleted",
+): NotifHistoryItem[] {
+  const items = history.filter(item => view === "deleted" ? item.deletedAt != null : item.deletedAt == null);
+  if (view === "deleted") return items.slice(0, 50);
+  return sinceId ? items.filter(item => item.id > sinceId) : items.slice(0, 50);
+}
+
+export async function archiveNotification(id: number): Promise<boolean> {
+  const { result } = await updateConfig(config => {
+    const item = config.history?.find(entry => entry.id === id);
+    if (!item) return false;
+    item.deletedAt ??= Date.now();
+    return true;
+  });
+  return result;
 }
 
 export async function getNotificationImageMediaKey(id: number): Promise<string | null> {

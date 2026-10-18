@@ -1,7 +1,7 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { addFCMToken, getConfig, setFuelThreshold, getNotificationHistory, getNotificationImageMediaKey, hasFCMToken } from "../lib/fcm";
-import { requireAdminAuth } from "../middleware/adminAuth";
+import { addFCMToken, archiveNotification, getConfig, setFuelThreshold, getNotificationHistory, getNotificationImageMediaKey, hasFCMToken } from "../lib/fcm";
+import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import { getPostMediaFile, isAppStorageMediaKey } from "../lib/app-storage";
 
 const router = Router();
@@ -13,11 +13,36 @@ const router = Router();
  */
 router.get("/notifications/feed", requireAdminAuth, async (req, res) => {
   const sinceIdRaw = req.query.sinceId;
-  const sinceId = sinceIdRaw !== undefined ? Number(sinceIdRaw) : undefined;
+  const sinceId = sinceIdRaw !== undefined && !Array.isArray(sinceIdRaw) ? Number(sinceIdRaw) : undefined;
+  const view = req.query.view === undefined ? "active" : req.query.view;
+  if ((sinceIdRaw !== undefined && (!Number.isSafeInteger(sinceId) || Number(sinceId) <= 0)) ||
+      (view !== "active" && view !== "deleted")) {
+    res.status(400).json({ error: "Invalid notification view or cursor." });
+    return;
+  }
+  if (view === "deleted" && req.admin?.accountType !== "master") {
+    res.status(403).json({ error: "Master admin access required." });
+    return;
+  }
   const items = await getNotificationHistory(
     sinceId !== undefined && Number.isFinite(sinceId) && sinceId > 0 ? sinceId : undefined,
+    view,
   );
   return res.json({ items });
+});
+
+router.delete("/notifications/:notificationId", requireAdminAuth, requireMasterAdmin, async (req, res): Promise<void> => {
+  const rawId = Array.isArray(req.params.notificationId) ? req.params.notificationId[0] : req.params.notificationId;
+  const notificationId = Number(rawId);
+  if (!Number.isSafeInteger(notificationId) || notificationId <= 0) {
+    res.status(400).json({ error: "Invalid notification ID." });
+    return;
+  }
+  if (!(await archiveNotification(notificationId))) {
+    res.status(404).json({ error: "Notification not found." });
+    return;
+  }
+  res.sendStatus(204);
 });
 
 router.get("/notifications/:notificationId/image", requireAdminAuth, async (req, res): Promise<void> => {

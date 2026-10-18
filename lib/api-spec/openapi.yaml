@@ -98,6 +98,12 @@ paths:
       responses:
         "204":
           description: Notification moved to deleted
+        "400":
+          description: Invalid notification ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Authentication required
           content:
@@ -1689,6 +1695,39 @@ components:
       properties:
         status:
           type: string
+
+    NotificationHistoryItem:
+      type: object
+      required: [id, title, body, type, timestamp]
+      properties:
+        id: { type: integer }
+        title: { type: string }
+        body: { type: string }
+        type: { type: string }
+        timestamp: { type: integer }
+        deletedAt: { type: integer }
+        stationId: { type: integer }
+        customerId: { type: integer }
+        transactionId: { type: integer }
+        stationName: { type: string }
+        message: { type: string }
+        imageMediaKey: { type: string }
+        customerName: { type: string }
+        pointsAdded: { type: number }
+        currentPoints: { type: number }
+        staffName: { type: string }
+        pointsState:
+          type: string
+          enum: [added, pending]
+
+    NotificationFeedResponse:
+      type: object
+      required: [items]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/NotificationHistoryItem"
 
     ErrorResponse:
       type: object

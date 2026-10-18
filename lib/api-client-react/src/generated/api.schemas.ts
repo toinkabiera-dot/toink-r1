@@ -9,6 +9,38 @@ export interface HealthStatus {
   status: string;
 }
 
+export type NotificationHistoryItemPointsState = typeof NotificationHistoryItemPointsState[keyof typeof NotificationHistoryItemPointsState];
+
+
+export const NotificationHistoryItemPointsState = {
+  added: 'added',
+  pending: 'pending',
+} as const;
+
+export interface NotificationHistoryItem {
+  id: number;
+  title: string;
+  body: string;
+  type: string;
+  timestamp: number;
+  deletedAt?: number;
+  stationId?: number;
+  customerId?: number;
+  transactionId?: number;
+  stationName?: string;
+  message?: string;
+  imageMediaKey?: string;
+  customerName?: string;
+  pointsAdded?: number;
+  currentPoints?: number;
+  staffName?: string;
+  pointsState?: NotificationHistoryItemPointsState;
+}
+
+export interface NotificationFeedResponse {
+  items: NotificationHistoryItem[];
+}
+
 export interface ErrorResponse {
   error: string;
 }
@@ -782,6 +814,22 @@ export interface SocialPostLikeResult {
   liked: boolean;
   likeCount: number;
 }
+
+export type GetNotificationFeedParams = {
+/**
+ * @minimum 1
+ */
+sinceId?: number;
+view?: GetNotificationFeedView;
+};
+
+export type GetNotificationFeedView = typeof GetNotificationFeedView[keyof typeof GetNotificationFeedView];
+
+
+export const GetNotificationFeedView = {
+  active: 'active',
+  deleted: 'deleted',
+} as const;
 
 export type ListCustomersParams = {
 search?: string;

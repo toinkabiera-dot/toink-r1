@@ -4,6 +4,7 @@ export interface NotificationFeedItem {
   body: string;
   type: string;
   timestamp: number;
+  deletedAt?: number;
   stationName?: string;
   customerId?: number;
   transactionId?: number;

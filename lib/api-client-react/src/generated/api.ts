@@ -58,6 +58,7 @@ import type {
   GetAdminAnalyticsParams,
   GetAdminFuelPointsCalendarParams,
   GetAlertsParams,
+  GetNotificationFeedParams,
   GetStationTransactionsParams,
   HealthStatus,
   ListAdminCustomerNameEditsParams,
@@ -65,6 +66,7 @@ import type {
   ListAdminEarnApprovalsParams,
   ListAdminTransactionsParams,
   ListCustomersParams,
+  NotificationFeedResponse,
   PinVerifyInput,
   PinVerifyResult,
   PointsPrice,
@@ -198,6 +200,160 @@ export function useHealthCheck<TData = Awaited<ReturnType<typeof healthCheck>>, 
 
 
 
+
+export const getGetNotificationFeedUrl = (params?: GetNotificationFeedParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/notifications/feed?${stringifiedParams}` : `/api/notifications/feed`
+}
+
+/**
+ * @summary List active or archived admin notifications
+ */
+export const getNotificationFeed = async (params?: GetNotificationFeedParams, options?: RequestInit): Promise<NotificationFeedResponse> => {
+
+  return customFetch<NotificationFeedResponse>(getGetNotificationFeedUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetNotificationFeedQueryKey = (params?: GetNotificationFeedParams,) => {
+    return [
+    `/api/notifications/feed`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetNotificationFeedQueryOptions = <TData = Awaited<ReturnType<typeof getNotificationFeed>>, TError = ErrorType<ErrorResponse>>(params?: GetNotificationFeedParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getNotificationFeed>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetNotificationFeedQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getNotificationFeed>>> = ({ signal }) => getNotificationFeed(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getNotificationFeed>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetNotificationFeedQueryResult = NonNullable<Awaited<ReturnType<typeof getNotificationFeed>>>
+export type GetNotificationFeedQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List active or archived admin notifications
+ */
+
+export function useGetNotificationFeed<TData = Awaited<ReturnType<typeof getNotificationFeed>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetNotificationFeedParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getNotificationFeed>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetNotificationFeedQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getArchiveNotificationUrl = (notificationId: number,) => {
+
+
+
+
+  return `/api/notifications/${notificationId}`
+}
+
+/**
+ * @summary Move a notification to the deleted view
+ */
+export const archiveNotification = async (notificationId: number, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getArchiveNotificationUrl(notificationId),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+export const getArchiveNotificationMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveNotification>>, TError,{notificationId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof archiveNotification>>, TError,{notificationId: number}, TContext> => {
+
+const mutationKey = ['archiveNotification'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof archiveNotification>>, {notificationId: number}> = (props) => {
+          const {notificationId} = props ?? {};
+
+          return  archiveNotification(notificationId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ArchiveNotificationMutationResult = NonNullable<Awaited<ReturnType<typeof archiveNotification>>>
+
+    export type ArchiveNotificationMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Move a notification to the deleted view
+ */
+export const useArchiveNotification = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof archiveNotification>>, TError,{notificationId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof archiveNotification>>,
+        TError,
+        {notificationId: number},
+        TContext
+      > => {
+      return useMutation(getArchiveNotificationMutationOptions(options));
+    }
 
 export const getStationLoginUrl = () => {
 
