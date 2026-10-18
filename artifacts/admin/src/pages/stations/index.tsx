@@ -225,7 +225,7 @@ export default function Stations() {
             <h1 className="font-bold text-foreground text-[24px]">Stations</h1>
             <p className="text-muted-foreground mt-1 text-[12px]">Manage network locations</p>
           </div>
-          {(isMaster || permissions.addStation) && (
+          {isMaster && (
             <Button 
               onClick={() => {
                 setFormData({ name: "", username: "", password: "" });
