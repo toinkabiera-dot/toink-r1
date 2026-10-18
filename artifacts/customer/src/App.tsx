@@ -88,16 +88,19 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-// ── Download as Image (used by HomeTab profile card) ───────────────────────
+// ── Download as Image (used by profile and registration QR cards) ──────────
 // Pure canvas render — avoids html2canvas CORS / taint issues inside Replit proxy.
 
 async function downloadAsImage(_name: string, qrCode: string, _stationName: string | null) {
-  // Keep the supplied card artwork intact while exporting it at 4× its source size.
+  // Export at standard UHD 4K resolution while keeping the supplied card artwork.
   const template = await loadImage(import.meta.env.BASE_URL + 'r1-loyalty-card-template.png');
-  const scale = 4;
+  const outputWidth = 3840;
+  const outputHeight = 2160;
+  const scaleX = outputWidth / template.naturalWidth;
+  const scaleY = outputHeight / template.naturalHeight;
   const canvas = document.createElement('canvas');
-  canvas.width = template.naturalWidth * scale;
-  canvas.height = template.naturalHeight * scale;
+  canvas.width = outputWidth;
+  canvas.height = outputHeight;
   const maybeContext = canvas.getContext('2d');
   if (!maybeContext) throw new Error('Unable to create the loyalty card image.');
   const ctx: CanvasRenderingContext2D = maybeContext;
@@ -106,16 +109,16 @@ async function downloadAsImage(_name: string, qrCode: string, _stationName: stri
   // Clear the printed sample matrix inside its existing framed QR window.
   // Coordinates are in the 565 × 318 source artwork; the outer gold frame remains visible.
   const clearX = 433, clearY = 156, clearSize = 102;
-  const radius = 8 * scale;
-  const x = clearX * scale, y = clearY * scale, size = clearSize * scale;
+  const radius = 8 * scaleX;
+  const x = clearX * scaleX, y = clearY * scaleY, sizeX = clearSize * scaleX, sizeY = clearSize * scaleY;
   ctx.beginPath();
   ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + size - radius, y);
-  ctx.quadraticCurveTo(x + size, y, x + size, y + radius);
-  ctx.lineTo(x + size, y + size - radius);
-  ctx.quadraticCurveTo(x + size, y + size, x + size - radius, y + size);
-  ctx.lineTo(x + radius, y + size);
-  ctx.quadraticCurveTo(x, y + size, x, y + size - radius);
+  ctx.lineTo(x + sizeX - radius, y);
+  ctx.quadraticCurveTo(x + sizeX, y, x + sizeX, y + radius);
+  ctx.lineTo(x + sizeX, y + sizeY - radius);
+  ctx.quadraticCurveTo(x + sizeX, y + sizeY, x + sizeX - radius, y + sizeY);
+  ctx.lineTo(x + radius, y + sizeY);
+  ctx.quadraticCurveTo(x, y + sizeY, x, y + sizeY - radius);
   ctx.lineTo(x, y + radius);
   ctx.quadraticCurveTo(x, y, x + radius, y);
   ctx.closePath();
@@ -124,7 +127,7 @@ async function downloadAsImage(_name: string, qrCode: string, _stationName: stri
 
   // Generate the real account QR directly at export resolution; nearest-neighbour
   // drawing prevents any blur when placing its dark/light modules on the artwork.
-  const qrSize = 90 * scale;
+  const qrSize = Math.round(90 * scaleX);
   const qrCanvas = document.createElement('canvas');
   await QRCode.toCanvas(qrCanvas, qrCode, {
     width: qrSize,
@@ -133,7 +136,7 @@ async function downloadAsImage(_name: string, qrCode: string, _stationName: stri
     color: { dark: '#111111', light: '#FFFFFF' },
   });
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(qrCanvas, 439 * scale, 162 * scale, qrSize, qrSize);
+  ctx.drawImage(qrCanvas, 439 * scaleX, 162 * scaleY, qrSize, qrSize);
 
   // Download with a generic filename so customer details are not exposed there.
   canvas.toBlob((blob) => {
