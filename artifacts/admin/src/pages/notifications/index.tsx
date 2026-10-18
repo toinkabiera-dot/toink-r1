@@ -566,7 +566,17 @@ export default function NotificationsPage() {
                     <div>
                       <dt className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Customer</dt>
                       <dd className="mt-1 text-sm font-semibold text-foreground">
-                        {selectedNotification.customerName || "Not recorded"}
+                        {selectedNotification.customerName && selectedNotification.customerId ? (
+                          <button
+                            type="button"
+                            className="inline-flex items-center gap-1 text-primary underline-offset-2 hover:underline"
+                            onClick={() => openCustomerHistory(selectedNotification)}
+                            aria-label={`View transaction history for ${selectedNotification.customerName}`}
+                          >
+                            {selectedNotification.customerName}
+                            <History className="h-3.5 w-3.5" />
+                          </button>
+                        ) : selectedNotification.customerName || "Not recorded"}
                       </dd>
                     </div>
                     <div>
@@ -619,6 +629,120 @@ export default function NotificationsPage() {
             <time className="mt-5 block text-xs text-muted-foreground">
               {new Date(selectedNotification.timestamp).toLocaleString()}
             </time>
+          </section>
+        </div>
+      )}
+      {historyCustomer && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 p-4"
+          role="presentation"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setHistoryCustomer(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="customer-history-title"
+            className="max-h-[90dvh] w-full max-w-3xl overflow-y-auto rounded-3xl bg-card p-5 shadow-2xl sm:p-7"
+          >
+            <header className="mb-5 flex items-start justify-between gap-4">
+              <div>
+                <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-primary">
+                  <History className="h-4 w-4" /> Customer
+                </p>
+                <h2 id="customer-history-title" className="mt-1 text-xl font-bold text-foreground">
+                  {historyCustomer.customerName || "Transaction history"}
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  All recorded transactions for this customer
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close customer transaction history"
+                onClick={() => setHistoryCustomer(null)}
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-background text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+
+            {historyQuery.data?.length ? (
+              <div className="mb-4 flex items-center justify-between gap-3 rounded-2xl bg-secondary/50 px-4 py-3">
+                <span className="flex items-center gap-2 text-sm font-semibold text-muted-foreground">
+                  <History className="h-4 w-4 text-primary" /> Latest recorded balance
+                </span>
+                <strong className="font-mono text-primary">
+                  {formatPoints(Number(historyQuery.data[0].balanceAfter))} pts
+                </strong>
+              </div>
+            ) : null}
+
+            <div className="space-y-3">
+              {historyQuery.isLoading ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading transaction history…
+                </div>
+              ) : historyQuery.isError ? (
+                <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-center text-sm text-destructive">
+                  Could not load this customer’s transaction history.
+                  <button
+                    type="button"
+                    onClick={() => void historyQuery.refetch()}
+                    className="ml-2 font-bold underline"
+                  >
+                    Try again
+                  </button>
+                </div>
+              ) : !historyQuery.data?.length ? (
+                <p className="py-10 text-center text-sm text-muted-foreground">
+                  No transaction history found for this customer.
+                </p>
+              ) : (
+                historyQuery.data.map(transaction => {
+                  const isEarn = transaction.type === "earn";
+                  const points = Math.abs(Number(transaction.pointsEarned));
+                  return (
+                    <article
+                      key={transaction.id}
+                      className="rounded-2xl border border-border/60 bg-card/70 p-4"
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <strong className="text-sm text-foreground">
+                          {isEarn ? "Points earned" : "Points redeemed"}
+                        </strong>
+                        <strong className={`font-mono ${isEarn ? "text-emerald-600" : "text-red-600"}`}>
+                          {isEarn ? "+" : "−"}{formatPoints(points)} pts
+                        </strong>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {new Date(transaction.createdAt).toLocaleString()}
+                      </p>
+                      {transaction.fuelType && (
+                        <p className="mt-2 text-xs text-muted-foreground">
+                          Fuel: {transaction.fuelType}
+                          {transaction.amount != null ? ` · Amount: ${transaction.amount}` : ""}
+                        </p>
+                      )}
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1">
+                          <MapPin className="h-3.5 w-3.5" />
+                          {transaction.stationName || `Station ${transaction.stationId}`}
+                        </span>
+                        <span>Staff: {transaction.staffName || "—"}</span>
+                        <span>
+                          Balance after:{" "}
+                          <strong className="text-foreground">
+                            {formatPoints(Number(transaction.balanceAfter))} pts
+                          </strong>
+                        </span>
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </div>
           </section>
         </div>
       )}
