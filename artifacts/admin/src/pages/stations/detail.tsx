@@ -75,7 +75,6 @@ const DATE_PRESETS = [
   { key: "week", label: "7 Days" },
   { key: "month", label: "This Month" },
   { key: "30days", label: "30 Days" },
-  { key: "all", label: "All Time" },
 ] as const;
 type DatePreset = (typeof DATE_PRESETS)[number]["key"];
 
@@ -88,7 +87,7 @@ function daysAgoStr(n: number) {
   d.setDate(d.getDate() - n);
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 }
-function presetDates(preset: DatePreset): { start: string; end: string } | null {
+function presetDates(preset: DatePreset): { start: string; end: string } {
   const today = todayStr();
   if (preset === "today")  return { start: today, end: today };
   if (preset === "week")   return { start: daysAgoStr(6), end: today };
@@ -97,7 +96,7 @@ function presetDates(preset: DatePreset): { start: string; end: string } | null 
     const d = new Date();
     return { start: `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`, end: today };
   }
-  return null; // "all" — no filter
+  return { start: daysAgoStr(29), end: today };
 }
 function fuelLabel(id: string) {
   return FUEL_CFG.find(f => f.id === id)?.label ?? id;
@@ -133,8 +132,6 @@ export default function StationDetail() {
   // ── Fuel performance state ────────────────────────────────────────────────────
   const [datePreset, setDatePreset] = useState<DatePreset>("30days");
   const [dateFilterOpen, setDateFilterOpen] = useState(false);
-  const [customStart, setCustomStart] = useState("");
-  const [customEnd, setCustomEnd] = useState(todayStr());
   const [fuelLogs, setFuelLogs] = useState<FuelLog[]>([]);
   const [earnTxLogs, setEarnTxLogs] = useState<EarnTx[]>([]);
   const [fuelLoading, setFuelLoading] = useState(false);
@@ -159,9 +156,7 @@ export default function StationDetail() {
     if (!stationId) return;
     setFuelLoading(true);
     try {
-      const dates = datePreset === "all" ? null : presetDates(datePreset);
-      const start = datePreset === "all" ? customStart : dates?.start ?? "";
-      const end   = datePreset === "all" ? customEnd   : dates?.end   ?? "";
+      const { start, end } = presetDates(datePreset);
 
       let fuelUrl = `/api/fuel-levels/station/${stationId}/history?limit=1000`;
       if (start) fuelUrl += `&startDate=${start}`;
@@ -176,7 +171,7 @@ export default function StationDetail() {
       if (txRes.ok)   setEarnTxLogs(await txRes.json());
     } catch { /* ignore */ }
     setFuelLoading(false);
-  }, [stationId, datePreset, customStart, customEnd]);
+  }, [stationId, datePreset]);
 
   // Fetch whenever tab is active or filters change
   useEffect(() => {
@@ -451,7 +446,7 @@ export default function StationDetail() {
                         aria-pressed={datePreset === preset.key}
                         onClick={() => {
                           setDatePreset(preset.key);
-                          if (preset.key !== "all") setDateFilterOpen(false);
+                          setDateFilterOpen(false);
                         }}
                         className={`flex min-h-9 w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold transition-colors ${
                           datePreset === preset.key
@@ -463,25 +458,6 @@ export default function StationDetail() {
                       </button>
                     ))}
                   </div>
-                  {datePreset === "all" && (
-                    <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
-                      <input
-                        type="date"
-                        aria-label="Start date"
-                        value={customStart}
-                        onChange={e => setCustomStart(e.target.value)}
-                        className="h-9 min-w-0 flex-1 rounded-xl neumorphic-inset border-none bg-background px-2 text-xs font-semibold text-foreground"
-                      />
-                      <span className="text-xs text-muted-foreground">to</span>
-                      <input
-                        type="date"
-                        aria-label="End date"
-                        value={customEnd}
-                        onChange={e => setCustomEnd(e.target.value)}
-                        className="h-9 min-w-0 flex-1 rounded-xl neumorphic-inset border-none bg-background px-2 text-xs font-semibold text-foreground"
-                      />
-                    </div>
-                  )}
                 </PopoverContent>
               </Popover>
               <Button variant="ghost" size="icon" onClick={fetchFuelHistory} disabled={fuelLoading}
