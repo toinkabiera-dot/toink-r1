@@ -177,7 +177,7 @@ function ApprovalCard({
                 disabled={busy}
                 onClick={event => { event.stopPropagation(); onReject(item); }}
                 data-testid={`button-reject-approval-${item.id}`}
-                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#d9b9b4] bg-card px-3 text-xs font-bold text-[#9d493d] transition-colors hover:bg-[#f6e8e5] disabled:cursor-not-allowed disabled:opacity-50"
+                className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-red-600 bg-red-600 px-3 text-xs font-bold text-white transition-colors hover:border-red-700 hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
               ><X className="h-3.5 w-3.5" />Reject</button>
               <button
                 type="button"
