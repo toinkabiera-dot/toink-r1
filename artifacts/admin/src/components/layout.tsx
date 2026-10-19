@@ -409,9 +409,7 @@ export function Layout({ children }: LayoutProps) {
               { href: "/stations",  label: "Stations",  icon: Store,           isAccount: false },
               { href: "/customers", label: "Customers", icon: Users,           isAccount: false },
               { href: "/analytics", label: "Analytics", icon: BarChart3,       isAccount: false },
-              ...(isMaster
-                ? [{ href: "__notifications__", label: "Notifications", icon: Bell, isAccount: false }]
-                : []),
+              { href: "__notifications__", label: "Notifications", icon: Bell, isAccount: false },
               { href: "__account__", label: "Account",  icon: UserCog,         isAccount: true  },
             ] as const
           ).map((item) => {
