@@ -276,7 +276,7 @@ export default function Approvals() {
       <div className="flex flex-col gap-6 md:gap-7">
         <header className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
           <div>
-            <div className="mb-2 flex items-center gap-2 text-[10px] font-bold uppercase tracking-[.18em] text-muted-foreground">
+            <div className="mb-2 hidden items-center gap-2 text-[10px] font-bold uppercase tracking-[.18em] text-muted-foreground sm:flex">
               <span className="h-2 w-2 rounded-sm bg-primary" /> Network operations / point integrity
             </div>
             <h1 className="text-3xl font-bold text-foreground">Earn approvals</h1>
