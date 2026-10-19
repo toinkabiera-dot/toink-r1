@@ -271,7 +271,7 @@ export default function Transactions() {
           </div>
         </header>
 
-        <section className="flex flex-wrap items-center justify-end gap-3">
+        <section className="flex w-full flex-col items-start gap-3">
           <Popover open={stationMenuOpen} onOpenChange={setStationMenuOpen}>
             <PopoverTrigger asChild>
               <Button
