@@ -3,6 +3,7 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { seedAdminIfNeeded } from "./lib/seed-admin";
 import { startInactiveCustomerCleanup } from "./lib/inactive-customer-cleanup";
+import { startCustomerNameEditCleanup } from "./lib/customer-name-edit-cleanup";
 import { startNotificationHistoryCleanup } from "./lib/notification-history-cleanup";
 import { startStationTokenDecrement } from "./lib/station-token-decrement";
 
@@ -34,6 +35,9 @@ app.listen(port, (err) => {
   // Start the daily inactive-customer cleanup scheduler.
   // Deletes customer records whose lastUpdatedDate is older than 365 days.
   startInactiveCustomerCleanup();
+
+  // Remove only customer name-change report rows older than five calendar months.
+  startCustomerNameEditCleanup();
 
   // Expire notification history older than five calendar months and trim
   // the oldest 50 when the retained history reaches 100 entries.
