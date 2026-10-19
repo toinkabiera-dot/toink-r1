@@ -912,7 +912,7 @@ export default function Customers() {
               placeholder="Search name, phone, QR ID..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="neumorphic-inset border-none h-12 pl-11 rounded-2xl bg-background text-sm"
+              className="neumorphic-inset border-none h-12 pl-10 rounded-2xl bg-background text-sm sm:pl-11"
             />
           </div>
 
