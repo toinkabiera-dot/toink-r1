@@ -428,12 +428,17 @@ export default function Customers() {
     },
   });
 
-  const nameEditParams = selectedStationId !== undefined
-    ? { stationId: selectedStationId, limit: 100 }
-    : { limit: 100 };
+  const nameEditParams = {
+    ...(selectedStationId !== undefined ? { stationId: selectedStationId } : {}),
+    ...(viewMode === "nameChanges" && searchTerm.trim()
+      ? { search: searchTerm.trim() }
+      : {}),
+    limit: 100,
+  };
   const { data: nameEdits, isLoading: nameEditsLoading } = useListAdminCustomerNameEdits(nameEditParams, {
     query: {
       queryKey: getListAdminCustomerNameEditsQueryKey(nameEditParams),
+      enabled: viewMode === "nameChanges",
       refetchInterval: 30000,
     },
   });
@@ -909,7 +914,9 @@ export default function Customers() {
           <div className="relative w-[300px] max-w-full flex-1 sm:w-auto sm:max-w-md">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
             <Input
-              placeholder="Search name, phone, QR ID..."
+              placeholder={viewMode === "nameChanges"
+                ? "Search name, phone, or customer ID..."
+                : "Search name, phone, QR ID..."}
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               className="neumorphic-inset border-none h-12 rounded-2xl bg-background text-sm sm:pl-11 pl-[10px]"
@@ -1337,7 +1344,9 @@ export default function Customers() {
                 ) : (
                   <tr>
                     <td colSpan={6} className="px-5 py-8 text-center text-muted-foreground">
-                      No station name changes recorded yet.
+                      {searchTerm.trim()
+                        ? "No name change reports match your search."
+                        : "No station name changes recorded yet."}
                     </td>
                   </tr>
                 )}

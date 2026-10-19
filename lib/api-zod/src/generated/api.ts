@@ -1237,7 +1237,8 @@ export const listAdminCustomerNameEditsQueryLimitMax = 200;
 
 export const ListAdminCustomerNameEditsQueryParams = zod.object({
   "stationId": zod.coerce.number().optional(),
-  "limit": zod.coerce.number().min(1).max(listAdminCustomerNameEditsQueryLimitMax).optional()
+  "limit": zod.coerce.number().min(1).max(listAdminCustomerNameEditsQueryLimitMax).optional(),
+  "search": zod.coerce.string().optional()
 })
 
 export const ListAdminCustomerNameEditsResponseItem = zod.object({

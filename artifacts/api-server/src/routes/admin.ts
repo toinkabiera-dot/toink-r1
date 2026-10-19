@@ -1841,11 +1841,28 @@ router.get("/admin/customer-name-edits", requireAdminAuth, async (req, res) => {
         ? requestedStationId
         : undefined)
       : requestedStationId;
+  const search = parsed.data.search?.trim();
 
   const conditions = [
     ...(stationId !== undefined ? [eq(customerNameEditsTable.stationId, stationId)] : []),
     ...(req.admin?.accountType !== "master" && allowedStations.length > 0
       ? [inArray(customerNameEditsTable.stationId, allowedStations)]
+      : []),
+    ...(search
+      ? [or(
+          ilike(customerNameEditsTable.previousName, `%${search}%`),
+          ilike(customerNameEditsTable.newName, `%${search}%`),
+          sql`${customerNameEditsTable.customerId}::text ILIKE ${`%${search}%`}`,
+          exists(
+            db
+              .select({ id: customersTable.id })
+              .from(customersTable)
+              .where(and(
+                eq(customersTable.id, customerNameEditsTable.customerId),
+                ilike(customersTable.phone, `%${search}%`),
+              )),
+          ),
+        )!]
       : []),
   ];
 

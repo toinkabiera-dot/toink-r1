@@ -984,6 +984,7 @@ stationId?: number;
  * @maximum 200
  */
 limit?: number;
+search?: string;
 };
 
 export type PublicListPostsParams = {
