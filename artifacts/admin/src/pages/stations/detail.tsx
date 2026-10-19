@@ -23,7 +23,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Plus, ArrowLeft, UserSquare2, Trash2, Edit2,
   Droplets, UserMinus, Shuffle, TrendingUp, Loader2, Calendar,
-  Download, ChevronDown, ChevronUp,
+  Download, ChevronDown, ChevronUp, Menu,
 } from "lucide-react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -35,6 +35,7 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import * as XLSX from "xlsx";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -69,7 +70,14 @@ interface EarnTx {
   createdAt: string | null;
 }
 
-type DatePreset = "today" | "week" | "month" | "30days" | "all";
+const DATE_PRESETS = [
+  { key: "today", label: "Today" },
+  { key: "week", label: "7 Days" },
+  { key: "month", label: "This Month" },
+  { key: "30days", label: "30 Days" },
+  { key: "all", label: "All Time" },
+] as const;
+type DatePreset = (typeof DATE_PRESETS)[number]["key"];
 
 function todayStr() {
   const d = new Date();
@@ -124,6 +132,7 @@ export default function StationDetail() {
 
   // ── Fuel performance state ────────────────────────────────────────────────────
   const [datePreset, setDatePreset] = useState<DatePreset>("30days");
+  const [dateFilterOpen, setDateFilterOpen] = useState(false);
   const [customStart, setCustomStart] = useState("");
   const [customEnd, setCustomEnd] = useState(todayStr());
   const [fuelLogs, setFuelLogs] = useState<FuelLog[]>([]);
@@ -415,29 +424,66 @@ export default function StationDetail() {
                 <Calendar className="w-4 h-4 text-primary" />
                 <span className="text-sm font-bold text-foreground">Filter:</span>
               </div>
-              <div className="flex flex-wrap gap-2">
-                {([
-                  { key: "today",  label: "Today" },
-                  { key: "week",   label: "7 Days" },
-                  { key: "month",  label: "This Month" },
-                  { key: "30days", label: "30 Days" },
-                  { key: "all",    label: "All Time" },
-                ] as const).map(p => (
-                  <button key={p.key} onClick={() => setDatePreset(p.key)}
-                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${datePreset === p.key ? "bg-primary text-white" : "neumorphic-inset text-muted-foreground hover:text-foreground"}`}>
-                    {p.label}
-                  </button>
-                ))}
-              </div>
-              {datePreset === "all" && (
-                <div className="flex items-center gap-2 ml-0 sm:ml-2">
-                  <input type="date" value={customStart} onChange={e => setCustomStart(e.target.value)}
-                    className="h-8 px-2 rounded-xl neumorphic-inset border-none bg-background text-foreground text-xs font-semibold" />
-                  <span className="text-muted-foreground text-xs">→</span>
-                  <input type="date" value={customEnd} onChange={e => setCustomEnd(e.target.value)}
-                    className="h-8 px-2 rounded-xl neumorphic-inset border-none bg-background text-foreground text-xs font-semibold" />
-                </div>
-              )}
+              <Popover open={dateFilterOpen} onOpenChange={setDateFilterOpen}>
+                <PopoverTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    aria-label={`Choose performance date range. Current selection: ${DATE_PRESETS.find(preset => preset.key === datePreset)?.label ?? "30 Days"}`}
+                    className="h-9 rounded-xl px-3"
+                  >
+                    <Menu className="h-4 w-4 text-primary" />
+                    <span>{DATE_PRESETS.find(preset => preset.key === datePreset)?.label ?? "30 Days"}</span>
+                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                  </Button>
+                </PopoverTrigger>
+                <PopoverContent
+                  align="start"
+                  data-testid="menu-station-performance-date-range"
+                  className="w-[320px] max-w-[calc(100vw-2rem)] p-3"
+                >
+                  <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Performance period</p>
+                  <div className="flex flex-col gap-1">
+                    {DATE_PRESETS.map(preset => (
+                      <button
+                        key={preset.key}
+                        type="button"
+                        aria-pressed={datePreset === preset.key}
+                        onClick={() => {
+                          setDatePreset(preset.key);
+                          if (preset.key !== "all") setDateFilterOpen(false);
+                        }}
+                        className={`flex min-h-9 w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold transition-colors ${
+                          datePreset === preset.key
+                            ? "bg-primary text-primary-foreground"
+                            : "text-foreground hover:bg-muted"
+                        }`}
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                  {datePreset === "all" && (
+                    <div className="mt-3 flex items-center gap-2 border-t border-border/60 pt-3">
+                      <input
+                        type="date"
+                        aria-label="Start date"
+                        value={customStart}
+                        onChange={e => setCustomStart(e.target.value)}
+                        className="h-9 min-w-0 flex-1 rounded-xl neumorphic-inset border-none bg-background px-2 text-xs font-semibold text-foreground"
+                      />
+                      <span className="text-xs text-muted-foreground">to</span>
+                      <input
+                        type="date"
+                        aria-label="End date"
+                        value={customEnd}
+                        onChange={e => setCustomEnd(e.target.value)}
+                        className="h-9 min-w-0 flex-1 rounded-xl neumorphic-inset border-none bg-background px-2 text-xs font-semibold text-foreground"
+                      />
+                    </div>
+                  )}
+                </PopoverContent>
+              </Popover>
               <Button variant="ghost" size="icon" onClick={fetchFuelHistory} disabled={fuelLoading}
                 className="ml-auto h-8 w-8 rounded-xl shrink-0" title="Refresh">
                 {fuelLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <TrendingUp className="w-4 h-4 text-primary" />}
