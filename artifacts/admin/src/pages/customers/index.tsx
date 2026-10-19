@@ -906,7 +906,7 @@ export default function Customers() {
           </div>
 
           {/* Search */}
-          <div className="relative flex-1 max-w-md">
+          <div className="relative w-[300px] max-w-full flex-1 sm:w-auto sm:max-w-md">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
             <Input
               placeholder="Search name, phone, QR ID..."
