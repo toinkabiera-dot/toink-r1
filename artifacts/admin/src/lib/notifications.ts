@@ -5,6 +5,7 @@ export interface NotificationFeedItem {
   type: string;
   timestamp: number;
   deletedAt?: number;
+  approvalId?: number;
   stationName?: string;
   customerId?: number;
   transactionId?: number;
@@ -118,6 +119,7 @@ export function notificationEmoji(type: string): string {
     case "fuel_low": return "⚠️";
     case "new_device": return "📱";
     case "redemption": return "🎁";
+    case "approval_needed": return "⚠️";
     default: return "🔔";
   }
 }

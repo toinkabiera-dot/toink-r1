@@ -24,6 +24,7 @@ export interface NotificationHistoryItem {
   type: string;
   timestamp: number;
   deletedAt?: number;
+  approvalId?: number;
   stationId?: number;
   customerId?: number;
   transactionId?: number;

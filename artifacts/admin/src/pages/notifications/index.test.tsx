@@ -4,6 +4,7 @@ import NotificationsPage from "./index";
 import { NOTIFICATION_POLL_INTERVAL_MS } from "@/lib/notifications";
 
 const mockAuth = vi.hoisted(() => ({ isMaster: true }));
+const mockLocation = vi.hoisted(() => ({ set: vi.fn() }));
 
 vi.mock("@/components/layout", () => ({
   Layout: ({ children }: { children: React.ReactNode }) => children,
@@ -25,7 +26,7 @@ vi.mock("@workspace/api-client-react", () => ({
 }));
 
 vi.mock("wouter", () => ({
-  useLocation: () => ["/notifications", vi.fn()],
+  useLocation: () => ["/notifications", mockLocation.set],
 }));
 
 const webViewUserAgent =
@@ -54,6 +55,16 @@ const deletedFeedItem = {
   title: "👤 Archived customer notification",
   body: "Previously archived notification",
 };
+const approvalFeedItem = {
+  id: 205,
+  title: "Earn approval needed",
+  body: "Possible duplicate: Maya Santos has 5 points held at demo. Tap to review.",
+  type: "approval_needed",
+  timestamp: 1_791_600_000_100,
+  approvalId: 301,
+  stationName: "demo",
+  customerName: "Maya Santos",
+};
 
 function setBrowserEnvironment(userAgent: string) {
   Object.defineProperty(navigator, "userAgent", {
@@ -78,11 +89,11 @@ function setBrowserEnvironment(userAgent: string) {
   });
 }
 
-function mockFeedRequest() {
+function mockFeedRequest(activeItems = [feedItem]) {
   const request = vi.fn().mockImplementation((url: string) => Promise.resolve({
     ok: true,
     json: async () => ({
-      items: String(url).includes("view=deleted") ? [deletedFeedItem] : [feedItem],
+      items: String(url).includes("view=deleted") ? [deletedFeedItem] : activeItems,
     }),
   }));
   vi.stubGlobal("fetch", request);
@@ -93,6 +104,7 @@ describe("Notifications page browser fallbacks", () => {
   beforeEach(() => {
     localStorage.clear();
     mockAuth.isMaster = true;
+    mockLocation.set.mockClear();
   });
 
   afterEach(() => {
@@ -155,6 +167,19 @@ describe("Notifications page browser fallbacks", () => {
     ).toBeNull();
     expect(request.mock.calls.some(([url]) => String(url).includes("view=deleted"))).toBe(false);
     expect(request.mock.calls.some(([, options]) => options?.method === "DELETE")).toBe(false);
+  });
+
+  it("opens Approvals when an approval-needed notification is clicked", async () => {
+    setBrowserEnvironment(webViewUserAgent);
+    mockFeedRequest([approvalFeedItem]);
+
+    render(<NotificationsPage />);
+
+    expect(await screen.findByText(approvalFeedItem.body)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("button-notification-205"));
+
+    expect(mockLocation.set).toHaveBeenCalledWith("/approvals");
+    expect(screen.queryByRole("dialog")).toBeNull();
   });
 
   it("shows archive controls and loads the Deleted view for a Master Admin", async () => {

@@ -35,6 +35,7 @@ export const GetNotificationFeedResponse = zod.object({
   "type": zod.string(),
   "timestamp": zod.number(),
   "deletedAt": zod.number().optional(),
+  "approvalId": zod.number().optional(),
   "stationId": zod.number().optional(),
   "customerId": zod.number().optional(),
   "transactionId": zod.number().optional(),

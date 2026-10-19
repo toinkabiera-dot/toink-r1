@@ -1706,6 +1706,7 @@ components:
         type: { type: string }
         timestamp: { type: integer }
         deletedAt: { type: integer }
+        approvalId: { type: integer }
         stationId: { type: integer }
         customerId: { type: integer }
         transactionId: { type: integer }

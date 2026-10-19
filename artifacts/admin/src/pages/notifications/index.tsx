@@ -5,6 +5,7 @@ import {
   AlertTriangle,
   Bell,
   BellRing,
+  ClipboardCheck,
   Clock3,
   Gift,
   History,
@@ -47,6 +48,7 @@ const notificationIcons: Record<string, { Icon: LucideIcon; tone: string }> = {
   new_customer: { Icon: Users, tone: "bg-sky-500/10 text-sky-700 ring-sky-500/20 dark:text-sky-300" },
   new_station: { Icon: Store, tone: "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300" },
   station_message: { Icon: Store, tone: "bg-emerald-500/10 text-emerald-700 ring-emerald-500/20 dark:text-emerald-300" },
+  approval_needed: { Icon: ClipboardCheck, tone: "bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300" },
   fuel_low: { Icon: AlertTriangle, tone: "bg-amber-500/10 text-amber-700 ring-amber-500/20 dark:text-amber-300" },
   new_device: { Icon: Smartphone, tone: "bg-violet-500/10 text-violet-700 ring-violet-500/20 dark:text-violet-300" },
   redemption: { Icon: Gift, tone: "bg-rose-500/10 text-rose-700 ring-rose-500/20 dark:text-rose-300" },
@@ -110,6 +112,15 @@ export default function NotificationsPage() {
     if (!item.customerId) return;
     setSelectedNotification(null);
     setHistoryCustomer(item);
+  }
+
+  function openNotification(item: NotificationFeedItem) {
+    if (item.type === "approval_needed") {
+      setSelectedNotification(null);
+      setLocation("/approvals");
+      return;
+    }
+    setSelectedNotification(item);
   }
 
   async function archiveNotificationItem(item: NotificationFeedItem) {
@@ -492,8 +503,8 @@ export default function NotificationsPage() {
                 <BellRing className="h-6 w-6" strokeWidth={1.9} />
               </div>
               <p className="font-semibold text-foreground">{showingDeleted ? "No deleted notifications" : "No notifications yet"}</p>
-              <p className="mt-1 max-w-sm text-sm text-muted-foreground">
-                {showingDeleted ? "Notifications archived by the Master Admin will appear here." : "New customer, station, redemption, device, and fuel alerts will appear here."}
+                <p className="mt-1 max-w-sm text-sm text-muted-foreground">
+                {showingDeleted ? "Notifications archived by the Master Admin will appear here." : "New customer, station, redemption, approval, device, and fuel alerts will appear here."}
               </p>
             </div>
           ) : (
@@ -518,7 +529,7 @@ export default function NotificationsPage() {
                         type="button"
                         data-testid={`button-notification-${item.id}`}
                         className="w-full text-left"
-                        onClick={() => setSelectedNotification(item)}
+                        onClick={() => openNotification(item)}
                       >
                         <div className="flex items-start justify-between gap-3">
                           <div className="flex min-w-0 items-start gap-2.5">
@@ -533,6 +544,11 @@ export default function NotificationsPage() {
                               {item.imageMediaKey && (
                                 <span className="mt-2 inline-flex items-center gap-1 text-xs font-medium text-primary">
                                   <ImagePlus className="h-3.5 w-3.5" /> Image attached · view details
+                                </span>
+                              )}
+                              {item.type === "approval_needed" && (
+                                <span className="mt-2 inline-flex items-center gap-1 text-xs font-semibold text-primary">
+                                  <ClipboardCheck className="h-3.5 w-3.5" /> Tap to open Approvals
                                 </span>
                               )}
                             </div>

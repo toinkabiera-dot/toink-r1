@@ -18,6 +18,7 @@ export interface NotifHistoryItem {
   body: string;
   type: string;
   timestamp: number; // ms epoch
+  approvalId?: number;
   stationId?: number;
   customerId?: number;
   transactionId?: number;
@@ -120,6 +121,7 @@ async function logNotification(
   type: string,
   details?: Pick<
     NotifHistoryItem,
+    | "approvalId"
     | "stationId"
     | "customerId"
     | "transactionId"
@@ -279,7 +281,9 @@ export async function sendPushNotification(
             icon: "/admin/admin-icon-192.png",
             tag: `r1-loyalty-${data?.type ?? "info"}`,
           },
-          fcmOptions: { link: "/admin/dashboard" },
+          fcmOptions: {
+            link: data?.type === "approval_needed" ? "/admin/approvals" : "/admin/dashboard",
+          },
         },
         data: { ...(data ?? {}), type: data?.type ?? "info" },
       });

@@ -1,6 +1,7 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useState, useEffect, useCallback, useRef } from "react";
 import { X } from "lucide-react";
+import { useLocation } from "wouter";
 import { initFCM, listenForegroundMessages, type FCMMessage } from "@/lib/fcm";
 import { supportsWebPush } from "@/lib/browser-support";
 import { useAuth, getAdminToken } from "@/lib/auth";
@@ -20,6 +21,7 @@ import {
 
 export function NotificationCenter() {
   const { isAuthenticated } = useAuth();
+  const [, setLocation] = useLocation();
   const [notifications, setNotifications] = useState<NotificationFeedItem[]>([]);
   const [popup, setPopup] = useState<NotificationFeedItem | null>(null);
   const [lastSeenId, setLastSeenId] = useState<number>(() =>
@@ -68,7 +70,17 @@ export function NotificationCenter() {
         if (supportsWebPush() && Notification.permission === "granted") {
           for (const n of fresh.slice(0, 3)) {
             try {
-              new Notification(n.title, { body: n.body, icon: "/admin/admin-icon-192.png", tag: `r1-notif-${n.id}` });
+              const desktopNotification = new Notification(n.title, {
+                body: n.body,
+                icon: "/admin/admin-icon-192.png",
+                tag: `r1-notif-${n.id}`,
+              });
+              if (n.type === "approval_needed") {
+                desktopNotification.onclick = () => {
+                  window.focus();
+                  setLocation("/approvals");
+                };
+              }
             } catch { /* ignore */ }
           }
         }
@@ -142,10 +154,22 @@ export function NotificationCenter() {
         <div className="fixed top-16 right-4 z-50 w-72 neumorphic rounded-2xl p-4 shadow-2xl">
           <div className="flex items-start gap-2.5">
             <span className="text-xl leading-none mt-0.5">{notificationEmoji(popup.type)}</span>
-            <div className="flex-1 min-w-0">
-              <p className="font-bold text-sm text-foreground leading-tight">{popup.title}</p>
-              <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{popup.body}</p>
-            </div>
+            {popup.type === "approval_needed" ? (
+              <button
+                type="button"
+                className="min-w-0 flex-1 text-left"
+                onClick={() => { setPopup(null); setLocation("/approvals"); }}
+                aria-label="Open earn approvals"
+              >
+                <p className="font-bold text-sm text-foreground leading-tight">{popup.title}</p>
+                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{popup.body}</p>
+              </button>
+            ) : (
+              <div className="min-w-0 flex-1">
+                <p className="font-bold text-sm text-foreground leading-tight">{popup.title}</p>
+                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{popup.body}</p>
+              </div>
+            )}
             <button
               onClick={() => setPopup(null)}
               className="text-muted-foreground hover:text-foreground shrink-0 transition-colors"

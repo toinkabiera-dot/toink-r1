@@ -90,7 +90,7 @@ function makeDatabase(scenario) {
   const outsideSelects = {
     pointRates: [[]],
     staff: [[{ fullName: "Morgan Staff" }]],
-    stations: [[{ name: "North Station" }]],
+    stations: [[{ name: "North Station" }], [{ name: "North Station" }]],
   };
   const transactionSelects = {
     customers: [[scenario.customer]],
@@ -210,7 +210,7 @@ describe("earn route station-message history details", () => {
     assert.equal(result.response.status, 200, JSON.stringify(result.responseBody));
     assert.equal(result.responseBody.transaction.id, 991);
     assert.equal(result.notifications.length, 1);
-    const [title, body, data] = result.notifications[0];
+    const [title, body, data] = result.notifications.find(([, , payload]) => payload.type === "station_message");
     assert.equal(title, "North Station");
     assert.equal(body, "Thanks for visiting");
     assert.deepEqual(notificationHistoryDetailsFromData(data), {
@@ -232,7 +232,7 @@ describe("earn route station-message history details", () => {
     const result = await requestEarn({
       customer: { id: 834, fullName: "Alex Customer", phone: "555-0100", qrCode: "QR-834", points: 25.125 },
       matchedTransaction: { id: 900 },
-      approval: { id: 301, pointsEarned: 12.5 },
+      approval: { id: 301, pointsEarned: 12.5, matchedTransactionId: 900, matchedApprovalId: null },
     }, {
       staffId: 4,
       fuelType: "premium",
@@ -244,8 +244,8 @@ describe("earn route station-message history details", () => {
     assert.equal(result.responseBody.pendingApproval, true);
     assert.equal(result.responseBody.pointsPending, 12.5);
     assert.equal(result.responseBody.newBalance, 25.125);
-    assert.equal(result.notifications.length, 1);
-    const [title, body, data] = result.notifications[0];
+    assert.equal(result.notifications.length, 2);
+    const [title, body, data] = result.notifications.find(([, , payload]) => payload.type === "station_message");
     assert.equal(title, "North Station");
     assert.equal(body, "Image attached");
     assert.deepEqual(notificationHistoryDetailsFromData(data), {
@@ -261,6 +261,13 @@ describe("earn route station-message history details", () => {
       staffName: "Morgan Staff",
       pointsState: "pending",
     });
+    const approvalNotification = result.notifications.find(([, , payload]) => payload.type === "approval_needed");
+    assert.ok(approvalNotification);
+    assert.equal(approvalNotification[0], "Earn approval needed");
+    assert.equal(approvalNotification[2].approvalId, "301");
+    assert.equal(approvalNotification[2].type, "approval_needed");
+    assert.equal(approvalNotification[2].customerName, "Alex Customer");
+    assert.equal(approvalNotification[2].matchedTransactionId, "900");
   });
 
   it("does not send a station-message event when neither text nor image is supplied", async () => {
@@ -276,5 +283,24 @@ describe("earn route station-message history details", () => {
 
     assert.equal(result.response.status, 200);
     assert.equal(result.notifications.length, 0);
+  });
+
+  it("notifies admins when a repeat earn is held even without a station message or image", async () => {
+    const result = await requestEarn({
+      customer: { id: 834, fullName: "Alex Customer", phone: "555-0100", qrCode: "QR-834", points: 25.125 },
+      matchedTransaction: { id: 900 },
+      approval: { id: 302, pointsEarned: 12.5, matchedTransactionId: 900, matchedApprovalId: null },
+    }, {
+      staffId: 4,
+      fuelType: "premium",
+      amount: 6.25,
+    });
+
+    assert.equal(result.response.status, 200);
+    assert.equal(result.responseBody.pendingApproval, true);
+    assert.equal(result.notifications.length, 1);
+    assert.equal(result.notifications[0][2].type, "approval_needed");
+    assert.equal(result.notifications[0][2].approvalId, "302");
+    assert.equal(result.notifications[0][2].pointsState, "pending");
   });
 });

@@ -56,6 +56,38 @@ async function notifyStationMessage(
   void sendPushNotification(notification.title, notification.body, notification.data).catch(() => {});
 }
 
+async function notifyApprovalNeeded(
+  approval: { id: number; matchedTransactionId: number | null; matchedApprovalId: number | null; pointsEarned: number },
+  customer: { id: number; fullName: string; points: number },
+  stationId: number,
+): Promise<void> {
+  const [stationRow] = await db
+    .select({ name: stationsTable.name })
+    .from(stationsTable)
+    .where(eq(stationsTable.id, stationId))
+    .limit(1);
+  const stationName = stationRow?.name ?? `Station #${stationId}`;
+  const title = "Earn approval needed";
+  const body = `Possible duplicate: ${customer.fullName} has ${approval.pointsEarned} points held at ${stationName}. Tap to review.`;
+  await sendPushNotification(title, body, {
+    type: "approval_needed",
+    approvalId: String(approval.id),
+    stationId: String(stationId),
+    stationName,
+    customerId: String(customer.id),
+    customerName: customer.fullName,
+    pointsAdded: String(approval.pointsEarned),
+    currentPoints: String(customer.points),
+    pointsState: "pending",
+    ...(approval.matchedTransactionId != null
+      ? { matchedTransactionId: String(approval.matchedTransactionId) }
+      : {}),
+    ...(approval.matchedApprovalId != null
+      ? { matchedApprovalId: String(approval.matchedApprovalId) }
+      : {}),
+  });
+}
+
 // requireStation verifies the JWT and attaches req.verifiedStation.
 // The stationId for the transaction is taken ONLY from the verified token —
 // never from the request body — so a station cannot assign points to another branch.
@@ -265,6 +297,7 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   if (earned.kind === "not_found") return res.status(404).json({ error: "Customer not found" });
 
   if (earned.kind === "pending") {
+    void notifyApprovalNeeded(earned.approval, earned.customer, stationId).catch(() => {});
     if (message || imageMediaKey) {
       const [staffRow] = await db
         .select({ fullName: staffTable.fullName })

@@ -2,6 +2,7 @@ import type { NotifHistoryItem } from "./fcm";
 
 export type NotificationHistoryDetails = Pick<
   NotifHistoryItem,
+  | "approvalId"
   | "stationId"
   | "customerId"
   | "transactionId"
@@ -24,7 +25,9 @@ function parseOptionalNumber(value?: string): number | undefined {
 export function notificationHistoryDetailsFromData(
   data?: Record<string, string>,
 ): NotificationHistoryDetails {
+  const approvalId = parseOptionalNumber(data?.approvalId);
   return {
+    ...(approvalId !== undefined ? { approvalId } : {}),
     stationId: parseOptionalNumber(data?.stationId),
     customerId: parseOptionalNumber(data?.customerId),
     transactionId: parseOptionalNumber(data?.transactionId),
