@@ -137,7 +137,7 @@ function ApprovalCard({
             <p className="mt-1 flex items-center gap-1.5 text-xs font-semibold capitalize text-foreground"><Fuel className="h-3.5 w-3.5 text-[#a64b40]" />{item.fuelType}</p>
           </div>
           <div>
-            <p className="text-[9px] font-bold uppercase tracking-[.14em] text-muted-foreground">Fuel amount</p>
+            <p className="text-[9px] font-bold uppercase tracking-[.14em] text-muted-foreground">POINTS ADDED</p>
             <p className="mt-1 font-mono text-xs font-semibold text-foreground">{currency(item.amount)}</p>
           </div>
           <div>
