@@ -9,6 +9,8 @@ import {
   Clock3,
   Fuel,
   History,
+  Loader2,
+  MapPin,
   RotateCw,
   Search,
   ShieldCheck,
@@ -17,7 +19,9 @@ import {
   XCircle,
 } from "lucide-react";
 import {
+  getGetAdminCustomerTransactionsQueryKey,
   getListAdminEarnApprovalsQueryKey,
+  useGetAdminCustomerTransactions,
   useApproveAdminEarnApproval,
   useListAdminEarnApprovals,
   useRejectAdminEarnApproval,
@@ -67,11 +71,13 @@ function ApprovalCard({
   item,
   onApprove,
   onReject,
+  onOpenDetails,
   busy,
 }: {
   item: AdminEarnApproval;
   onApprove: (item: AdminEarnApproval) => void;
   onReject: (item: AdminEarnApproval) => void;
+  onOpenDetails: (item: AdminEarnApproval) => void;
   busy: boolean;
 }) {
   const pending = item.status === "pending";
@@ -86,7 +92,19 @@ function ApprovalCard({
   return (
     <article
       data-testid={`card-approval-${item.id}`}
-      className="group relative overflow-hidden rounded-2xl border border-border/70 bg-card/90 p-4 shadow-[0_2px_10px_rgba(40,55,73,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_10px_24px_rgba(40,55,73,.09)] sm:p-5"
+      role="button"
+      tabIndex={0}
+      aria-label={`View ${item.customerName || "customer"} transaction history and duplicate match`}
+      title="Open customer transaction history and duplicate details"
+      onClick={() => onOpenDetails(item)}
+      onKeyDown={event => {
+        if (event.target !== event.currentTarget) return;
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          onOpenDetails(item);
+        }
+      }}
+      className="group relative cursor-pointer overflow-hidden rounded-2xl border border-border/70 bg-card/90 p-4 shadow-[0_2px_10px_rgba(40,55,73,.05)] transition-all duration-200 hover:-translate-y-0.5 hover:border-primary/25 hover:shadow-[0_10px_24px_rgba(40,55,73,.09)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:p-5"
     >
       <div className="absolute inset-y-0 left-0 w-[3px] bg-primary/70 opacity-70 transition-opacity group-hover:opacity-100" />
       <div className="flex flex-col gap-4">
@@ -157,14 +175,14 @@ function ApprovalCard({
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => onReject(item)}
+                onClick={event => { event.stopPropagation(); onReject(item); }}
                 data-testid={`button-reject-approval-${item.id}`}
                 className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl border border-[#d9b9b4] bg-card px-3 text-xs font-bold text-[#9d493d] transition-colors hover:bg-[#f6e8e5] disabled:cursor-not-allowed disabled:opacity-50"
               ><X className="h-3.5 w-3.5" />Reject</button>
               <button
                 type="button"
                 disabled={busy}
-                onClick={() => onApprove(item)}
+                onClick={event => { event.stopPropagation(); onApprove(item); }}
                 data-testid={`button-approve-approval-${item.id}`}
                 className="inline-flex h-9 items-center justify-center gap-1.5 rounded-xl bg-[#245f43] px-3.5 text-xs font-bold text-white shadow-sm transition-all hover:bg-[#1d5038] hover:shadow-md disabled:cursor-not-allowed disabled:opacity-50"
               ><Check className="h-3.5 w-3.5" />Approve earn</button>
@@ -182,6 +200,7 @@ export default function Approvals() {
   const [view, setView] = useState<ViewFilter>("pending");
   const [search, setSearch] = useState("");
   const [rejectTarget, setRejectTarget] = useState<AdminEarnApproval | null>(null);
+  const [detailsTarget, setDetailsTarget] = useState<AdminEarnApproval | null>(null);
   const [actionError, setActionError] = useState("");
 
   const query = useListAdminEarnApprovals(LIST_PARAMS, {
@@ -211,6 +230,12 @@ export default function Approvals() {
   });
 
   const items = query.data?.items ?? [];
+  const customerHistory = useGetAdminCustomerTransactions(detailsTarget?.customerId ?? 0, {
+    query: {
+      queryKey: getGetAdminCustomerTransactionsQueryKey(detailsTarget?.customerId ?? 0),
+      enabled: isAuthenticated && detailsTarget !== null,
+    },
+  });
   const pendingCount = query.data?.pendingCount ?? 0;
   const historyCount = items.filter(item => item.status !== "pending").length;
   const filteredItems = useMemo(() => {
@@ -377,6 +402,7 @@ export default function Approvals() {
                   item={item}
                   onApprove={approveEarn}
                   onReject={setRejectTarget}
+                  onOpenDetails={setDetailsTarget}
                   busy={isMutating}
                 />
               ))}
@@ -388,6 +414,126 @@ export default function Approvals() {
           )}
         </section>
       </div>
+
+      {detailsTarget && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 p-3 sm:p-5"
+          role="presentation"
+          onClick={event => {
+            if (event.target === event.currentTarget) setDetailsTarget(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="approval-customer-details-title"
+            data-testid="dialog-approval-customer-details"
+            className="max-h-[92dvh] w-full max-w-3xl overflow-y-auto rounded-3xl border border-border/70 bg-card p-5 shadow-2xl sm:p-7"
+          >
+            <header className="mb-5 flex items-start justify-between gap-4">
+              <div className="min-w-0">
+                <p className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-primary">
+                  <History className="h-4 w-4" /> Customer and duplicate details
+                </p>
+                <h2 id="approval-customer-details-title" className="mt-1 truncate text-xl font-bold text-foreground">
+                  {detailsTarget.customerName || "Customer"}
+                </h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {detailsTarget.customerPhone || "Phone unavailable"} · {detailsTarget.stationName || `Station ${detailsTarget.stationId}`}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close customer and duplicate details"
+                onClick={() => setDetailsTarget(null)}
+                className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-background text-muted-foreground hover:text-foreground"
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </header>
+
+            <div className="mb-5 rounded-2xl border border-[#d9c998]/60 bg-[#f5edda]/60 p-4">
+              <h3 className="text-sm font-bold text-foreground">Held repeat earn</h3>
+              <p className="mt-1 text-xs leading-relaxed text-muted-foreground">
+                This submitted earn is being reviewed as a possible duplicate. Its points have not been added to the customer’s balance.
+              </p>
+              <div className="mt-3 grid grid-cols-2 gap-3 text-xs sm:grid-cols-4">
+                <div><span className="block text-muted-foreground">Approval</span><strong>#{detailsTarget.id} · {detailsTarget.status}</strong></div>
+                <div><span className="block text-muted-foreground">Points held</span><strong>{points(detailsTarget.pointsEarned)} pts</strong></div>
+                <div><span className="block text-muted-foreground">Fuel amount</span><strong>{currency(detailsTarget.amount)}</strong></div>
+                <div><span className="block text-muted-foreground">Submitted</span><strong>{formatDateTime(detailsTarget.createdAt).date} · {formatDateTime(detailsTarget.createdAt).time}</strong></div>
+              </div>
+              {(detailsTarget.matchedTransactionId !== null || detailsTarget.matchedApprovalId !== null) && (
+                <div className="mt-3 rounded-xl bg-white/60 p-3 text-xs">
+                  <strong className="text-foreground">Possible earlier match</strong>
+                  {detailsTarget.matchedTransactionId !== null && (
+                    <p className="mt-1 text-muted-foreground">
+                      Transaction #{detailsTarget.matchedTransactionId}
+                      {customerHistory.data?.find(row => row.id === detailsTarget.matchedTransactionId)
+                        ? ` · ${points(Math.abs(Number(customerHistory.data.find(row => row.id === detailsTarget.matchedTransactionId)!.pointsEarned)))} pts`
+                        : ""}
+                    </p>
+                  )}
+                  {detailsTarget.matchedApprovalId !== null && (
+                    <p className="mt-1 text-muted-foreground">
+                      Approval #{detailsTarget.matchedApprovalId}
+                      {items.find(row => row.id === detailsTarget.matchedApprovalId)
+                        ? ` · ${items.find(row => row.id === detailsTarget.matchedApprovalId)!.status} · ${points(items.find(row => row.id === detailsTarget.matchedApprovalId)!.pointsEarned)} pts`
+                        : ""}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+
+            <h3 className="mb-3 text-sm font-bold text-foreground">Customer transaction history</h3>
+            <div className="space-y-3">
+              {customerHistory.isLoading ? (
+                <div className="flex items-center justify-center gap-2 py-10 text-sm text-muted-foreground">
+                  <Loader2 className="h-4 w-4 animate-spin" /> Loading transaction history…
+                </div>
+              ) : customerHistory.isError ? (
+                <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-4 text-center text-sm text-destructive">
+                  Could not load this customer’s transaction history.
+                  <button type="button" onClick={() => void customerHistory.refetch()} className="ml-2 font-bold underline">Try again</button>
+                </div>
+              ) : !customerHistory.data?.length ? (
+                <p className="py-8 text-center text-sm text-muted-foreground">No recorded transactions for this customer.</p>
+              ) : (
+                customerHistory.data.map(transaction => {
+                  const isEarn = transaction.type === "earn";
+                  const isMatched = transaction.id === detailsTarget.matchedTransactionId;
+                  return (
+                    <article
+                      key={transaction.id}
+                      className={`rounded-2xl border p-4 ${isMatched ? "border-[#c7a957] bg-[#f5edda]/60 ring-1 ring-[#c7a957]/30" : "border-border/60 bg-card/70"}`}
+                    >
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <strong className="text-sm text-foreground">
+                          {isEarn ? "Points earned" : transaction.type === "redeem" ? "Points redeemed" : "Points adjusted"}
+                          {isMatched && <span className="ml-2 rounded-full bg-[#e9dba9] px-2 py-0.5 text-[10px] font-bold text-[#6e5a1d]">POSSIBLE MATCH</span>}
+                        </strong>
+                        <strong className={`font-mono ${isEarn ? "text-emerald-600" : "text-red-600"}`}>
+                          {isEarn ? "+" : "−"}{points(Math.abs(Number(transaction.pointsEarned)))} pts
+                        </strong>
+                      </div>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        Transaction #{transaction.id} · {new Date(transaction.createdAt).toLocaleString("en-PH", { timeZone: MANILA })}
+                      </p>
+                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                        <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{transaction.stationName || `Station ${transaction.stationId}`}</span>
+                        <span>Staff: {transaction.staffName || "—"}</span>
+                        {transaction.fuelType && <span>Fuel: {transaction.fuelType}{transaction.amount != null ? ` · ${currency(Number(transaction.amount))}` : ""}</span>}
+                        <span>Balance after: <strong className="text-foreground">{points(Number(transaction.balanceAfter))} pts</strong></span>
+                      </div>
+                    </article>
+                  );
+                })
+              )}
+            </div>
+          </section>
+        </div>
+      )}
 
       {rejectTarget && (
         <div className="fixed inset-0 z-[100] flex items-end justify-center bg-[#1d2935]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget && !reject.isPending) setRejectTarget(null); }}>
