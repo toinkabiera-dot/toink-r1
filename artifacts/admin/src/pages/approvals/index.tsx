@@ -279,7 +279,7 @@ export default function Approvals() {
             <div className="mb-2 hidden items-center gap-2 text-[10px] font-bold uppercase tracking-[.18em] text-muted-foreground sm:flex">
               <span className="h-2 w-2 rounded-sm bg-primary" /> Network operations / point integrity
             </div>
-            <h1 className="text-3xl font-bold text-foreground">Earn approvals</h1>
+            <h1 className="text-3xl font-bold text-foreground">Duplicate earn approvals</h1>
             <p className="mt-1.5 hidden max-w-xl text-sm text-muted-foreground sm:block">
               Review repeat fuel earns before points enter a customer balance. Every decision stays on the record.
             </p>
@@ -414,7 +414,6 @@ export default function Approvals() {
           )}
         </section>
       </div>
-
       {detailsTarget && (
         <div
           className="fixed inset-0 z-[110] flex items-center justify-center bg-black/60 p-3 sm:p-5"
@@ -534,7 +533,6 @@ export default function Approvals() {
           </section>
         </div>
       )}
-
       {rejectTarget && (
         <div className="fixed inset-0 z-[100] flex items-end justify-center bg-[#1d2935]/45 p-0 backdrop-blur-[2px] sm:items-center sm:p-4" onMouseDown={event => { if (event.target === event.currentTarget && !reject.isPending) setRejectTarget(null); }}>
           <section
