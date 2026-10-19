@@ -289,7 +289,7 @@ export default function Approvals() {
           </div>
         </header>
 
-        <section className="grid grid-cols-3 gap-2 sm:grid-cols-[1.35fr_1fr_1fr] sm:gap-3">
+        <section className="hidden sm:grid sm:grid-cols-[1.35fr_1fr_1fr] sm:gap-3">
           <div className="relative min-w-0 overflow-hidden rounded-2xl bg-[#263d3a] px-2.5 py-3 text-[#f1f0e9] shadow-[0_8px_20px_rgba(38,61,58,.16)] sm:px-5 sm:py-4">
             <div className="absolute -right-3 -top-8 h-28 w-28 rounded-full border border-white/10" />
             <div className="absolute -right-1 -top-6 h-20 w-20 rounded-full border border-white/10" />
