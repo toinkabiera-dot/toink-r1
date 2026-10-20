@@ -16,6 +16,8 @@ export interface StationSession {
 export interface StaffSession {
   staffId: number;
   staffName: string;
+  /** Station where this staff member's PIN was verified online. */
+  stationId?: number;
 }
 
 // ── Station session (localStorage — survives app close, recents clear) ───────
@@ -38,6 +40,7 @@ export const setStationSession = (session: StationSession) => {
 
 export const clearStationSession = () => {
   localStorage.removeItem('stationSession');
+  localStorage.removeItem('staffSession');
   void clearCachedCustomers().catch(() => {});
 };
 
@@ -167,10 +170,12 @@ export async function logoutStation(): Promise<void> {
 
 // ── Staff session (localStorage — persists across tab closes and app restarts) ──
 
-export const getStaffSession = (): StaffSession | null => {
+export const getStaffSession = (stationId?: number): StaffSession | null => {
   try {
     const data = localStorage.getItem('staffSession');
-    return data ? JSON.parse(data) : null;
+    const session = data ? JSON.parse(data) as StaffSession : null;
+    if (stationId !== undefined && session?.stationId !== stationId) return null;
+    return session;
   } catch {
     return null;
   }

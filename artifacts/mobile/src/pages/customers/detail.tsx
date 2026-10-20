@@ -16,15 +16,15 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { ArrowLeft, History, Plus, Minus, Loader2, MoreVertical, Pencil } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
 import { useToast } from '@/hooks/use-toast';
-import type { StaffSession } from '@/lib/session';
+import { getStaffSession, getStationSession, type StaffSession } from '@/lib/session';
 import { formatPoints } from '@/lib/points';
 import { cacheCustomers, getCachedCustomer, type CachedCustomer } from '@/lib/offline-store';
-import { getStationSession } from '@/lib/session';
 
 export default function CustomerDetail() {
   const [, params] = useRoute('/customers/:id');
   const [, setLocation] = useLocation();
   const customerId = Number(params?.id);
+  const station = getStationSession();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -59,6 +59,20 @@ export default function CustomerDetail() {
   });
 
   const handleAction = (action: 'earn' | 'redeem' | 'history') => {
+    if (!navigator.onLine) {
+      if (action === 'earn' && getStaffSession(station?.stationId)) {
+        setLocation(`/earn/${customerId}`);
+      } else {
+        toast({
+          title: action === 'earn' ? 'Staff verification required' : 'Internet required',
+          description: action === 'earn'
+            ? 'Verify the staff PIN online once before using offline earns.'
+            : `${action === 'redeem' ? 'Redemptions need an SMS code.' : 'Transaction history needs internet.'}`,
+          variant: 'destructive',
+        });
+      }
+      return;
+    }
     setPendingAction(action);
     setShowPin(true);
   };

@@ -31,7 +31,7 @@ export default function EarnPoints() {
   const { toast } = useToast();
 
   const station = getStationSession();
-  const [showPin, setShowPin] = useState(!getStaffSession());
+  const [showPin, setShowPin] = useState(navigator.onLine && !getStaffSession(station?.stationId));
 
   const [fuelType, setFuelType] = useState<EarnInputFuelType>('unleaded');
   const [liters, setLiters] = useState('');
@@ -54,9 +54,13 @@ export default function EarnPoints() {
   const previewPoints = calcPreviewPoints(liters, fuelType);
 
   const handleSubmit = async () => {
-    const staff = getStaffSession();
+    const staff = getStaffSession(station?.stationId);
     if (!station || !staff) {
-      setShowPin(true);
+      if (!navigator.onLine) {
+        toast({ title: 'Staff verification required', description: 'Verify the staff PIN online once before using offline earns.', variant: 'destructive' });
+      } else {
+        setShowPin(true);
+      }
       return;
     }
 
@@ -358,7 +362,7 @@ export default function EarnPoints() {
       <PinPad
         open={showPin}
         onOpenChange={(open) => {
-          if (!open && !getStaffSession()) {
+          if (!open && !getStaffSession(station?.stationId)) {
             setLocation(`/customers/${customerId}`);
           }
           setShowPin(open);

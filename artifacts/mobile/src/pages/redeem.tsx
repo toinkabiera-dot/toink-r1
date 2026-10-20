@@ -70,7 +70,7 @@ export default function RedeemPoints() {
   const { toast } = useToast();
 
   const station = getStationSession();
-  const [showPin, setShowPin] = useState(!getStaffSession());
+  const [showPin, setShowPin] = useState(!getStaffSession(station?.stationId));
 
   const [points, setPoints] = useState('');
   const [selectedRewardIds, setSelectedRewardIds] = useState<number[]>([]);
@@ -197,7 +197,7 @@ export default function RedeemPoints() {
     if (isSendingRef.current) return;
     isSendingRef.current = true;
 
-    const staff = getStaffSession();
+    const staff = getStaffSession(station?.stationId);
     if (!station || !staff) { isSendingRef.current = false; setShowPin(true); return; }
 
     if (!points || isNaN(Number(points)) || Number(points) <= 0) {
@@ -242,7 +242,7 @@ export default function RedeemPoints() {
     if (isVerifyingRef.current) return;
     isVerifyingRef.current = true;
 
-    const staff = getStaffSession();
+    const staff = getStaffSession(station?.stationId);
     if (!station || !staff) { isVerifyingRef.current = false; setShowPin(true); return; }
 
     if (!smsCode || smsCode.trim().length !== 4) {
@@ -472,7 +472,7 @@ export default function RedeemPoints() {
       <PinPad
         open={showPin}
         onOpenChange={(open) => {
-          if (!open && !getStaffSession()) setLocation(`/customers/${customerId}`);
+          if (!open && !getStaffSession(station?.stationId)) setLocation(`/customers/${customerId}`);
           setShowPin(open);
         }}
         onSuccess={() => setShowPin(false)}
