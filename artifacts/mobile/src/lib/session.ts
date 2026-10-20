@@ -1,4 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
+import { clearCachedCustomers } from '@/lib/offline-store';
 // ── Session types ────────────────────────────────────────────────────────────
 
 export interface StationSession {
@@ -37,6 +38,7 @@ export const setStationSession = (session: StationSession) => {
 
 export const clearStationSession = () => {
   localStorage.removeItem('stationSession');
+  void clearCachedCustomers().catch(() => {});
 };
 
 // ── Refresh-token flow ────────────────────────────────────────────────────────

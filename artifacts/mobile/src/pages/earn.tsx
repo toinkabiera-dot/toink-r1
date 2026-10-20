@@ -10,6 +10,7 @@ import { ArrowLeft, Clock3, ImagePlus, Loader2, X } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
 import { formatPoints, truncatePoints } from '@/lib/points';
 import { useRequestEarnAttachmentUploadTicket } from '@workspace/api-client-react';
+import { putOfflineAction } from '@/lib/offline-store';
 
 const MULTIPLIER: Record<EarnInputFuelType, number> = {
   unleaded: 1,
@@ -44,6 +45,7 @@ export default function EarnPoints() {
   }, [imagePreview]);
   const [earnedPoints, setEarnedPoints] = useState<number | null>(null);
   const [pendingApprovalPoints, setPendingApprovalPoints] = useState<number | null>(null);
+  const [offlineQueued, setOfflineQueued] = useState(false);
   const earnRequestRef = useRef<{ signature: string; key: string } | null>(null);
 
   const earnMutation = useEarnPoints();
@@ -67,6 +69,28 @@ export default function EarnPoints() {
       const signature = `${customerId}|${station.stationId}|${staff.staffId}|${fuelType}|${Number(liters)}|${message.trim()}|${imageFile?.name ?? ''}:${imageFile?.size ?? 0}:${imageFile?.lastModified ?? 0}`;
       if (!earnRequestRef.current || earnRequestRef.current.signature !== signature) {
         earnRequestRef.current = { signature, key: crypto.randomUUID() };
+      }
+      if (!navigator.onLine) {
+        if (imageFile) {
+          toast({ title: 'Image needs internet', description: 'Remove the image to save this earn offline.', variant: 'destructive' });
+          return;
+        }
+        await putOfflineAction({
+          id: `earn-${earnRequestRef.current.key}`,
+          kind: 'earn',
+          idempotencyKey: earnRequestRef.current.key,
+          stationId: station.stationId,
+          customerId,
+          staffId: staff.staffId,
+          fuelType,
+          amount: Number(liters),
+          ...(message.trim() ? { message: message.trim() } : {}),
+          status: 'queued',
+          createdAt: new Date().toISOString(),
+        });
+        window.dispatchEvent(new Event('offline-queue-updated'));
+        setOfflineQueued(true);
+        return;
       }
       let imageMediaKey: string | undefined;
       if (imageFile) {
@@ -110,9 +134,46 @@ export default function EarnPoints() {
       }
     } catch (e) {
       setUploadingImage(false);
+      const status = Number((e as { status?: number; response?: { status?: number } })?.status
+        ?? (e as { response?: { status?: number } })?.response?.status);
+      if (!imageFile && earnRequestRef.current &&
+          (!navigator.onLine || !status || status === 408 || status === 429 || status >= 500)) {
+        try {
+          await putOfflineAction({
+            id: `earn-${earnRequestRef.current.key}`,
+            kind: 'earn',
+            idempotencyKey: earnRequestRef.current.key,
+            stationId: station.stationId,
+            customerId,
+            staffId: staff.staffId,
+            fuelType,
+            amount: Number(liters),
+            ...(message.trim() ? { message: message.trim() } : {}),
+            status: 'queued',
+            createdAt: new Date().toISOString(),
+          });
+          window.dispatchEvent(new Event('offline-queue-updated'));
+          setOfflineQueued(true);
+          return;
+        } catch {
+          // Preserve the original error toast if local storage also fails.
+        }
+      }
       toast({ title: "Error", description: "Failed to award points.", variant: "destructive" });
     }
   };
+
+  if (offlineQueued) {
+    return (
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center p-8 gap-6 text-center">
+        <div className="neumorphic rounded-3xl p-8 w-full max-w-sm space-y-3">
+          <p className="text-xl font-black text-foreground">Earn saved on this device</p>
+          <p className="text-sm text-muted-foreground">Points have not been added yet. This earn will sync when internet returns. Keep this device’s app data until it syncs.</p>
+          <Button className="w-full" onClick={() => setLocation('/dashboard')}>Back to customers</Button>
+        </div>
+      </div>
+    );
+  }
 
   if (pendingApprovalPoints !== null) {
     return (

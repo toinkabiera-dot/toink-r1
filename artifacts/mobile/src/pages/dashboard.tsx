@@ -115,6 +115,7 @@ import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCus
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, Gauge, BarChart3, Wifi } from 'lucide-react';
+import { cacheCustomers, getCachedCustomers, getOfflineActions, type OfflineAction } from '@/lib/offline-store';
 
 export default function Dashboard() {
   const station = getStationSession();
@@ -125,6 +126,8 @@ export default function Dashboard() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [sortBy, setSortBy] = useState<ListCustomersSortBy>('points');
   const [sortDir, setSortDir] = useState<ListCustomersSortDir>('desc');
+  const [cachedCustomers, setCachedCustomers] = useState<any[]>([]);
+  const [offlineActions, setOfflineActions] = useState<OfflineAction[]>([]);
 
   // Triple-tap logo → Settings
   const tapCountRef = useRef(0);
@@ -150,6 +153,34 @@ export default function Dashboard() {
     { search: debouncedSearch, sortBy, sortDir } as any,
     { query: { enabled: !!station?.stationId, queryKey: getListCustomersQueryKey ? getListCustomersQueryKey(station?.stationId ?? 0, { search: debouncedSearch, sortBy, sortDir } as any) : undefined } as any }
   );
+
+  useEffect(() => {
+    if (!station?.stationId) return;
+    void getCachedCustomers(station.stationId).then(setCachedCustomers).catch(() => {});
+    const refreshOfflineActions = () => {
+      void getOfflineActions(station.stationId).then(setOfflineActions).catch(() => {});
+    };
+    refreshOfflineActions();
+    window.addEventListener('offline-queue-updated', refreshOfflineActions);
+    return () => window.removeEventListener('offline-queue-updated', refreshOfflineActions);
+  }, [station?.stationId]);
+
+  useEffect(() => {
+    if (!station?.stationId || !customers?.length) return;
+    void cacheCustomers(customers as any).then(() => getCachedCustomers(station.stationId)).then(setCachedCustomers).catch(() => {});
+  }, [customers, station?.stationId]);
+
+  const offlineMatches = cachedCustomers
+    .filter((customer) => {
+      const term = debouncedSearch.trim().toLowerCase();
+      return !term || customer.fullName.toLowerCase().includes(term) || customer.phone.includes(term);
+    })
+    .sort((a, b) => sortBy === 'name'
+      ? (a.fullName.localeCompare(b.fullName) * (sortDir === 'asc' ? 1 : -1))
+      : sortBy === 'phone'
+        ? (a.phone.localeCompare(b.phone) * (sortDir === 'asc' ? 1 : -1))
+        : ((Number(a.points) - Number(b.points)) * (sortDir === 'asc' ? 1 : -1)));
+  const visibleCustomers = navigator.onLine ? (customers ?? offlineMatches) : offlineMatches;
 
   return (
     <div className="dashboard-page min-h-[100dvh] flex flex-col bg-background">
@@ -284,6 +315,27 @@ export default function Dashboard() {
       </div>
       {/* ── Customers section ── */}
       <div className="flex-1 flex flex-col px-4">
+        {!navigator.onLine && (
+          <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
+            Offline: showing only customers previously loaded on this device. Their displayed point balances may be out of date.
+          </p>
+        )}
+        {offlineActions.length > 0 && (
+          <div className="neumorphic mb-3 rounded-2xl p-4" role="status">
+            <p className="font-bold text-foreground">
+              {offlineActions.length} offline item{offlineActions.length === 1 ? '' : 's'}
+              {offlineActions.some(action => action.kind === 'earn' && action.status === 'needs_attention') ? ' need attention' : ''}
+            </p>
+            <p className="text-xs text-muted-foreground mt-1">
+              {offlineActions.filter(action => action.kind === 'earn').length} earn(s) waiting to sync · {offlineActions.filter(action => action.kind === 'redeem').length} redemption(s) waiting for verification
+            </p>
+            {offlineActions.filter((action): action is Extract<OfflineAction, { kind: 'redeem' }> => action.kind === 'redeem').map(action => (
+              <Link key={action.id} href={`/redeem/${action.customerId}`} className="mt-2 inline-block text-sm font-bold text-primary underline">
+                Continue pending redemption ({action.pointsToRedeem} pts)
+              </Link>
+            ))}
+          </div>
+        )}
         <div className="flex justify-between items-center py-2.5">
           <h3 className="font-black text-lg text-foreground">Customers</h3>
           <Button
@@ -298,14 +350,16 @@ export default function Dashboard() {
         </div>
 
         <div className="space-y-3 pb-8">
-          {isLoading ? (
+          {isLoading && navigator.onLine && !cachedCustomers.length ? (
             <>
               {Array.from({ length: 6 }).map((_, i) => <CustomerSkeleton key={i} />)}
             </>
-          ) : customers?.length === 0 ? (
-            <div className="text-center p-8 text-muted-foreground">No customers found.</div>
+          ) : visibleCustomers.length === 0 ? (
+            <div className="text-center p-8 text-muted-foreground">
+              {navigator.onLine ? 'No customers found.' : 'No previously loaded customers are available offline.'}
+            </div>
           ) : (
-            customers?.map((c: any) => (
+            visibleCustomers.map((c: any) => (
               <Link key={c.id} href={`/customers/${c.id}`}>
                 <div className="dashboard-customer-row rounded-[21px] px-4 py-3.5 flex items-center justify-between active:neumorphic-inset transition-all cursor-pointer">
                   <div className="flex items-center gap-3">

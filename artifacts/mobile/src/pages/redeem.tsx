@@ -11,6 +11,7 @@ import { useToast } from '@/hooks/use-toast';
 import { ArrowLeft, Loader2, MessageSquare, ShieldCheck, Clock, RefreshCw } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
 import { formatPoints, truncatePoints } from '@/lib/points';
+import { cacheCustomers, getCachedCustomer, getOfflineActions, putOfflineAction, removeOfflineAction, type CachedCustomer, type OfflineRedeemDraft } from '@/lib/offline-store';
 
 type SmsStep = 'idle' | 'sending' | 'awaiting_code' | 'verifying' | 'done' | 'expired';
 
@@ -41,6 +42,7 @@ async function confirmRedeem(params: {
   stationId: number;
   staffId: number;
   pointsToRedeem: number;
+  idempotencyKey: string;
 }): Promise<{ newBalance: number }> {
   const res = await fetch(`${API_ROOT}/confirm-redeem`, {
     method: 'POST',
@@ -75,6 +77,7 @@ export default function RedeemPoints() {
   const [selectedRewardIds, setSelectedRewardIds] = useState<number[]>([]);
   const [smsStep, setSmsStep] = useState<SmsStep>('idle');
   const [smsCode, setSmsCode] = useState('');
+  const [offlineDraft, setOfflineDraft] = useState<OfflineRedeemDraft | null>(null);
 
   // Countdown timer state
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
@@ -85,10 +88,33 @@ export default function RedeemPoints() {
   // Using refs (not state) so the guard is synchronous and never stale.
   const isSendingRef = useRef(false);
   const isVerifyingRef = useRef(false);
+  const redeemAttemptKeyRef = useRef<string | null>(null);
 
-  const { data: customer } = useGetCustomer(customerId, {
+  const { data: onlineCustomer } = useGetCustomer(customerId, {
     query: { enabled: !!customerId, queryKey: getGetCustomerQueryKey(customerId) },
   });
+  const [cachedCustomer, setCachedCustomer] = useState<CachedCustomer | undefined>();
+  const customer = onlineCustomer ?? cachedCustomer;
+
+  useEffect(() => {
+    if (!station || !customerId) return;
+    void getCachedCustomer(customerId, station.stationId).then(setCachedCustomer).catch(() => {});
+  }, [customerId, station?.stationId]);
+  useEffect(() => {
+    if (!onlineCustomer) return;
+    void cacheCustomers([onlineCustomer as CachedCustomer]).then(() => setCachedCustomer(onlineCustomer as CachedCustomer)).catch(() => {});
+  }, [onlineCustomer]);
+
+  useEffect(() => {
+    if (!station || !customerId) return;
+    void getOfflineActions(station.stationId).then(actions => {
+      const draft = actions.find((action): action is OfflineRedeemDraft => action.kind === 'redeem' && action.customerId === customerId);
+      if (draft) {
+        setOfflineDraft(draft);
+        setPoints(String(draft.pointsToRedeem));
+      }
+    }).catch(() => {});
+  }, [customerId, station?.stationId]);
 
   const {
     data: activeRewards = [],
@@ -196,6 +222,31 @@ export default function RedeemPoints() {
       toast({ title: 'Insufficient points', description: `Customer only has ${formatPoints(Number(customer.points))} points.`, variant: 'destructive' });
       return;
     }
+    const attemptKey = offlineDraft?.idempotencyKey ?? redeemAttemptKeyRef.current ?? crypto.randomUUID();
+    redeemAttemptKeyRef.current = attemptKey;
+
+    if (!navigator.onLine) {
+      try {
+        const draft: OfflineRedeemDraft = {
+          id: `redeem-${attemptKey}`,
+          kind: 'redeem',
+          idempotencyKey: attemptKey,
+          stationId: station.stationId,
+          customerId,
+          staffId: staff.staffId,
+          pointsToRedeem: Number(points),
+          createdAt: offlineDraft?.createdAt ?? new Date().toISOString(),
+          status: 'awaiting_verification',
+        };
+        await putOfflineAction(draft);
+        setOfflineDraft(draft);
+        window.dispatchEvent(new Event('offline-queue-updated'));
+        toast({ title: 'Redemption saved as pending', description: 'It is not redeemed yet. Reconnect, request the SMS code, and verify it to complete.' });
+      } catch {
+        toast({ title: 'Could not save offline', description: 'This device could not store the pending redemption.', variant: 'destructive' });
+      }
+      return;
+    }
 
     setSmsStep('sending');
     try {
@@ -211,7 +262,29 @@ export default function RedeemPoints() {
       });
     } catch (e) {
       setSmsStep('idle');
-      toast({ title: 'SMS Failed', description: e instanceof Error ? e.message : 'Could not send verification code.', variant: 'destructive' });
+      if (!navigator.onLine) {
+        const draft: OfflineRedeemDraft = {
+          id: `redeem-${attemptKey}`,
+          kind: 'redeem',
+          idempotencyKey: attemptKey,
+          stationId: station.stationId,
+          customerId,
+          staffId: staff.staffId,
+          pointsToRedeem: Number(points),
+          createdAt: offlineDraft?.createdAt ?? new Date().toISOString(),
+          status: 'awaiting_verification',
+        };
+        try {
+          await putOfflineAction(draft);
+          setOfflineDraft(draft);
+          window.dispatchEvent(new Event('offline-queue-updated'));
+          toast({ title: 'Redemption saved as pending', description: 'Reconnect, request the SMS code, then verify to complete it.' });
+        } catch {
+          toast({ title: 'Could not save offline', description: 'This device could not store the pending redemption.', variant: 'destructive' });
+        }
+      } else {
+        toast({ title: 'SMS Failed', description: e instanceof Error ? e.message : 'Could not send verification code.', variant: 'destructive' });
+      }
     } finally {
       isSendingRef.current = false;
     }
@@ -232,6 +305,8 @@ export default function RedeemPoints() {
       return;
     }
 
+    const attemptKey = offlineDraft?.idempotencyKey ?? redeemAttemptKeyRef.current ?? crypto.randomUUID();
+    redeemAttemptKeyRef.current = attemptKey;
     setSmsStep('verifying');
     try {
       const result = await confirmRedeem({
@@ -240,9 +315,16 @@ export default function RedeemPoints() {
         stationId: station.stationId,
         staffId: staff.staffId,
         pointsToRedeem: Number(points),
+        idempotencyKey: attemptKey,
       });
       setSmsStep('done');
       sessionStorage.removeItem(SS_KEY(customerId));
+      if (offlineDraft) {
+        await removeOfflineAction(offlineDraft.id);
+        setOfflineDraft(null);
+        window.dispatchEvent(new Event('offline-queue-updated'));
+      }
+      redeemAttemptKeyRef.current = null;
       if (timerRef.current) clearInterval(timerRef.current);
       toast({ title: '✅ Verification Successful', description: `Points redeemed. New balance: ${formatPoints(Number(result.newBalance))} points.` });
       setLocation(`/customers/${customerId}`);
@@ -292,6 +374,24 @@ export default function RedeemPoints() {
         </Button>
         <h1 className="text-2xl font-bold text-foreground">Redeem Points</h1>
       </div>
+      {offlineDraft && (
+        <div className="mb-5 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-sm text-amber-950">
+          Redemption is saved as pending on this device. It is not complete yet. When online, request the customer’s SMS code and verify it to submit; the server will check the current balance.
+          <button
+            type="button"
+            className="ml-2 font-bold underline"
+            onClick={async () => {
+              await removeOfflineAction(offlineDraft.id);
+              setOfflineDraft(null);
+              redeemAttemptKeyRef.current = null;
+              setPoints('');
+              window.dispatchEvent(new Event('offline-queue-updated'));
+            }}
+          >
+            Cancel pending request
+          </button>
+        </div>
+      )}
 
       <div className="space-y-8 flex-1">
         <div className="neumorphic p-6 text-center rounded-3xl">
@@ -310,9 +410,12 @@ export default function RedeemPoints() {
                 setPoints(e.target.value);
                 setSelectedRewardIds([]);
                 // Only reset to idle if no active/expired code session
-                if (smsStep === 'idle') { setSmsCode(''); }
+                if (smsStep === 'idle') {
+                  setSmsCode('');
+                  redeemAttemptKeyRef.current = null;
+                }
               }}
-              disabled={codeActive || isPending}
+              disabled={codeActive || isPending || !!offlineDraft}
               step="any"
               className="h-20 rounded-3xl neumorphic-inset border-none bg-background px-8 text-3xl font-bold placeholder:text-muted-foreground/30 focus-visible:ring-primary text-center"
               placeholder="0"

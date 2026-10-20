@@ -1,5 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRoute, useLocation, Link } from 'wouter';
 import { QRCodeSVG } from 'qrcode.react';
@@ -18,6 +18,8 @@ import { PinPad } from '@/components/PinPad';
 import { useToast } from '@/hooks/use-toast';
 import type { StaffSession } from '@/lib/session';
 import { formatPoints } from '@/lib/points';
+import { cacheCustomers, getCachedCustomer, type CachedCustomer } from '@/lib/offline-store';
+import { getStationSession } from '@/lib/session';
 
 export default function CustomerDetail() {
   const [, params] = useRoute('/customers/:id');
@@ -32,10 +34,21 @@ export default function CustomerDetail() {
   const [editName, setEditName] = useState('');
   const [pendingAction, setPendingAction] = useState<'earn' | 'redeem' | 'history' | 'edit-name' | null>(null);
   const updateNameMutation = useUpdateCustomerName();
+  const [cachedCustomer, setCachedCustomer] = useState<CachedCustomer | undefined>();
 
-  const { data: customer, isLoading } = useGetCustomer(customerId, {
+  const { data: onlineCustomer, isLoading } = useGetCustomer(customerId, {
     query: { enabled: !!customerId, queryKey: getGetCustomerQueryKey(customerId) }
   });
+  const customer = onlineCustomer ?? cachedCustomer;
+  useEffect(() => {
+    const stationId = getStationSession()?.stationId;
+    if (!stationId || !customerId) return;
+    void getCachedCustomer(customerId, stationId).then(setCachedCustomer).catch(() => {});
+  }, [customerId]);
+  useEffect(() => {
+    if (!onlineCustomer) return;
+    void cacheCustomers([onlineCustomer as CachedCustomer]).then(() => setCachedCustomer(onlineCustomer as CachedCustomer)).catch(() => {});
+  }, [onlineCustomer]);
 
   const { data: transactions, isLoading: txLoading } = useGetCustomerTransactions(customerId, {
     query: { enabled: pendingAction === 'history' && !!customerId, queryKey: getGetCustomerTransactionsQueryKey(customerId) }

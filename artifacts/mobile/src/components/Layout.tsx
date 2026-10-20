@@ -5,6 +5,7 @@ import { RefreshCw } from 'lucide-react';
 import { getStationAccessToken, getStationSession, tryRefreshSession, clearStationSession } from '@/lib/session';
 import { LegalFooter } from '@/components/LegalFooter';
 import { ApkUpdatePrompt } from '@/components/ApkUpdatePrompt';
+import { syncOfflineEarns } from '@/lib/offline-sync';
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
@@ -68,6 +69,20 @@ export function Layout({ children }: { children: React.ReactNode }) {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refreshIfDue);
       window.removeEventListener('pageshow', refreshIfDue);
+    };
+  }, []);
+
+  useEffect(() => {
+    const sync = () => {
+      const session = getStationSession();
+      if (navigator.onLine && session) void syncOfflineEarns(session.stationId).catch(() => {});
+    };
+    window.addEventListener('online', sync);
+    window.addEventListener('pageshow', sync);
+    sync();
+    return () => {
+      window.removeEventListener('online', sync);
+      window.removeEventListener('pageshow', sync);
     };
   }, []);
 
