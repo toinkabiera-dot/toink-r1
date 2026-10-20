@@ -1,16 +1,20 @@
 import { getStationAccessToken } from '@/lib/session';
 import { getOfflineActions, putOfflineAction, removeOfflineAction } from '@/lib/offline-store';
+import { syncOfflineEarnsCore } from '@/lib/offline-sync-core';
 
-export async function syncOfflineEarns(stationId: number): Promise<void> {
-  if (!navigator.onLine) return;
-  const token = await getStationAccessToken();
-  if (!token) return;
+const activeSyncs = new Map<number, Promise<void>>();
 
-  const actions = await getOfflineActions(stationId);
-  for (const action of actions) {
-    if (action.kind !== 'earn' || action.status !== 'queued') continue;
-    try {
-      const response = await fetch(`/api/customers/${action.customerId}/earn`, {
+export function syncOfflineEarns(stationId: number): Promise<void> {
+  const active = activeSyncs.get(stationId);
+  if (active) return active;
+
+  const sync = syncOfflineEarnsCore(stationId, {
+    isOnline: () => navigator.onLine,
+    getAccessToken: getStationAccessToken,
+    getActions: getOfflineActions,
+    putAction: putOfflineAction,
+    removeAction: removeOfflineAction,
+    send: async (action, token) => fetch(`/api/customers/${action.customerId}/earn`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({
@@ -21,15 +25,12 @@ export async function syncOfflineEarns(stationId: number): Promise<void> {
           idempotencyKey: action.idempotencyKey,
           ...(action.message ? { message: action.message } : {}),
         }),
-      });
-      if (response.ok) {
-        await removeOfflineAction(action.id);
-      } else if (response.status >= 400 && response.status < 500 && response.status !== 401) {
-        await putOfflineAction({ ...action, status: 'needs_attention', lastError: `Server rejected this earn (${response.status}).` });
-      }
-    } catch {
-      // Keep queued. The next online event or app open will retry with the same key.
-    }
-  }
-  window.dispatchEvent(new Event('offline-queue-updated'));
+      }),
+    notifyQueueUpdated: () => window.dispatchEvent(new Event('offline-queue-updated')),
+  }).finally(() => {
+    activeSyncs.delete(stationId);
+  });
+
+  activeSyncs.set(stationId, sync);
+  return sync;
 }

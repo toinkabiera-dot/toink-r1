@@ -327,8 +327,18 @@ export default function Dashboard() {
               {offlineActions.some(action => action.kind === 'earn' && action.status === 'needs_attention') ? ' need attention' : ''}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              Earns sync automatically when the connection returns.
+              Pending earns sync automatically when the connection returns. Points are not added until the server confirms them.
             </p>
+            <ul className="mt-2 space-y-2">
+              {offlineActions.map(action => (
+                <li key={action.id} className="border-t border-border/60 pt-2 text-xs">
+                  <span className={action.status === 'needs_attention' ? 'font-semibold text-destructive' : 'font-semibold text-foreground'}>
+                    {action.status === 'needs_attention' ? 'Needs attention' : 'Waiting to sync'}
+                  </span>
+                  {action.lastError && <p className="mt-1 text-destructive">{action.lastError}</p>}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         <div className="flex justify-between items-center py-2.5">

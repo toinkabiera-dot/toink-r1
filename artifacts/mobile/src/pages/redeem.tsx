@@ -42,7 +42,8 @@ async function confirmRedeem(params: {
   stationId: number;
   staffId: number;
   pointsToRedeem: number;
-}): Promise<{ newBalance: number }> {
+  idempotencyKey: string;
+}): Promise<{ newBalance: number; deduplicated?: boolean }> {
   const res = await fetch(`${API_ROOT}/confirm-redeem`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -63,6 +64,7 @@ function formatCountdown(secs: number): string {
 
 const SS_KEY = (id: number) => `r1_redeem_expires_${id}`;
 
+const REDEEM_INTENT_KEY = (id: number) => `r1_redeem_intent_${id}`;
 export default function RedeemPoints() {
   const [, params] = useRoute('/redeem/:customerId');
   const [, setLocation] = useLocation();
@@ -76,6 +78,9 @@ export default function RedeemPoints() {
   const [selectedRewardIds, setSelectedRewardIds] = useState<number[]>([]);
   const [smsStep, setSmsStep] = useState<SmsStep>('idle');
   const [smsCode, setSmsCode] = useState('');
+  const [redeemError, setRedeemError] = useState('');
+  const [redemptionPending, setRedemptionPending] = useState(false);
+  const redeemIntentRef = useRef<SavedRedeemIntent | null>(null);
 
   // Countdown timer state
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
@@ -166,6 +171,55 @@ export default function RedeemPoints() {
     }
   }, [customerId]);
 
+  // Keep the pending redemption intent with the SMS session so a page reload or
+  // a lost response can retry with the same server idempotency key.
+  useEffect(() => {
+    const staff = getStaffSession();
+    const rawIntent = sessionStorage.getItem(REDEEM_INTENT_KEY(customerId));
+    if (!rawIntent || !station || !staff) return;
+    try {
+      const saved = JSON.parse(rawIntent) as SavedRedeemIntent;
+      if (
+        typeof saved.key === 'string' &&
+        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(saved.key) &&
+        Number.isFinite(saved.points) &&
+        saved.points > 0 &&
+        saved.stationId === station.stationId &&
+        saved.staffId === staff.staffId
+      ) {
+        redeemIntentRef.current = saved;
+        setPoints(formatPoints(saved.points));
+        setRedemptionPending(true);
+      } else {
+        sessionStorage.removeItem(REDEEM_INTENT_KEY(customerId));
+      }
+    } catch {
+      sessionStorage.removeItem(REDEEM_INTENT_KEY(customerId));
+    }
+  }, [customerId, station?.stationId]);
+
+  const getOrCreateRedeemIntent = (pointsToRedeem: number, staffId: number): SavedRedeemIntent => {
+    const current = redeemIntentRef.current;
+    if (
+      current &&
+      current.points === pointsToRedeem &&
+      current.stationId === station?.stationId &&
+      current.staffId === staffId
+    ) return current;
+
+    const intent: SavedRedeemIntent = {
+      key: crypto.randomUUID(),
+      points: pointsToRedeem,
+      stationId: station!.stationId,
+      staffId,
+      verificationAttempted: false,
+    };
+    redeemIntentRef.current = intent;
+    sessionStorage.setItem(REDEEM_INTENT_KEY(customerId), JSON.stringify(intent));
+    setRedemptionPending(true);
+    return intent;
+  };
+
   // ── Tick the countdown whenever expiresAt changes ───────────────────────────
   const startTimer = useCallback((ts: number) => {
     if (timerRef.current) clearInterval(timerRef.current);
@@ -205,18 +259,24 @@ export default function RedeemPoints() {
       toast({ title: 'Invalid amount', description: 'Please enter a valid points amount.', variant: 'destructive' });
       return;
     }
-    if (customer && Number(points) > customer.points) {
+    let intent: SavedRedeemIntent;
+    try {
+      intent = getOrCreateRedeemIntent(Number(points), staff.staffId);
+    } catch {
       isSendingRef.current = false;
-      toast({ title: 'Insufficient points', description: `Customer only has ${formatPoints(Number(customer.points))} points.`, variant: 'destructive' });
+      setRedeemError('This redemption could not be saved on this device. No points were changed; try again after freeing browser storage.');
       return;
     }
     if (!navigator.onLine) {
       isSendingRef.current = false;
-      toast({ title: 'Internet required', description: 'Redemptions need internet to send and verify the SMS code.', variant: 'destructive' });
+      setRedemptionPending(true);
+      setRedeemError('This redemption is still pending. Connect to the internet to send an SMS code and verify the current server balance.');
+      toast({ title: 'Internet required', description: 'Redemptions stay pending until the SMS code is verified online.', variant: 'destructive' });
       return;
     }
 
     setSmsStep('sending');
+    setRedeemError('');
     try {
       const result = await requestSmsCode(customerId);
       // Use the exact expiresAt from the server — it knows the actual expiry time.
@@ -230,7 +290,9 @@ export default function RedeemPoints() {
       });
     } catch (e) {
       setSmsStep('idle');
-      toast({ title: 'SMS Failed', description: e instanceof Error ? e.message : 'Could not send verification code.', variant: 'destructive' });
+      const message = e instanceof Error ? e.message : 'Could not send verification code.';
+      setRedeemError(`Redemption is still pending. ${message} No points change until the code is verified and the server accepts the current balance.`);
+      toast({ title: 'SMS Failed', description: message, variant: 'destructive' });
     } finally {
       isSendingRef.current = false;
     }
@@ -252,22 +314,47 @@ export default function RedeemPoints() {
     }
 
     setSmsStep('verifying');
+    setRedeemError('');
     try {
+      const intent = getOrCreateRedeemIntent(Number(points), staff.staffId);
+      intent.verificationAttempted = true;
+      redeemIntentRef.current = intent;
+      sessionStorage.setItem(REDEEM_INTENT_KEY(customerId), JSON.stringify(intent));
       const result = await confirmRedeem({
         customerId,
         pin: smsCode.trim(),
         stationId: station.stationId,
         staffId: staff.staffId,
         pointsToRedeem: Number(points),
+        idempotencyKey: intent.key,
       });
       setSmsStep('done');
       sessionStorage.removeItem(SS_KEY(customerId));
+      sessionStorage.removeItem(REDEEM_INTENT_KEY(customerId));
+      redeemIntentRef.current = null;
+      setRedemptionPending(false);
+      setRedeemError('');
       if (timerRef.current) clearInterval(timerRef.current);
       toast({ title: '✅ Verification Successful', description: `Points redeemed. New balance: ${formatPoints(Number(result.newBalance))} points.` });
       setLocation(`/customers/${customerId}`);
     } catch (e) {
-      setSmsStep('awaiting_code');
       const raw = e instanceof Error ? e.message : 'Verification failed.';
+      const insufficient = raw.toLowerCase().includes('insufficient points');
+      if (insufficient) {
+        // The server consumed the OTP while validating the live balance.
+        // Let staff correct the amount and start a fresh SMS session.
+        setSmsStep('idle');
+        setSmsCode('');
+        setExpiresAt(null);
+        setSecsLeft(0);
+        sessionStorage.removeItem(SS_KEY(customerId));
+        if (timerRef.current) clearInterval(timerRef.current);
+      } else {
+        setSmsStep('awaiting_code');
+      }
+      setRedeemError(insufficient
+        ? 'No points were deducted. The customer’s current server balance is too low for this amount; adjust it and request a new code.'
+        : `Redemption is not confirmed yet. ${raw} Retry verification; this request will reuse its original key, and points change only after server confirmation.`);
       // Map server reason codes → user-friendly messages
       const friendlyMsg =
         raw.includes('mismatch') || raw.includes('Invalid verification')
@@ -293,6 +380,14 @@ export default function RedeemPoints() {
     setExpiresAt(null);
     setSecsLeft(0);
     sessionStorage.removeItem(SS_KEY(customerId));
+    if (redeemIntentRef.current?.verificationAttempted) {
+      setRedeemError('The previous verification may have reached the server. Keep this amount and retry with the same saved request before starting another redemption.');
+    } else {
+      sessionStorage.removeItem(REDEEM_INTENT_KEY(customerId));
+      redeemIntentRef.current = null;
+      setRedemptionPending(false);
+      setRedeemError('');
+    }
   };
 
   const isPending = smsStep === 'sending' || smsStep === 'verifying';
@@ -327,6 +422,7 @@ export default function RedeemPoints() {
               onChange={(e) => {
                 setPoints(e.target.value);
                 setSelectedRewardIds([]);
+                setRedeemError('');
                 // Only reset to idle if no active/expired code session
                 if (smsStep === 'idle') {
                   setSmsCode('');
@@ -348,6 +444,16 @@ export default function RedeemPoints() {
             onRetry={() => { void refetchRewards(); }}
           />
         </div>
+        {redemptionPending && (
+          <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            Redemption pending. No points have been deducted. Finish SMS verification online; the server will check the current balance before confirming.
+          </p>
+        )}
+        {redeemError && (
+          <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
+            {redeemError}
+          </p>
+        )}
 
         {/* Step 2 — SMS code input */}
         {(codeActive || codeExpired) && (
@@ -479,4 +585,12 @@ export default function RedeemPoints() {
       />
     </div>
   );
+}
+
+interface SavedRedeemIntent {
+  key: string;
+  points: number;
+  stationId: number;
+  staffId: number;
+  verificationAttempted: boolean;
 }

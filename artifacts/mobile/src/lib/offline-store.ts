@@ -59,12 +59,40 @@ async function withStore<T>(
   return new Promise((resolve, reject) => {
     const transaction = db.transaction(storeName, mode);
     const request = action(transaction.objectStore(storeName));
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('Offline storage request failed.'));
-    transaction.oncomplete = () => db.close();
+    let result: T;
+    let hasResult = false;
+    let settled = false;
+    request.onsuccess = () => {
+      result = request.result;
+      hasResult = true;
+    };
+    request.onerror = () => {
+      if (settled) return;
+      settled = true;
+      db.close();
+      reject(request.error ?? new Error('Offline storage request failed.'));
+    };
+    transaction.oncomplete = () => {
+      db.close();
+      if (settled) return;
+      settled = true;
+      if (!hasResult) {
+        reject(new Error('Offline storage transaction completed without a result.'));
+        return;
+      }
+      resolve(result);
+    };
     transaction.onerror = () => {
       db.close();
+      if (settled) return;
+      settled = true;
       reject(transaction.error ?? new Error('Offline storage transaction failed.'));
+    };
+    transaction.onabort = () => {
+      db.close();
+      if (settled) return;
+      settled = true;
+      reject(transaction.error ?? new Error('Offline storage transaction was aborted.'));
     };
   });
 }

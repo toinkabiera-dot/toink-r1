@@ -88,8 +88,11 @@ function queryBuilder(resolve, onValues = () => {}, initialTableName) {
 
 function makeDatabase(scenario) {
   const outsideSelects = {
+    customers: [[scenario.customer]],
     pointRates: [[]],
     staff: [[{ fullName: "Morgan Staff" }]],
+    transactions: [scenario.existingTransaction ? [scenario.existingTransaction] : []],
+    earnApprovals: [scenario.existingApproval ? [scenario.existingApproval] : []],
     stations: [[{ name: "North Station" }], [{ name: "North Station" }]],
   };
   const transactionSelects = {
@@ -98,11 +101,14 @@ function makeDatabase(scenario) {
     earnApprovals: [[]],
   };
 
+  let transactionCalls = 0;
   return {
+    get transactionCalls() { return transactionCalls; },
     select() {
       return queryBuilder((tableName) => outsideSelects[tableName]?.shift() ?? []);
     },
     async transaction(callback) {
+      transactionCalls += 1;
       const tx = {
         select() {
           return queryBuilder((tableName) => transactionSelects[tableName]?.shift() ?? []);
@@ -150,7 +156,12 @@ async function requestEarn(scenario, body) {
     // The route intentionally sends the push asynchronously. Let its queued
     // notification work complete before inspecting the captured payload.
     await new Promise((resolve) => setTimeout(resolve, 0));
-    return { response, responseBody, notifications: harness.sentNotifications };
+    return {
+      response,
+      responseBody,
+      notifications: harness.sentNotifications,
+      transactionCalls: harness.db.transactionCalls,
+    };
   } finally {
     server.closeAllConnections();
     server.unref();
@@ -195,6 +206,58 @@ after(async () => {
 });
 
 describe("earn route station-message history details", () => {
+  it("returns the committed earn on retry without opening another points transaction", async () => {
+    const idempotencyKey = "0e1b4ec2-bbd7-43d0-a18d-6eb28622a9b1";
+    const request = {
+      staffId: 4,
+      fuelType: "premium",
+      amount: 6.25,
+      idempotencyKey,
+    };
+    const first = await requestEarn({
+      customer: { id: 834, fullName: "Alex Customer", phone: "555-0100", qrCode: "QR-834", points: 25.125 },
+      updatedCustomer: { id: 834, fullName: "Alex Customer", phone: "555-0100", qrCode: "QR-834", points: 37.625 },
+      transaction: {
+        id: 991,
+        stationId: 12,
+        customerId: 834,
+        staffId: 4,
+        type: "earn",
+        fuelType: "premium",
+        amount: 6.25,
+        pointsEarned: 12.5,
+        balanceAfter: 37.625,
+      },
+    }, request);
+
+    assert.equal(first.response.status, 200, JSON.stringify(first.responseBody));
+    assert.equal(first.responseBody.transaction.id, 991);
+    assert.equal(first.transactionCalls, 1);
+
+    // A separately constructed request harness represents the committed row
+    // remaining in PostgreSQL after the first HTTP response is lost.
+    const retry = await requestEarn({
+      customer: { id: 834, fullName: "Alex Customer", phone: "555-0100", qrCode: "QR-834", points: 37.625 },
+      existingTransaction: {
+        ...first.responseBody.transaction,
+        stationId: 12,
+        customerId: 834,
+        staffId: 4,
+        type: "earn",
+        fuelType: "premium",
+        amount: 6.25,
+        idempotencyKey,
+      },
+    }, request);
+
+    assert.equal(retry.response.status, 200, JSON.stringify(retry.responseBody));
+    assert.equal(retry.responseBody.transaction.id, 991);
+    assert.equal(retry.responseBody.deduplicated, true);
+    assert.equal(retry.responseBody.newBalance, 37.625);
+    assert.equal(retry.notifications.length, 0);
+    assert.equal(retry.transactionCalls, 0);
+  });
+
   it("uses the inserted transaction points and balance for a text message", async () => {
     const result = await requestEarn({
       customer: { id: 834, fullName: "Alex Customer", phone: "555-0100", qrCode: "QR-834", points: 25.125 },
