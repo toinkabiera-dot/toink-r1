@@ -15,8 +15,8 @@ If the server sees a key it already has, it returns the original transaction wit
 **How to apply:** Clients should generate a UUID per transaction attempt and cache it locally. On retry, send the same key. The server handles deduplication transparently.
 
 ## Mobile offline scope
-**Rule:** The mobile web caches only customer records already loaded or used on that station device. Offline earns are queued with a stable idempotency key and sent when online. Offline redemptions stay pending until internet is available, SMS verification is completed, and the server validates the current balance.
+**Rule:** The mobile web caches only customer records already loaded or used on that station device. Offline earns are queued with a stable idempotency key and sent when online. Redemptions are online-only because they require an SMS code.
 
-**Why:** The user chose a limited per-device cache and pending validation for redemptions. Cached balances can be stale, and the existing SMS verification must not be bypassed.
+**Why:** The user chose a limited per-device cache and explicitly asked to cancel offline redemptions because SMS cannot be sent without internet.
 
-**How to apply:** Keep offline customer results visibly marked as potentially stale; never report an earn or redemption as complete until the server confirms it; preserve the same key when retrying an action.
+**How to apply:** Keep offline customer results visibly marked as potentially stale; never queue or report an offline redemption as complete; preserve the same idempotency key for offline earn retries.

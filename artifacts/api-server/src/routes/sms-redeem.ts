@@ -108,27 +108,10 @@ router.post("/confirm-redeem", async (req, res) => {
     stationId?: number;
     staffId?: number;
     pointsToRedeem?: number;
-    idempotencyKey?: string;
   };
 
   if (!customerId || !pin || !stationId || !staffId || !pointsToRedeem) {
     return res.status(400).json({ error: "Missing required fields" });
-  }
-
-  const idempotencyKey = typeof req.body.idempotencyKey === "string" && req.body.idempotencyKey.trim()
-    ? req.body.idempotencyKey.trim()
-    : null;
-  if (idempotencyKey) {
-    const [existing] = await db.select().from(transactionsTable)
-      .where(eq(transactionsTable.idempotencyKey, idempotencyKey)).limit(1);
-    if (existing) {
-      if (existing.type !== "redeem" || existing.source !== "mobile_otp" ||
-          existing.customerId !== Number(customerId) || existing.stationId !== Number(stationId) ||
-          existing.staffId !== Number(staffId) || Math.abs(Number(existing.pointsEarned)) !== Number(pointsToRedeem)) {
-        return res.status(409).json({ error: "This redemption key was already used for a different request." });
-      }
-      return res.json({ transaction: existing, newBalance: existing.balanceAfter, deduplicated: true });
-    }
   }
 
   const submittedPin = String(pin).trim();
@@ -194,7 +177,6 @@ router.post("/confirm-redeem", async (req, res) => {
         amount: null,
         pointsEarned: -redemptionAmount,
         balanceAfter: customer.points,
-        idempotencyKey,
         source: "mobile_otp", // SMS-verified mobile-web redemption
       })
       .returning();

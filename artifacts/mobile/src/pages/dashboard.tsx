@@ -323,17 +323,12 @@ export default function Dashboard() {
         {offlineActions.length > 0 && (
           <div className="neumorphic mb-3 rounded-2xl p-4" role="status">
             <p className="font-bold text-foreground">
-              {offlineActions.length} offline item{offlineActions.length === 1 ? '' : 's'}
+              {offlineActions.length} offline earn{offlineActions.length === 1 ? '' : 's'}
               {offlineActions.some(action => action.kind === 'earn' && action.status === 'needs_attention') ? ' need attention' : ''}
             </p>
             <p className="text-xs text-muted-foreground mt-1">
-              {offlineActions.filter(action => action.kind === 'earn').length} earn(s) waiting to sync · {offlineActions.filter(action => action.kind === 'redeem').length} redemption(s) waiting for verification
+              Earns sync automatically when the connection returns.
             </p>
-            {offlineActions.filter((action): action is Extract<OfflineAction, { kind: 'redeem' }> => action.kind === 'redeem').map(action => (
-              <Link key={action.id} href={`/redeem/${action.customerId}`} className="mt-2 inline-block text-sm font-bold text-primary underline">
-                Continue pending redemption ({action.pointsToRedeem} pts)
-              </Link>
-            ))}
           </div>
         )}
         <div className="flex justify-between items-center py-2.5">

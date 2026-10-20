@@ -26,14 +26,7 @@ export interface OfflineEarnAction extends OfflineActionBase {
   lastError?: string;
 }
 
-export interface OfflineRedeemDraft extends OfflineActionBase {
-  kind: 'redeem';
-  idempotencyKey: string;
-  pointsToRedeem: number;
-  status: 'awaiting_verification';
-}
-
-export type OfflineAction = OfflineEarnAction | OfflineRedeemDraft;
+export type OfflineAction = OfflineEarnAction;
 
 const DB_NAME = 'r1-mobile-offline';
 const DB_VERSION = 1;
