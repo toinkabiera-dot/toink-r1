@@ -2,9 +2,8 @@ import { createHash, randomBytes } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { adminSessionsTable, adminSubaccountsTable, db } from "@workspace/db";
 import { AdminTokenPayload, signAdminToken, SUBACCOUNT_ADMIN_PERMISSIONS } from "./jwt";
+import { tenYearSessionExpiry } from "./session-expiry";
 import bcrypt from "bcryptjs";
-
-const TEN_YEARS_IN_MS = 10 * 365.25 * 24 * 60 * 60 * 1000;
 
 type AdminAccount = typeof adminSubaccountsTable.$inferSelect;
 
@@ -25,10 +24,6 @@ function createRefreshToken(): string {
   return randomBytes(48).toString("hex");
 }
 
-function expiresInTenYears(from = new Date()): Date {
-  return new Date(from.getTime() + TEN_YEARS_IN_MS);
-}
-
 function parseJson<T>(value: string, fallback: T): T {
   try {
     return JSON.parse(value) as T;
@@ -37,13 +32,14 @@ function parseJson<T>(value: string, fallback: T): T {
   }
 }
 
-function makeAuthResult(account: AdminAccount, refreshToken: string): AdminAuthResult {
+function makeAuthResult(account: AdminAccount, refreshToken: string, sessionId: number): AdminAuthResult {
   const isMaster = account.accountType === "master";
   const allowedStations: number[] = [];
   const permissions = isMaster ? {} : { ...SUBACCOUNT_ADMIN_PERMISSIONS };
 
   const claims: AdminTokenPayload = {
     adminId: account.id,
+    sessionId,
     username: account.username,
     accountType: isMaster ? "master" : "sub",
     fullName: account.fullName,
@@ -73,15 +69,18 @@ export async function verifyAdminAccountPassword(adminId: number, password: stri
 }
 
 export async function createAdminSession(account: AdminAccount): Promise<AdminAuthResult> {
+  const createdAt = new Date();
   const refreshToken = createRefreshToken();
-  await db.insert(adminSessionsTable).values({
+  const [session] = await db.insert(adminSessionsTable).values({
     adminId: account.id,
     refreshTokenHash: hashRefreshToken(refreshToken),
-    expiresAt: expiresInTenYears(),
-    lastUsedAt: new Date(),
+    expiresAt: tenYearSessionExpiry(createdAt),
+    lastUsedAt: createdAt,
+    createdAt,
     isRevoked: false,
-  });
-  return makeAuthResult(account, refreshToken);
+  }).returning({ id: adminSessionsTable.id });
+  if (!session) throw new Error("Admin session could not be created");
+  return makeAuthResult(account, refreshToken, session.id);
 }
 
 /**
@@ -98,7 +97,8 @@ export async function rotateAdminSession(rawToken: string): Promise<AdminAuthRes
     .limit(1);
 
   const now = new Date();
-  if (!session || session.isRevoked || session.expiresAt <= now) return null;
+  const absoluteExpiresAt = session ? tenYearSessionExpiry(session.createdAt) : null;
+  if (!session || session.isRevoked || !absoluteExpiresAt || absoluteExpiresAt <= now) return null;
 
   const [account] = await db
     .select()
@@ -119,7 +119,7 @@ export async function rotateAdminSession(rawToken: string): Promise<AdminAuthRes
     .update(adminSessionsTable)
     .set({
       refreshTokenHash: hashRefreshToken(refreshToken),
-      expiresAt: expiresInTenYears(now),
+      expiresAt: absoluteExpiresAt,
       lastUsedAt: now,
     })
     .where(
@@ -132,7 +132,7 @@ export async function rotateAdminSession(rawToken: string): Promise<AdminAuthRes
     .returning({ id: adminSessionsTable.id });
 
   if (!updated[0]) return null;
-  return makeAuthResult(account, refreshToken);
+  return makeAuthResult(account, refreshToken, session.id);
 }
 
 export async function revokeAdminSession(rawToken: string): Promise<void> {

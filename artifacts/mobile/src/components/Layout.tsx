@@ -82,6 +82,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
     }
   }, [location, initializing]);
 
+  useEffect(() => {
+    const handleSessionExpired = () => setLocation('/login');
+    window.addEventListener('station-session-expired', handleSessionExpired);
+    return () => window.removeEventListener('station-session-expired', handleSessionExpired);
+  }, [setLocation]);
+
   function handleRefresh() {
     setSpinning(true);
     setTimeout(() => window.location.reload(), 300);

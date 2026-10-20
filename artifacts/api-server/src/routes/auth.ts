@@ -18,6 +18,7 @@ import { createAdminSession, revokeAdminSession, rotateAdminSession } from "../l
 import { sendPushNotification } from "../lib/fcm";
 import { getFirebaseAuth } from "../lib/firebase-admin";
 import { deactivateStationDevice, getConnectedStationDeviceIds } from "../lib/station-devices";
+import { tenYearSessionExpiry } from "../lib/session-expiry";
 
 // ── Refresh-token helpers ────────────────────────────────────────────────────
 
@@ -30,16 +31,15 @@ function generateRefreshToken(): string {
 }
 
 function stationSessionExpiry(from = new Date()): Date {
-  const expiry = new Date(from);
-  expiry.setUTCFullYear(expiry.getUTCFullYear() + 10);
-  return expiry;
+  return tenYearSessionExpiry(from);
 }
 
 /** Create (or rotate) a session row. Returns the raw refresh token to send to client. */
-async function createSession(stationId: number, deviceId: string): Promise<string> {
+async function createSession(stationId: number, deviceId: string): Promise<{ refreshToken: string; sessionId: number }> {
   const rawToken = generateRefreshToken();
   const tokenHash = hashToken(rawToken);
-  const expiresAt = stationSessionExpiry();
+  const createdAt = new Date();
+  const expiresAt = stationSessionExpiry(createdAt);
 
   // Delete any previous session for this station+device (rotate)
   await db
@@ -51,16 +51,18 @@ async function createSession(stationId: number, deviceId: string): Promise<strin
       ),
     );
 
-  await db.insert(stationSessionsTable).values({
+  const [session] = await db.insert(stationSessionsTable).values({
     stationId,
     deviceId,
     refreshTokenHash: tokenHash,
     expiresAt,
-    lastUsedAt: new Date(),
+    lastUsedAt: createdAt,
+    createdAt,
     isRevoked: false,
-  });
+  }).returning({ id: stationSessionsTable.id });
 
-  return rawToken;
+  if (!session) throw new Error("Station session could not be created");
+  return { refreshToken: rawToken, sessionId: session.id };
 }
 
 const router = Router();
@@ -154,11 +156,10 @@ router.post("/auth/station-login", async (req, res) => {
     }
   }
 
-  const accessToken = signStationToken(safeStation.id, safeStation.name);
-
   // Issue a long-lived refresh token (stored server-side as a hash)
   const effectiveDeviceId = deviceId ?? "unknown";
-  const refreshToken = await createSession(safeStation.id, effectiveDeviceId);
+  const { refreshToken, sessionId } = await createSession(safeStation.id, effectiveDeviceId);
+  const accessToken = signStationToken(safeStation.id, safeStation.name, sessionId);
 
   // Generate Firebase custom token so the mobile PWA can sign into Firebase
   // with browserLocalPersistence (best-effort — doesn't block login on failure)
@@ -208,11 +209,13 @@ router.post("/auth/station-refresh", async (req, res) => {
     .limit(1);
 
   const session = sessions[0];
+  const now = new Date();
+  const absoluteExpiresAt = session ? stationSessionExpiry(session.createdAt) : null;
 
   if (!session) {
     return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
   }
-  if (session.isRevoked || session.expiresAt < new Date()) {
+  if (session.isRevoked || !absoluteExpiresAt || absoluteExpiresAt <= now) {
     if (!session.isRevoked) {
       await db
         .update(stationSessionsTable)
@@ -234,22 +237,22 @@ router.post("/auth/station-refresh", async (req, res) => {
     return res.status(401).json({ error: "Station not found" });
   }
 
-  // Rotate: replace the refresh token with a fresh one (extends 10 years from now)
+  // Rotate the token without extending the fixed 10-year lifetime from login.
   const newRawToken = generateRefreshToken();
   const newHash = hashToken(newRawToken);
-  const newExpiresAt = stationSessionExpiry();
+  const newExpiresAt = absoluteExpiresAt;
 
   await db
     .update(stationSessionsTable)
     .set({
       refreshTokenHash: newHash,
       expiresAt: newExpiresAt,
-      lastUsedAt: new Date(),
+      lastUsedAt: now,
       deviceId: deviceId ?? session.deviceId,
     })
     .where(eq(stationSessionsTable.id, session.id));
 
-  const accessToken = signStationToken(session.stationId, stations[0].name);
+  const accessToken = signStationToken(session.stationId, stations[0].name, session.id);
 
   return res.json({ accessToken, refreshToken: newRawToken });
 });

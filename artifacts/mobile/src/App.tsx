@@ -1,12 +1,17 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Switch, Route, Router as WouterRouter } from "wouter";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { MutationCache, QueryClient, QueryClientProvider, QueryCache } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/Layout";
 import NotFound from "@/pages/not-found";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
-import { getStationAccessToken } from "@/lib/session";
+import {
+  clearStationSession,
+  getStationAccessToken,
+  getStationSession,
+  tryRefreshSession,
+} from "@/lib/session";
 import { QueryLoadingTimeoutNotice } from "@/components/QueryLoadingTimeoutNotice";
 
 import Login from "@/pages/login";
@@ -26,7 +31,21 @@ import Settings from "@/pages/settings";
 // current after login/logout without requiring a page reload.
 setAuthTokenGetter(() => getStationAccessToken());
 
+function handleAuthError(error: unknown) {
+  if ((error as { status?: number })?.status !== 401) return;
+  void tryRefreshSession().then((refreshed) => {
+    if (refreshed) {
+      void queryClient.invalidateQueries();
+    } else if (!getStationSession()?.refreshToken) {
+      clearStationSession();
+      window.dispatchEvent(new Event("station-session-expired"));
+    }
+  });
+}
+
 const queryClient = new QueryClient({
+  queryCache: new QueryCache({ onError: handleAuthError }),
+  mutationCache: new MutationCache({ onError: handleAuthError }),
   defaultOptions: {
     queries: {
       retry: 1,

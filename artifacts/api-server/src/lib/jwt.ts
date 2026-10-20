@@ -9,11 +9,12 @@ if (!SECRET) {
 export interface StationTokenPayload {
   stationId: number;
   stationName: string;
+  sessionId: number;
 }
 
-/** Issue a signed JWT for a station. Expires in 60 minutes (access token). */
-export function signStationToken(stationId: number, stationName: string): string {
-  return jwt.sign({ stationId, stationName }, SECRET!, { expiresIn: "60m" });
+/** Issue a signed JWT bound to its server-side session. Expires in 60 minutes. */
+export function signStationToken(stationId: number, stationName: string, sessionId: number): string {
+  return jwt.sign({ stationId, stationName, sessionId }, SECRET!, { expiresIn: "60m" });
 }
 
 /**
@@ -23,8 +24,12 @@ export function signStationToken(stationId: number, stationName: string): string
 export function verifyStationToken(token: string): StationTokenPayload | null {
   try {
     const payload = jwt.verify(token, SECRET!) as jwt.JwtPayload & StationTokenPayload;
-    if (typeof payload.stationId !== "number") return null;
-    return { stationId: payload.stationId, stationName: payload.stationName ?? "" };
+    if (typeof payload.stationId !== "number" || typeof payload.sessionId !== "number") return null;
+    return {
+      stationId: payload.stationId,
+      stationName: payload.stationName ?? "",
+      sessionId: payload.sessionId,
+    };
   } catch {
     return null;
   }
@@ -34,6 +39,7 @@ export function verifyStationToken(token: string): StationTokenPayload | null {
 
 export interface AdminTokenPayload {
   adminId: number;
+  sessionId: number;
   username: string;
   accountType: "master" | "sub";
   fullName: string;
@@ -64,7 +70,7 @@ export function signAdminToken(payload: AdminTokenPayload): string {
 export function verifyAdminToken(token: string): AdminTokenPayload | null {
   try {
     const p = jwt.verify(token, SECRET!) as jwt.JwtPayload & AdminTokenPayload;
-    if (typeof p.adminId !== "number" || !p.username) return null;
+    if (typeof p.adminId !== "number" || typeof p.sessionId !== "number" || !p.username) return null;
     // Before subaccounts were introduced, every signed admin token belonged to
     // the master admin and did not include role/scope claims. Keep those still-
     // valid tokens compatible with the client, which treats legacy sessions as
@@ -73,6 +79,7 @@ export function verifyAdminToken(token: string): AdminTokenPayload | null {
     if (accountType !== "master" && accountType !== "sub") return null;
     return {
       adminId: p.adminId,
+      sessionId: p.sessionId,
       username: p.username,
       accountType,
       fullName: p.fullName ?? "",

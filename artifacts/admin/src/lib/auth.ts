@@ -83,6 +83,11 @@ function accessTokenExpiresSoon(token: string | null): boolean {
 
 let refreshInFlight: Promise<boolean> | null = null;
 
+async function withAdminRefreshLock<T>(callback: () => Promise<T>): Promise<T> {
+  if (typeof navigator === "undefined" || !navigator.locks) return callback();
+  return navigator.locks.request("r1-admin-session-refresh", callback);
+}
+
 /** Rotate the current admin refresh token; revoked sessions are cleared locally. */
 export async function tryRefreshAdminSession(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
@@ -90,41 +95,49 @@ export async function tryRefreshAdminSession(): Promise<boolean> {
   if (!refreshToken) return false;
 
   const request = (async () => {
-    try {
-      const response = await fetch("/api/auth/admin-refresh", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken }),
-      });
+    return withAdminRefreshLock(async () => {
+      const currentRefreshToken = getAdminRefreshToken();
+      if (!currentRefreshToken) return false;
+      // Another tab may have rotated the shared localStorage token while this
+      // tab waited for the browser-wide lock.
+      if (currentRefreshToken !== refreshToken) return Boolean(getAdminToken());
 
-      if (response.status === 401 || response.status === 403) {
-        removeAdminToken();
+      try {
+        const response = await fetch("/api/auth/admin-refresh", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ refreshToken: currentRefreshToken }),
+        });
+
+        if (response.status === 401 || response.status === 403) {
+          removeAdminToken();
+          return false;
+        }
+        if (!response.ok) return false;
+
+        const result = await response.json() as {
+          token?: string;
+          refreshToken?: string;
+          isMaster?: boolean;
+          fullName?: string;
+          allowedStations?: number[];
+          permissions?: Record<string, boolean>;
+        };
+        if (!result.token || !result.refreshToken) return false;
+
+        setAdminCredentials(result.token, result.refreshToken);
+        setAdminSession({
+          isMaster: result.isMaster ?? true,
+          fullName: result.fullName ?? "HQ Admin",
+          allowedStations: result.allowedStations ?? [],
+          permissions: result.permissions ?? {},
+        });
+        return true;
+      } catch {
+        // Do not erase a saved session for temporary network/server failures.
         return false;
       }
-      if (!response.ok) return false;
-
-      const result = await response.json() as {
-        token?: string;
-        refreshToken?: string;
-        isMaster?: boolean;
-        fullName?: string;
-        allowedStations?: number[];
-        permissions?: Record<string, boolean>;
-      };
-      if (!result.token || !result.refreshToken) return false;
-
-      setAdminCredentials(result.token, result.refreshToken);
-      setAdminSession({
-        isMaster: result.isMaster ?? true,
-        fullName: result.fullName ?? "HQ Admin",
-        allowedStations: result.allowedStations ?? [],
-        permissions: result.permissions ?? {},
-      });
-      return true;
-    } catch {
-      // Do not erase a saved session for temporary network/server failures.
-      return false;
-    }
+    });
   })();
 
   refreshInFlight = request;

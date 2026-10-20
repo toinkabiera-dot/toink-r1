@@ -16,9 +16,26 @@ const mockModules = {
   "virtual:jwt": `
     export function verifyAdminToken(token) {
       if (token === "master" || token === "sub") {
-        return { accountType: token === "master" ? "master" : "sub" };
+        return { accountType: token === "master" ? "master" : "sub", sessionId: 1 };
       }
       return null;
+    }
+  `,
+  "virtual:admin-auth": `
+    export function requireAdminAuth(req, res, next) {
+      const header = req.headers.authorization ?? "";
+      const token = header.startsWith("Bearer ") ? header.slice(7) : "";
+      if (token !== "master" && token !== "sub") {
+        return res.status(401).json({ error: "Authentication required" });
+      }
+      req.admin = { accountType: token === "master" ? "master" : "sub" };
+      return next();
+    }
+    export function requireMasterAdmin(req, res, next) {
+      if (req.admin?.accountType !== "master") {
+        return res.status(403).json({ error: "Master admin access required" });
+      }
+      return next();
     }
   `,
   "virtual:fcm": `
@@ -57,6 +74,10 @@ async function loadRouter() {
       setup(pluginBuild) {
         pluginBuild.onResolve({ filter: /\/lib\/jwt$/ }, () => ({
           path: "virtual:jwt",
+          namespace: "mocks",
+        }));
+        pluginBuild.onResolve({ filter: /\/middleware\/adminAuth$/ }, () => ({
+          path: "virtual:admin-auth",
           namespace: "mocks",
         }));
         pluginBuild.onResolve({ filter: /\/lib\/fcm$/ }, () => ({

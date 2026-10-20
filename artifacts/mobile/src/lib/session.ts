@@ -46,6 +46,11 @@ export const clearStationSession = () => {
 
 let refreshInFlight: Promise<boolean> | null = null;
 
+async function withStationRefreshLock<T>(callback: () => Promise<T>): Promise<T> {
+  if (typeof navigator === "undefined" || !navigator.locks) return callback();
+  return navigator.locks.request("r1-station-session-refresh", callback);
+}
+
 export async function tryRefreshSession(): Promise<boolean> {
   if (refreshInFlight) return refreshInFlight;
 
@@ -53,37 +58,45 @@ export async function tryRefreshSession(): Promise<boolean> {
   if (!session?.refreshToken) return false;
 
   const request = (async () => {
-    try {
-      const res = await fetch('/api/auth/station-refresh', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          refreshToken: session.refreshToken,
-          deviceId: session.deviceId,
-        }),
-      });
+    return withStationRefreshLock(async () => {
+      const currentSession = getStationSession();
+      if (!currentSession?.refreshToken) return false;
+      // Another tab may have rotated the shared localStorage token while this
+      // tab waited for the browser-wide lock.
+      if (currentSession.refreshToken !== session.refreshToken) return true;
 
-      if (!res.ok) {
-        // Only clear the session when the server explicitly rejected the token
-        // (revoked / expired). Transient server errors (5xx) must NOT log out.
-        if (res.status === 401 || res.status === 403) {
-          clearStationSession();
+      try {
+        const res = await fetch('/api/auth/station-refresh', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            refreshToken: currentSession.refreshToken,
+            deviceId: currentSession.deviceId,
+          }),
+        });
+
+        if (!res.ok) {
+          // Only clear the session when the server explicitly rejected the token
+          // (revoked / expired). Transient server errors (5xx) must NOT log out.
+          if (res.status === 401 || res.status === 403) {
+            clearStationSession();
+          }
+          return false;
         }
+
+        const data = await res.json() as { accessToken: string; refreshToken: string };
+        setStationSession({
+          ...currentSession,
+          token: data.accessToken,
+          refreshToken: data.refreshToken,
+          lastRefreshedAt: Date.now(),
+        });
+        return true;
+      } catch {
+        // Network error — keep existing session (might still work offline)
         return false;
       }
-
-      const data = await res.json() as { accessToken: string; refreshToken: string };
-      setStationSession({
-        ...session,
-        token: data.accessToken,
-        refreshToken: data.refreshToken,
-        lastRefreshedAt: Date.now(),
-      });
-      return true;
-    } catch {
-      // Network error — keep existing session (might still work offline)
-      return false;
-    }
+    });
   })();
 
   refreshInFlight = request;
