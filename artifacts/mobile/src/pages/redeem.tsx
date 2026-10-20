@@ -98,9 +98,11 @@ export default function RedeemPoints() {
     void getCachedCustomer(customerId, station.stationId).then(setCachedCustomer).catch(() => {});
   }, [customerId, station?.stationId]);
   useEffect(() => {
-    if (!onlineCustomer) return;
-    void cacheCustomers([onlineCustomer as CachedCustomer]).then(() => setCachedCustomer(onlineCustomer as CachedCustomer)).catch(() => {});
-  }, [onlineCustomer]);
+    if (!onlineCustomer || !station) return;
+    void cacheCustomers([onlineCustomer as CachedCustomer], station.stationId)
+      .then(() => setCachedCustomer({ ...(onlineCustomer as CachedCustomer), stationId: station.stationId }))
+      .catch(() => {});
+  }, [onlineCustomer, station?.stationId]);
 
   const {
     data: activeRewards = [],

@@ -47,7 +47,11 @@ export default function CustomerDetail() {
   }, [customerId]);
   useEffect(() => {
     if (!onlineCustomer) return;
-    void cacheCustomers([onlineCustomer as CachedCustomer]).then(() => setCachedCustomer(onlineCustomer as CachedCustomer)).catch(() => {});
+    const stationId = getStationSession()?.stationId;
+    if (!stationId) return;
+    void cacheCustomers([onlineCustomer as CachedCustomer], stationId)
+      .then(() => setCachedCustomer({ ...(onlineCustomer as CachedCustomer), stationId }))
+      .catch(() => {});
   }, [onlineCustomer]);
 
   const { data: transactions, isLoading: txLoading } = useGetCustomerTransactions(customerId, {
@@ -117,6 +121,11 @@ export default function CustomerDetail() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col p-4">
+      {!navigator.onLine && !onlineCustomer && cachedCustomer && (
+        <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
+          Showing this station’s cached customer record. Details may be out of date.
+        </p>
+      )}
       <div className="flex items-center mb-6 mt-4">
         <Button 
           variant="ghost" 

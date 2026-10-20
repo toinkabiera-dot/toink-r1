@@ -69,13 +69,13 @@ async function withStore<T>(
   });
 }
 
-export async function cacheCustomers(customers: CachedCustomer[]): Promise<void> {
+export async function cacheCustomers(customers: CachedCustomer[], stationId: number): Promise<void> {
   if (!customers.length) return;
   const db = await openOfflineDb();
   await new Promise<void>((resolve, reject) => {
     const transaction = db.transaction(CUSTOMER_STORE, 'readwrite');
     const store = transaction.objectStore(CUSTOMER_STORE);
-    for (const customer of customers) store.put(customer);
+    for (const customer of customers) store.put({ ...customer, stationId });
     transaction.oncomplete = () => { db.close(); resolve(); };
     transaction.onerror = () => { db.close(); reject(transaction.error ?? new Error('Could not cache customers.')); };
   });
@@ -86,6 +86,10 @@ export async function getCachedCustomers(stationId: number): Promise<CachedCusto
   return all.filter(customer => customer.stationId === stationId);
 }
 
+export async function findCachedCustomerByQr(qrCode: string, stationId: number): Promise<CachedCustomer | undefined> {
+  const customers = await getCachedCustomers(stationId);
+  return customers.find(customer => customer.qrCode === qrCode);
+}
 export async function getCachedCustomer(customerId: number, stationId: number): Promise<CachedCustomer | undefined> {
   const customer = await withStore<CachedCustomer | undefined>(CUSTOMER_STORE, 'readonly', store => store.get(customerId));
   return customer?.stationId === stationId ? customer : undefined;
@@ -106,4 +110,11 @@ export async function removeOfflineAction(id: string): Promise<void> {
 export async function getOfflineActions(stationId: number): Promise<OfflineAction[]> {
   const all = await withStore<OfflineAction[]>(ACTION_STORE, 'readonly', store => store.getAll());
   return all.filter(action => action.stationId === stationId).sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+}
+
+export async function findCachedCustomerByPhone(phone: string, stationId: number): Promise<CachedCustomer | undefined> {
+  const digits = phone.replace(/\D/g, '');
+  if (!digits) return undefined;
+  const customers = await getCachedCustomers(stationId);
+  return customers.find(customer => customer.phone.replace(/\D/g, '') === digits);
 }

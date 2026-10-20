@@ -167,7 +167,7 @@ export default function Dashboard() {
 
   useEffect(() => {
     if (!station?.stationId || !customers?.length) return;
-    void cacheCustomers(customers as any).then(() => getCachedCustomers(station.stationId)).then(setCachedCustomers).catch(() => {});
+    void cacheCustomers(customers as any, station.stationId).then(() => getCachedCustomers(station.stationId)).then(setCachedCustomers).catch(() => {});
   }, [customers, station?.stationId]);
 
   const offlineMatches = cachedCustomers
