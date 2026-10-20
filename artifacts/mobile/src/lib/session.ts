@@ -174,7 +174,8 @@ export const getStaffSession = (stationId?: number): StaffSession | null => {
   try {
     const data = localStorage.getItem('staffSession');
     const session = data ? JSON.parse(data) as StaffSession : null;
-    if (stationId !== undefined && session?.stationId !== stationId) return null;
+    const activeStationId = stationId ?? getStationSession()?.stationId;
+    if (activeStationId === undefined || session?.stationId !== activeStationId) return null;
     return session;
   } catch {
     return null;
