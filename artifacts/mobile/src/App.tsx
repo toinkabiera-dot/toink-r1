@@ -36,7 +36,7 @@ function handleAuthError(error: unknown) {
   void tryRefreshSession().then((refreshed) => {
     if (refreshed) {
       void queryClient.invalidateQueries();
-    } else if (!getStationSession()?.refreshToken) {
+    } else if (!getStationSession()?.sessionId) {
       clearStationSession();
       window.dispatchEvent(new Event("station-session-expired"));
     }

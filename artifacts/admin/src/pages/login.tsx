@@ -39,7 +39,7 @@ export default function Login() {
       { data },
       {
         onSuccess: (result) => {
-          setAdminCredentials(result.token, result.refreshToken);
+          setAdminCredentials(result.token);
           setAdminSession({
             isMaster: result.isMaster,
             fullName: result.fullName,
@@ -60,7 +60,7 @@ export default function Login() {
             });
             if (r.ok) {
               const result = await r.json();
-              setAdminCredentials(result.token, result.refreshToken);
+              setAdminCredentials(result.token);
               setAdminSession({
                 isMaster: false,
                 fullName: result.fullName ?? "",

@@ -32,7 +32,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      if (session.refreshToken) {
+      if (session.sessionId) {
         const ok = await tryRefreshSession();
         if (!cancelled) {
           if (!ok && !getStationSession()) {
@@ -43,7 +43,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           setInitializing(false);
         }
       } else {
-        // Old-format session without a refreshToken (pre-upgrade) — trust as-is
+        // No usable server session identifier; leave the current route unchanged.
         if (!cancelled) {
           setInitializing(false);
           if (location === '/login') setLocation('/dashboard');
@@ -62,13 +62,15 @@ export function Layout({ children }: { children: React.ReactNode }) {
         void getStationAccessToken();
       }
     };
-    const timer = window.setInterval(refreshIfDue, 45 * 60 * 1000);
+    const timer = window.setInterval(refreshIfDue, 8 * 60 * 1000);
     document.addEventListener('visibilitychange', refreshIfDue);
     window.addEventListener('pageshow', refreshIfDue);
+    window.addEventListener('online', refreshIfDue);
     return () => {
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', refreshIfDue);
       window.removeEventListener('pageshow', refreshIfDue);
+      window.removeEventListener('online', refreshIfDue);
     };
   }, []);
 

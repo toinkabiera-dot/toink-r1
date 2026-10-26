@@ -201,7 +201,8 @@ router.post("/auth/station-refresh", async (req, res) => {
   const sessionId = requestSessionId(req, "x-station-session-id");
   const refreshToken = sessionId ? readAuthCookie(req, "station", sessionId) ?? legacyRefreshToken : legacyRefreshToken;
   if (!refreshToken) {
-    return res.status(400).json({ error: "refreshToken required" });
+    if (sessionId) clearAuthCookie(res, "station", sessionId);
+    return res.status(sessionId ? 401 : 400).json({ error: "Session expired or revoked. Please log in again." });
   }
 
   const tokenHash = hashToken(refreshToken);
@@ -214,6 +215,7 @@ router.post("/auth/station-refresh", async (req, res) => {
 
   const session = sessions[0];
   if (sessionId && session?.id !== sessionId) {
+    if (sessionId) clearAuthCookie(res, "station", sessionId);
     return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
   }
   const now = new Date();
@@ -230,6 +232,7 @@ router.post("/auth/station-refresh", async (req, res) => {
         .where(eq(stationSessionsTable.id, session.id));
     }
     await deactivateStationDevice(session.stationId, session.deviceId);
+    if (sessionId) clearAuthCookie(res, "station", sessionId);
     return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
   }
 
@@ -307,7 +310,10 @@ router.post("/auth/admin-refresh", async (req, res) => {
   const { refreshToken: legacyRefreshToken } = req.body as { refreshToken?: string };
   const sessionId = requestSessionId(req, "x-admin-session-id");
   const refreshToken = sessionId ? readAuthCookie(req, "admin", sessionId) ?? legacyRefreshToken : legacyRefreshToken;
-  if (!refreshToken) return res.status(400).json({ error: "refreshToken required" });
+  if (!refreshToken) {
+    if (sessionId) clearAuthCookie(res, "admin", sessionId);
+    return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
+  }
 
   const session = await rotateAdminSession(refreshToken);
   if (!session) {

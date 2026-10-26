@@ -80,7 +80,9 @@ export const StationLoginResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "tokens": zod.number().optional()
 }),
-  "token": zod.string()
+  "accessToken": zod.string(),
+  "sessionId": zod.number(),
+  "firebaseToken": zod.string().optional()
 })
 
 
@@ -94,7 +96,7 @@ export const AdminLoginBody = zod.object({
 
 export const AdminLoginResponse = zod.object({
   "token": zod.string(),
-  "refreshToken": zod.string(),
+  "sessionId": zod.number(),
   "isMaster": zod.boolean(),
   "fullName": zod.string(),
   "allowedStations": zod.array(zod.number()),
@@ -111,7 +113,7 @@ export const AdminRefreshBody = zod.object({
 
 export const AdminRefreshResponse = zod.object({
   "token": zod.string(),
-  "refreshToken": zod.string(),
+  "sessionId": zod.number(),
   "isMaster": zod.boolean(),
   "fullName": zod.string(),
   "allowedStations": zod.array(zod.number()),

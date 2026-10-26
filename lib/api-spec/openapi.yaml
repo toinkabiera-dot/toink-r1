@@ -180,7 +180,7 @@ paths:
       tags: [auth]
       summary: Rotate an admin remembered session
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -205,7 +205,7 @@ paths:
       tags: [auth]
       summary: Revoke the current admin remembered session
       requestBody:
-        required: true
+        required: false
         content:
           application/json:
             schema:
@@ -1753,11 +1753,15 @@ components:
 
     StationLoginResult:
       type: object
-      required: [station, token]
+      required: [station, accessToken, sessionId]
       properties:
         station:
           $ref: "#/components/schemas/Station"
-        token:
+        accessToken:
+          type: string
+        sessionId:
+          type: integer
+        firebaseToken:
           type: string
 
     AdminLoginInput:
@@ -1771,12 +1775,12 @@ components:
 
     AdminLoginResult:
       type: object
-      required: [token, refreshToken, isMaster, fullName, allowedStations, permissions]
+      required: [token, sessionId, isMaster, fullName, allowedStations, permissions]
       properties:
         token:
           type: string
-        refreshToken:
-          type: string
+        sessionId:
+          type: integer
         isMaster:
           type: boolean
         fullName:

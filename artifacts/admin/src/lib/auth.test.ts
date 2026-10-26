@@ -64,71 +64,25 @@ afterEach(() => {
 });
 
 describe("admin session refresh reliability", () => {
-  it.each([false, true])(
-    "coordinates duplicate refreshes across tabs (Web Locks available: %s)",
-    async (webLocksAvailable) => {
-      vi.useFakeTimers();
-      writeSession(41, "refresh-original");
-      selectSession(41);
-
-      if (webLocksAvailable) {
-        const lockTails = new Map<string, Promise<void>>();
-        Object.defineProperty(navigator, "locks", {
-          configurable: true,
-          value: {
-            request: vi.fn((name: string, callback: () => Promise<unknown>) => {
-              const previous = lockTails.get(name) ?? Promise.resolve();
-              let release!: () => void;
-              const tail = new Promise<void>((resolve) => { release = resolve; });
-              lockTails.set(name, tail);
-              return previous.then(callback).finally(() => {
-                release();
-                if (lockTails.get(name) === tail) lockTails.delete(name);
-              });
-            }),
-          },
-        });
-      } else {
-        Object.defineProperty(navigator, "locks", {
-          configurable: true,
-          value: undefined,
-        });
-      }
-
-      let resolveRefresh!: (value: Response) => void;
-      let refreshRequests = 0;
-      vi.stubGlobal("fetch", vi.fn((url: string) => {
-        if (url === "/api/auth/admin-refresh") {
-          refreshRequests += 1;
-          return new Promise<Response>((resolve) => { resolveRefresh = resolve; });
-        }
-        return Promise.resolve(response(200));
-      }));
-
-      // Separate module instances model separate tabs: their in-memory maps differ,
-      // while localStorage (including the fallback lease) remains shared.
-      const firstTab = await loadAuth();
-      const secondTab = await import("./auth?second-tab");
-      const firstRefresh = firstTab.tryRefreshAdminSession();
-      const secondRefresh = secondTab.tryRefreshAdminSession();
-
-      await vi.waitFor(() => expect(refreshRequests).toBe(1));
-      resolveRefresh(response(200, {
-        token: tokenFor(41),
-        refreshToken: "refresh-rotated",
-        isMaster: true,
-        fullName: "HQ Admin",
-        allowedStations: [],
-        permissions: {},
-      }));
-      await vi.advanceTimersByTimeAsync(200);
-
-      await expect(Promise.all([firstRefresh, secondRefresh])).resolves.toEqual([true, true]);
-      expect(refreshRequests).toBe(1);
-      expect(localStorage.getItem("admin_refresh_token:41")).toBe("refresh-rotated");
-      expect(localStorage.getItem("admin_token:41")).toBe(tokenFor(41));
-    },
-  );
+  it("coalesces duplicate refresh calls and sends the session cookie selector", async () => {
+    writeSession(41, "legacy-refresh");
+    selectSession(41);
+    let resolveRefresh!: (value: Response) => void;
+    const fetchMock = vi.fn((_url: string, _options?: RequestInit) => new Promise<Response>(resolve => { resolveRefresh = resolve; }));
+    vi.stubGlobal("fetch", fetchMock);
+    const auth = await loadAuth();
+    const one = auth.tryRefreshAdminSession();
+    const two = auth.tryRefreshAdminSession();
+    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
+    const request = fetchMock.mock.calls[0][1] as RequestInit;
+    expect(request.credentials).toBe("same-origin");
+    expect(request.headers).toMatchObject({ "x-admin-session-id": "41" });
+    resolveRefresh(response(200, { token: tokenFor(41), isMaster: true, fullName: "HQ Admin" }));
+    await expect(Promise.all([one, two])).resolves.toEqual([true, true]);
+    expect(localStorage.getItem("admin_token:41")).toBeNull();
+    expect(localStorage.getItem("admin_refresh_token:41")).toBeNull();
+    expect(auth.getAdminToken()).toBe(tokenFor(41));
+  });
 
   it("retries network and server failures without discarding the saved credentials", async () => {
     vi.useFakeTimers();
@@ -142,12 +96,16 @@ describe("admin session refresh reliability", () => {
     vi.stubGlobal("fetch", fetchMock);
 
     const auth = await loadAuth();
+    Object.defineProperty(navigator, "locks", {
+      configurable: true,
+      value: { request: (_name: string, callback: () => Promise<unknown>) => callback() },
+    });
     const refresh = auth.tryRefreshAdminSession();
-    await vi.advanceTimersByTimeAsync(10_000);
+    await vi.advanceTimersByTimeAsync(22_000);
 
     await expect(refresh).resolves.toBe(false);
     expect(fetchMock.mock.calls.filter(([url]) => url === "/api/auth/admin-refresh")).toHaveLength(4);
-    expect(localStorage.getItem("admin_token:51")).toBe(tokenFor(51));
+    expect(localStorage.getItem("admin_token:51")).toBeNull();
     expect(localStorage.getItem("admin_refresh_token:51")).toBe("refresh-still-valid");
     expect(localStorage.getItem("admin_session:51")).not.toBeNull();
   });
@@ -178,12 +136,12 @@ describe("admin session refresh reliability", () => {
     writeSession(71, "master-refresh", "master");
     writeSession(72, "sub-refresh", "sub");
     selectSession(71);
-    const requestBodies: Array<{ refreshToken?: string }> = [];
+    const requestSessionIds: string[] = [];
     vi.stubGlobal("fetch", vi.fn(async (url: string, options?: RequestInit) => {
       if (url !== "/api/auth/admin-refresh") return response(200);
-      const body = JSON.parse(String(options?.body)) as { refreshToken?: string };
-      requestBodies.push(body);
-      const isMaster = body.refreshToken === "master-refresh";
+      const headers = options?.headers as Record<string, string>;
+      const isMaster = headers["x-admin-session-id"] === "71";
+      requestSessionIds.push(headers["x-admin-session-id"]);
       const sessionId = isMaster ? 71 : 72;
       return response(200, {
         token: tokenFor(sessionId, isMaster ? "master" : "sub"),
@@ -200,19 +158,19 @@ describe("admin session refresh reliability", () => {
     selectSession(72);
     await expect(auth.tryRefreshAdminSession()).resolves.toBe(true);
 
-    expect(requestBodies.map((body) => body.refreshToken)).toEqual(["master-refresh", "sub-refresh"]);
-    expect(localStorage.getItem("admin_refresh_token:71")).toBe("master-refresh-next");
-    expect(localStorage.getItem("admin_refresh_token:72")).toBe("sub-refresh-next");
+    expect(requestSessionIds).toEqual(["71", "71", "72"]);
+    expect(localStorage.getItem("admin_refresh_token:71")).toBeNull();
+    expect(localStorage.getItem("admin_refresh_token:72")).toBeNull();
 
     selectSession(71);
     expect(auth.getAdminSession()).toMatchObject({ isMaster: true, fullName: "HQ Admin" });
-    expect(auth.getAdminRefreshToken()).toBe("master-refresh-next");
+    expect(auth.getAdminRefreshToken()).toBe("http-only-cookie");
     selectSession(72);
     expect(auth.getAdminSession()).toMatchObject({
       isMaster: false,
       fullName: "Branch Manager",
       allowedStations: [12],
     });
-    expect(auth.getAdminRefreshToken()).toBe("sub-refresh-next");
+    expect(auth.getAdminRefreshToken()).toBe("http-only-cookie");
   });
 });

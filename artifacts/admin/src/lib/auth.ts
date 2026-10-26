@@ -15,7 +15,10 @@ const sessionStorageKey = (name: string, sessionId: string) => `${name}:${sessio
 
 function getActiveAdminSessionId(): string | null {
   const tabSession = sessionStorage.getItem(ACTIVE_ADMIN_SESSION_KEY);
-  if (tabSession) return tabSession;
+  if (tabSession) {
+    localStorage.removeItem(sessionStorageKey("admin_token", tabSession));
+    return tabSession;
+  }
 
   const legacyToken = localStorage.getItem(LEGACY_ADMIN_TOKEN_KEY);
   const legacySessionId = readAdminTokenClaims(legacyToken)?.sessionId;
@@ -28,7 +31,7 @@ function getActiveAdminSessionId(): string | null {
       [LEGACY_ADMIN_LAST_REFRESH_KEY, "admin_last_refresh_at"],
     ]) {
       const value = localStorage.getItem(legacyKey);
-      if (value !== null) localStorage.setItem(sessionStorageKey(scopedKey, id), value);
+      if (value !== null && scopedKey !== "admin_token") localStorage.setItem(sessionStorageKey(scopedKey, id), value);
       localStorage.removeItem(legacyKey);
     }
     sessionStorage.setItem(ACTIVE_ADMIN_SESSION_KEY, id);
@@ -39,6 +42,7 @@ function getActiveAdminSessionId(): string | null {
   const lastSessionId = localStorage.getItem(LAST_ADMIN_SESSION_KEY);
   if (lastSessionId && localStorage.getItem(sessionStorageKey("admin_session", lastSessionId))) {
     sessionStorage.setItem(ACTIVE_ADMIN_SESSION_KEY, lastSessionId);
+    localStorage.removeItem(sessionStorageKey("admin_token", lastSessionId));
     return lastSessionId;
   }
   return null;
@@ -113,6 +117,12 @@ export function setAdminSession(session: AdminSession) {
 export function removeAdminToken() {
   const id = getActiveAdminSessionId();
   if (id) {
+    void fetch("/api/auth/admin-logout", {
+      method: "POST",
+      credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "x-admin-session-id": id },
+      keepalive: true,
+    }).catch(() => {});
     accessTokens.delete(id);
     localStorage.removeItem(sessionStorageKey("admin_token", id));
     localStorage.removeItem(sessionStorageKey("admin_session", id));
@@ -326,11 +336,12 @@ export function startAdminSessionMaintenance() {
   maintenanceStarted = true;
   const check = async () => {
     const token = getAdminToken();
-    if (token && getAdminRefreshToken() && navigator.onLine) {
+    if (getAdminRefreshToken() && navigator.onLine) {
       const accessToken = await getAdminAccessToken();
       if (accessToken) {
         try {
           const response = await fetch("/api/auth/admin-session", {
+            credentials: "same-origin",
             headers: { Authorization: `Bearer ${accessToken}` },
           });
           if (response.status === 401 && getAdminRefreshToken()) {
@@ -383,15 +394,6 @@ export function useAuth() {
   }, []);
 
   const logout = () => {
-    const refreshToken = getAdminRefreshToken();
-    if (refreshToken) {
-      void fetch("/api/auth/admin-logout", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken }),
-        keepalive: true,
-      }).catch(() => {});
-    }
     removeAdminToken();
     setTokenState(null);
     setLocation("/login");

@@ -506,7 +506,7 @@ export const getAdminRefreshUrl = () => {
 /**
  * @summary Rotate an admin remembered session
  */
-export const adminRefresh = async (adminSessionInput: AdminSessionInput, options?: RequestInit): Promise<AdminLoginResult> => {
+export const adminRefresh = async (adminSessionInput?: AdminSessionInput, options?: RequestInit): Promise<AdminLoginResult> => {
 
   return customFetch<AdminLoginResult>(getAdminRefreshUrl(),
   {
@@ -521,8 +521,8 @@ export const adminRefresh = async (adminSessionInput: AdminSessionInput, options
 
 
 export const getAdminRefreshMutationOptions = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminRefresh>>, TError,{data: BodyType<AdminSessionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof adminRefresh>>, TError,{data: BodyType<AdminSessionInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminRefresh>>, TError,{data?: BodyType<AdminSessionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminRefresh>>, TError,{data?: BodyType<AdminSessionInput>}, TContext> => {
 
 const mutationKey = ['adminRefresh'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -534,7 +534,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminRefresh>>, {data: BodyType<AdminSessionInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminRefresh>>, {data?: BodyType<AdminSessionInput>}> = (props) => {
           const {data} = props ?? {};
 
           return  adminRefresh(data,requestOptions)
@@ -548,18 +548,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type AdminRefreshMutationResult = NonNullable<Awaited<ReturnType<typeof adminRefresh>>>
-    export type AdminRefreshMutationBody = BodyType<AdminSessionInput>
+    export type AdminRefreshMutationBody = BodyType<AdminSessionInput> | undefined
     export type AdminRefreshMutationError = ErrorType<ErrorResponse>
 
     /**
  * @summary Rotate an admin remembered session
  */
 export const useAdminRefresh = <TError = ErrorType<ErrorResponse>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminRefresh>>, TError,{data: BodyType<AdminSessionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminRefresh>>, TError,{data?: BodyType<AdminSessionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof adminRefresh>>,
         TError,
-        {data: BodyType<AdminSessionInput>},
+        {data?: BodyType<AdminSessionInput>},
         TContext
       > => {
       return useMutation(getAdminRefreshMutationOptions(options));
@@ -576,7 +576,7 @@ export const getAdminLogoutUrl = () => {
 /**
  * @summary Revoke the current admin remembered session
  */
-export const adminLogout = async (adminSessionInput: AdminSessionInput, options?: RequestInit): Promise<SuccessResult> => {
+export const adminLogout = async (adminSessionInput?: AdminSessionInput, options?: RequestInit): Promise<SuccessResult> => {
 
   return customFetch<SuccessResult>(getAdminLogoutUrl(),
   {
@@ -591,8 +591,8 @@ export const adminLogout = async (adminSessionInput: AdminSessionInput, options?
 
 
 export const getAdminLogoutMutationOptions = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminLogout>>, TError,{data: BodyType<AdminSessionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
-): UseMutationOptions<Awaited<ReturnType<typeof adminLogout>>, TError,{data: BodyType<AdminSessionInput>}, TContext> => {
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminLogout>>, TError,{data?: BodyType<AdminSessionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof adminLogout>>, TError,{data?: BodyType<AdminSessionInput>}, TContext> => {
 
 const mutationKey = ['adminLogout'];
 const {mutation: mutationOptions, request: requestOptions} = options ?
@@ -604,7 +604,7 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
 
 
 
-      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminLogout>>, {data: BodyType<AdminSessionInput>}> = (props) => {
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof adminLogout>>, {data?: BodyType<AdminSessionInput>}> = (props) => {
           const {data} = props ?? {};
 
           return  adminLogout(data,requestOptions)
@@ -618,18 +618,18 @@ const {mutation: mutationOptions, request: requestOptions} = options ?
   return  { mutationFn, ...mutationOptions }}
 
     export type AdminLogoutMutationResult = NonNullable<Awaited<ReturnType<typeof adminLogout>>>
-    export type AdminLogoutMutationBody = BodyType<AdminSessionInput>
+    export type AdminLogoutMutationBody = BodyType<AdminSessionInput> | undefined
     export type AdminLogoutMutationError = ErrorType<unknown>
 
     /**
  * @summary Revoke the current admin remembered session
  */
 export const useAdminLogout = <TError = ErrorType<unknown>,
-    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminLogout>>, TError,{data: BodyType<AdminSessionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof adminLogout>>, TError,{data?: BodyType<AdminSessionInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
  ): UseMutationResult<
         Awaited<ReturnType<typeof adminLogout>>,
         TError,
-        {data: BodyType<AdminSessionInput>},
+        {data?: BodyType<AdminSessionInput>},
         TContext
       > => {
       return useMutation(getAdminLogoutMutationOptions(options));

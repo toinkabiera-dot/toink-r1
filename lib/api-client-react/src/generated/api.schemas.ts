@@ -61,7 +61,9 @@ export interface Station {
 
 export interface StationLoginResult {
   station: Station;
-  token: string;
+  accessToken: string;
+  sessionId: number;
+  firebaseToken?: string;
 }
 
 export interface AdminLoginInput {
@@ -73,7 +75,7 @@ export type AdminLoginResultPermissions = {[key: string]: boolean};
 
 export interface AdminLoginResult {
   token: string;
-  refreshToken: string;
+  sessionId: number;
   isMaster: boolean;
   fullName: string;
   allowedStations: number[];
