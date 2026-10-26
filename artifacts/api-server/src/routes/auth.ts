@@ -19,6 +19,7 @@ import { sendPushNotification } from "../lib/fcm";
 import { getFirebaseAuth } from "../lib/firebase-admin";
 import { deactivateStationDevice, getConnectedStationDeviceIds } from "../lib/station-devices";
 import { tenYearSessionExpiry } from "../lib/session-expiry";
+import { requireAdminAuth } from "../middleware/adminAuth";
 
 // ── Refresh-token helpers ────────────────────────────────────────────────────
 
@@ -287,6 +288,10 @@ router.post("/auth/station-logout", async (req, res) => {
 });
 
 // ── Admin remembered sessions ────────────────────────────────────────────────
+
+router.get("/auth/admin-session", requireAdminAuth, (req, res) => {
+  return res.json({ ok: true, accountType: req.admin?.accountType ?? "master" });
+});
 
 router.post("/auth/admin-refresh", async (req, res) => {
   const { refreshToken } = req.body as { refreshToken?: string };

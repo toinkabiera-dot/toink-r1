@@ -156,9 +156,42 @@ function accessTokenExpiresSoon(token: string | null): boolean {
 
 const refreshInFlight = new Map<string, Promise<boolean>>();
 
-async function withAdminRefreshLock<T>(sessionKey: string, callback: () => Promise<T>): Promise<T> {
-  if (typeof navigator === "undefined" || !navigator.locks) return callback();
-  return navigator.locks.request(`r1-admin-session-refresh-${sessionKey}`, callback);
+async function withAdminRefreshLock<T>(sessionKey: string, callback: () => Promise<T>): Promise<T | undefined> {
+  const lockName = `r1-admin-session-refresh-${sessionKey}`;
+  if (typeof navigator !== "undefined" && navigator.locks) {
+    return navigator.locks.request(lockName, callback);
+  }
+
+  // Fallback for browsers without Web Locks: use a per-session localStorage
+  // lease to serialize tabs. The lease covers the bounded retry sequence.
+  const lockKey = `admin_refresh_lock:${sessionKey}`;
+  const owner = `${Date.now()}-${Math.random()}`;
+  const deadline = Date.now() + 15_000;
+  while (Date.now() < deadline) {
+    let lease: { owner?: string; expiresAt?: number } | null = null;
+    try {
+      lease = JSON.parse(localStorage.getItem(lockKey) ?? "null");
+    } catch {}
+    if (!lease || !lease.expiresAt || lease.expiresAt <= Date.now()) {
+      localStorage.setItem(lockKey, JSON.stringify({ owner, expiresAt: Date.now() + 60_000 }));
+      let savedOwner: string | undefined;
+      try {
+        savedOwner = (JSON.parse(localStorage.getItem(lockKey) ?? "null") as { owner?: string })?.owner;
+      } catch {}
+      if (savedOwner === owner) {
+        try {
+          return await callback();
+        } finally {
+          try {
+            const currentOwner = (JSON.parse(localStorage.getItem(lockKey) ?? "null") as { owner?: string })?.owner;
+            if (currentOwner === owner) localStorage.removeItem(lockKey);
+          } catch {}
+        }
+      }
+    }
+    await sleep(100);
+  }
+  return undefined;
 }
 
 function logRefreshAttempt(accountType: string, result: string, errorType?: string) {
@@ -219,7 +252,7 @@ export async function tryRefreshAdminSession(): Promise<boolean> {
   if (activeRequest) return activeRequest;
 
   const request = (async () => {
-    return withAdminRefreshLock(sessionKey, async () => {
+    const lockedResult = await withAdminRefreshLock(sessionKey, async () => {
       const currentRefreshToken = getAdminRefreshToken();
       if (!currentRefreshToken) return false;
       // Another tab may have rotated the shared localStorage token while this
@@ -228,6 +261,7 @@ export async function tryRefreshAdminSession(): Promise<boolean> {
         logRefreshAttempt(accountType, "reused-rotated-session");
         return Boolean(getAdminToken());
       }
+      logRefreshAttempt(accountType, "started");
 
       const response = await requestRefreshWithRetry(currentRefreshToken, accountType);
       if (!response) return false;
@@ -275,9 +309,10 @@ export async function tryRefreshAdminSession(): Promise<boolean> {
         return false;
       }
     });
+    return lockedResult ?? false;
   })();
 
-  refreshInFlight = request;
+  refreshInFlight.set(sessionKey, request);
   try {
     return await request;
   } finally {
@@ -313,7 +348,25 @@ export function startAdminSessionMaintenance() {
   const check = async () => {
     const token = getAdminToken();
     if (token && getAdminRefreshToken() && navigator.onLine) {
-      await getAdminAccessToken();
+      const accessToken = await getAdminAccessToken();
+      if (accessToken) {
+        try {
+          const response = await fetch("/api/auth/admin-session", {
+            headers: { Authorization: `Bearer ${accessToken}` },
+          });
+          if (response.status === 401 && getAdminRefreshToken()) {
+            await tryRefreshAdminSession();
+          } else if (!response.ok && response.status >= 500) {
+            logRefreshAttempt(readAdminTokenClaims(accessToken)?.accountType ?? "unknown", "heartbeat-failed", `http-${response.status}`);
+          }
+        } catch (error) {
+          logRefreshAttempt(
+            readAdminTokenClaims(accessToken)?.accountType ?? "unknown",
+            "heartbeat-failed",
+            error instanceof Error ? error.name : "network",
+          );
+        }
+      }
     }
     maintenanceTimer = setTimeout(check, 8 * 60 * 1000);
   };

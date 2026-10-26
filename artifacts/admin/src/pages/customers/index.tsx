@@ -53,6 +53,7 @@ import {
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { Button } from "@/components/ui/button";
+import { getAdminAccessToken } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 
@@ -217,7 +218,7 @@ export default function Customers() {
     setExportLoading(true);
     try {
       const qs = selectedStationId !== undefined ? `?stationId=${selectedStationId}` : "";
-      const token = localStorage.getItem("admin_token") ?? "";
+      const token = (await getAdminAccessToken()) ?? "";
       const res = await fetch(`/api/admin/customers/export${qs}`, {
         headers: { Authorization: token ? `Bearer ${token}` : "" },
       });

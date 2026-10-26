@@ -1,7 +1,7 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useLocation } from "wouter";
-import { useAuth } from "@/lib/auth";
+import { getAdminAccessToken, useAuth } from "@/lib/auth";
 import { scopeStations, isStationScoped, allowedStationIds } from "@/lib/station-scope";
 import { 
   useGetAdminDashboard, 
@@ -157,7 +157,7 @@ function pointInputValue(value: number): string {
 async function fetchFeed(params: Record<string, string>) {
   const qs = new URLSearchParams(params).toString();
   const url = `/api/admin/transactions${qs ? `?${qs}` : ""}`;
-  const token = localStorage.getItem("admin_token") ?? "";
+  const token = (await getAdminAccessToken()) ?? "";
   const res = await fetch(url, {
     headers: { Authorization: token ? `Bearer ${token}` : "" },
   });
@@ -168,7 +168,7 @@ async function fetchFeed(params: Record<string, string>) {
 async function fetchFuelStats(params: Record<string, string>) {
   const qs = new URLSearchParams(params).toString();
   const url = `/api/admin/fuel-stats${qs ? `?${qs}` : ""}`;
-  const token = localStorage.getItem("admin_token") ?? "";
+  const token = (await getAdminAccessToken()) ?? "";
   const res = await fetch(url, {
     headers: { Authorization: token ? `Bearer ${token}` : "" },
   });
