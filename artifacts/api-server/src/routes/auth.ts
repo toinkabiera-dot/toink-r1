@@ -20,6 +20,7 @@ import { getFirebaseAuth } from "../lib/firebase-admin";
 import { deactivateStationDevice, getConnectedStationDeviceIds } from "../lib/station-devices";
 import { tenYearSessionExpiry } from "../lib/session-expiry";
 import { requireAdminAuth } from "../middleware/adminAuth";
+import { authCookieName, clearAuthCookie, readAuthCookie, requestSessionId, setAuthCookie } from "../lib/auth-cookies";
 
 // ── Refresh-token helpers ────────────────────────────────────────────────────
 
@@ -161,6 +162,7 @@ router.post("/auth/station-login", async (req, res) => {
   const effectiveDeviceId = deviceId ?? "unknown";
   const { refreshToken, sessionId } = await createSession(safeStation.id, effectiveDeviceId);
   const accessToken = signStationToken(safeStation.id, safeStation.name, sessionId);
+  setAuthCookie(res, "station", sessionId, refreshToken);
 
   // Generate Firebase custom token so the mobile PWA can sign into Firebase
   // with browserLocalPersistence (best-effort — doesn't block login on failure)
@@ -182,7 +184,7 @@ router.post("/auth/station-login", async (req, res) => {
       createdAt: safeStation.createdAt,
     },
     accessToken,
-    refreshToken,
+    sessionId,
     ...(firebaseToken ? { firebaseToken } : {}),
   });
 });
@@ -192,11 +194,12 @@ router.post("/auth/station-login", async (req, res) => {
 // the refresh token (one-time-use — each valid call extends the session by 10 years).
 
 router.post("/auth/station-refresh", async (req, res) => {
-  const { refreshToken, deviceId } = req.body as {
+  const { refreshToken: legacyRefreshToken, deviceId } = req.body as {
     refreshToken?: string;
     deviceId?: string;
   };
-
+  const sessionId = requestSessionId(req, "x-station-session-id");
+  const refreshToken = sessionId ? readAuthCookie(req, "station", sessionId) ?? legacyRefreshToken : legacyRefreshToken;
   if (!refreshToken) {
     return res.status(400).json({ error: "refreshToken required" });
   }
@@ -210,6 +213,9 @@ router.post("/auth/station-refresh", async (req, res) => {
     .limit(1);
 
   const session = sessions[0];
+  if (sessionId && session?.id !== sessionId) {
+    return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
+  }
   const now = new Date();
   const absoluteExpiresAt = session ? stationSessionExpiry(session.createdAt) : null;
 
@@ -254,15 +260,18 @@ router.post("/auth/station-refresh", async (req, res) => {
     .where(eq(stationSessionsTable.id, session.id));
 
   const accessToken = signStationToken(session.stationId, stations[0].name, session.id);
+  setAuthCookie(res, "station", session.id, newRawToken);
 
-  return res.json({ accessToken, refreshToken: newRawToken });
+  return res.json({ accessToken });
 });
 
 // ── Station logout ────────────────────────────────────────────────────────────
 // Immediately revokes the session so the refresh token can never be used again.
 
 router.post("/auth/station-logout", async (req, res) => {
-  const { refreshToken } = req.body as { refreshToken?: string };
+  const { refreshToken: legacyRefreshToken } = req.body as { refreshToken?: string };
+  const sessionId = requestSessionId(req, "x-station-session-id");
+  const refreshToken = sessionId ? readAuthCookie(req, "station", sessionId) ?? legacyRefreshToken : legacyRefreshToken;
 
   if (refreshToken) {
     const tokenHash = hashToken(refreshToken);
@@ -283,6 +292,7 @@ router.post("/auth/station-logout", async (req, res) => {
       await deactivateStationDevice(session.stationId, session.deviceId);
     }
   }
+  if (sessionId) clearAuthCookie(res, "station", sessionId);
 
   return res.json({ ok: true });
 });
@@ -294,17 +304,27 @@ router.get("/auth/admin-session", requireAdminAuth, (req, res) => {
 });
 
 router.post("/auth/admin-refresh", async (req, res) => {
-  const { refreshToken } = req.body as { refreshToken?: string };
+  const { refreshToken: legacyRefreshToken } = req.body as { refreshToken?: string };
+  const sessionId = requestSessionId(req, "x-admin-session-id");
+  const refreshToken = sessionId ? readAuthCookie(req, "admin", sessionId) ?? legacyRefreshToken : legacyRefreshToken;
   if (!refreshToken) return res.status(400).json({ error: "refreshToken required" });
 
   const session = await rotateAdminSession(refreshToken);
-  if (!session) return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
-  return res.json(session);
+  if (!session) {
+    if (sessionId) clearAuthCookie(res, "admin", sessionId);
+    return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
+  }
+  setAuthCookie(res, "admin", session.sessionId, session.refreshToken);
+  const { refreshToken: _refreshToken, ...safeSession } = session;
+  return res.json(safeSession);
 });
 
 router.post("/auth/admin-logout", async (req, res) => {
-  const { refreshToken } = req.body as { refreshToken?: string };
+  const { refreshToken: legacyRefreshToken } = req.body as { refreshToken?: string };
+  const sessionId = requestSessionId(req, "x-admin-session-id");
+  const refreshToken = sessionId ? readAuthCookie(req, "admin", sessionId) ?? legacyRefreshToken : legacyRefreshToken;
   if (refreshToken) await revokeAdminSession(refreshToken);
+  if (sessionId) clearAuthCookie(res, "admin", sessionId);
   return res.json({ ok: true });
 });
 
@@ -345,7 +365,10 @@ router.post("/auth/admin-login", async (req, res) => {
     return res.status(401).json({ error: "Invalid admin credentials" });
   }
 
-  return res.json(await createAdminSession(account));
+  const result = await createAdminSession(account);
+  setAuthCookie(res, "admin", result.sessionId, result.refreshToken);
+  const { refreshToken: _refreshToken, ...safeResult } = result;
+  return res.json(safeResult);
 });
 
 // ── Verify staff PIN ──────────────────────────────────────────────────────

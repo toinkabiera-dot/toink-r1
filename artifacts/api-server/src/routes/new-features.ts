@@ -20,6 +20,7 @@ import { createAdminSession, revokeAdminSessions } from "../lib/admin-sessions";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import { SUBACCOUNT_ADMIN_PERMISSIONS } from "../lib/jwt";
 import { getConnectedStationDeviceIds } from "../lib/station-devices";
+import { setAuthCookie } from "../lib/auth-cookies";
 
 const router = Router();
 
@@ -456,7 +457,10 @@ router.post("/auth/subaccount-login", async (req, res) => {
     : account.password === password;
   if (!pwOk) return res.status(401).json({ error: "Invalid credentials" });
 
-  return res.json(await createAdminSession(account));
+  const result = await createAdminSession(account);
+  setAuthCookie(res, "admin", result.sessionId, result.refreshToken);
+  const { refreshToken: _refreshToken, ...safeResult } = result;
+  return res.json(safeResult);
 });
 
 // ── Public endpoints (Customer Web) ──────────────────────────────────────

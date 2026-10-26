@@ -9,6 +9,7 @@ const LEGACY_ADMIN_LAST_REFRESH_KEY = "admin_last_refresh_at";
 const ACTIVE_ADMIN_SESSION_KEY = "admin_active_session_id";
 const LAST_ADMIN_SESSION_KEY = "admin_last_session_id";
 const ADMIN_AUTH_CHANGE_EVENT = "admin-auth-change";
+const accessTokens = new Map<string, string>();
 
 const sessionStorageKey = (name: string, sessionId: string) => `${name}:${sessionId}`;
 
@@ -36,7 +37,7 @@ function getActiveAdminSessionId(): string | null {
   }
 
   const lastSessionId = localStorage.getItem(LAST_ADMIN_SESSION_KEY);
-  if (lastSessionId && localStorage.getItem(sessionStorageKey("admin_token", lastSessionId))) {
+  if (lastSessionId && localStorage.getItem(sessionStorageKey("admin_session", lastSessionId))) {
     sessionStorage.setItem(ACTIVE_ADMIN_SESSION_KEY, lastSessionId);
     return lastSessionId;
   }
@@ -60,7 +61,7 @@ const DEFAULT_MASTER_SESSION: AdminSession = {
 
 export function getAdminToken() {
   const id = getActiveAdminSessionId();
-  return id ? localStorage.getItem(sessionStorageKey("admin_token", id)) : null;
+  return id ? accessTokens.get(id) ?? null : null;
 }
 
 export function setAdminToken(token: string) {
@@ -69,24 +70,25 @@ export function setAdminToken(token: string) {
     const sessionId = String(id);
     sessionStorage.setItem(ACTIVE_ADMIN_SESSION_KEY, sessionId);
     localStorage.setItem(LAST_ADMIN_SESSION_KEY, sessionId);
-    localStorage.setItem(sessionStorageKey("admin_token", sessionId), token);
+    accessTokens.set(sessionId, token);
   }
   notifyAdminAuthChange();
 }
 
 export function getAdminRefreshToken() {
   const id = getActiveAdminSessionId();
-  return id ? localStorage.getItem(sessionStorageKey("admin_refresh_token", id)) : null;
+  return id ? "http-only-cookie" : null;
 }
 
-export function setAdminCredentials(token: string, refreshToken: string) {
+export function setAdminCredentials(token: string, _refreshToken?: string) {
   const id = readAdminTokenClaims(token)?.sessionId;
   if (!id) throw new Error("Admin access token is missing its session ID.");
   const sessionId = String(id);
   sessionStorage.setItem(ACTIVE_ADMIN_SESSION_KEY, sessionId);
   localStorage.setItem(LAST_ADMIN_SESSION_KEY, sessionId);
-  localStorage.setItem(sessionStorageKey("admin_token", sessionId), token);
-  localStorage.setItem(sessionStorageKey("admin_refresh_token", sessionId), refreshToken);
+  accessTokens.set(sessionId, token);
+  localStorage.removeItem(sessionStorageKey("admin_token", sessionId));
+  localStorage.removeItem(sessionStorageKey("admin_refresh_token", sessionId));
   localStorage.setItem(sessionStorageKey("admin_last_refresh_at", sessionId), String(Date.now()));
   notifyAdminAuthChange();
 }
@@ -111,6 +113,7 @@ export function setAdminSession(session: AdminSession) {
 export function removeAdminToken() {
   const id = getActiveAdminSessionId();
   if (id) {
+    accessTokens.delete(id);
     localStorage.removeItem(sessionStorageKey("admin_token", id));
     localStorage.removeItem(sessionStorageKey("admin_session", id));
     localStorage.removeItem(sessionStorageKey("admin_refresh_token", id));
@@ -205,8 +208,8 @@ function logRefreshAttempt(accountType: string, result: string, errorType?: stri
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-async function requestRefreshWithRetry(refreshToken: string, accountType: string): Promise<Response | null> {
-  const retryDelays = [0, 1000, 3000, 5000];
+async function requestRefreshWithRetry(sessionId: string, accountType: string, legacyRefreshToken?: string): Promise<Response | null> {
+  const retryDelays = [0, 2000, 5000, 15000];
   for (let attempt = 0; attempt < retryDelays.length; attempt++) {
     if (retryDelays[attempt]) await sleep(retryDelays[attempt]);
     if (typeof navigator !== "undefined" && !navigator.onLine) {
@@ -216,8 +219,9 @@ async function requestRefreshWithRetry(refreshToken: string, accountType: string
     try {
       const response = await fetch("/api/auth/admin-refresh", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ refreshToken }),
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json", "x-admin-session-id": sessionId },
+        ...(legacyRefreshToken ? { body: JSON.stringify({ refreshToken: legacyRefreshToken }) } : {}),
       });
       if (response.status < 500 || attempt === retryDelays.length - 1) return response;
       logRefreshAttempt(accountType, `retry-${attempt + 1}`, `http-${response.status}`);
@@ -230,48 +234,25 @@ async function requestRefreshWithRetry(refreshToken: string, accountType: string
   return null;
 }
 
-async function waitForAnotherTabToRotate(failedRefreshToken: string): Promise<boolean> {
-  // A concurrent tab may have won the one-use rotation. Give it time to write
-  // the replacement before deciding the 401 means this session is invalid.
-  for (let attempt = 0; attempt < 12; attempt++) {
-    if (getAdminRefreshToken() !== failedRefreshToken) return Boolean(getAdminToken());
-    await sleep(100);
-  }
-  return false;
-}
-
 /** Rotate the current admin refresh token; network errors never clear credentials. */
 export async function tryRefreshAdminSession(): Promise<boolean> {
   const token = getAdminToken();
-  const refreshToken = getAdminRefreshToken();
-  if (!refreshToken) return false;
+  const sessionId = getActiveAdminSessionId();
+  if (!sessionId) return false;
   const claims = readAdminTokenClaims(token);
-  const sessionKey = String(claims?.sessionId ?? claims?.accountType ?? "legacy");
+  const sessionKey = String(claims?.sessionId ?? sessionId);
   const accountType = claims?.accountType ?? (getAdminSession().isMaster ? "master" : "sub");
+  const legacyRefreshToken = localStorage.getItem(sessionStorageKey("admin_refresh_token", sessionId)) ?? undefined;
   const activeRequest = refreshInFlight.get(sessionKey);
   if (activeRequest) return activeRequest;
 
   const request = (async () => {
     const lockedResult = await withAdminRefreshLock(sessionKey, async () => {
-      const currentRefreshToken = getAdminRefreshToken();
-      if (!currentRefreshToken) return false;
-      // Another tab may have rotated the shared localStorage token while this
-      // tab waited for the browser-wide lock.
-      if (currentRefreshToken !== refreshToken) {
-        logRefreshAttempt(accountType, "reused-rotated-session");
-        return Boolean(getAdminToken());
-      }
       logRefreshAttempt(accountType, "started");
 
-      const response = await requestRefreshWithRetry(currentRefreshToken, accountType);
+      const response = await requestRefreshWithRetry(sessionId, accountType, legacyRefreshToken);
       if (!response) return false;
       if (response.status === 401 || response.status === 403) {
-        if (await waitForAnotherTabToRotate(currentRefreshToken)) {
-          logRefreshAttempt(accountType, "concurrent-rotation-recovered");
-          return true;
-        }
-        // Do not erase credentials that another tab/account has already replaced.
-        if (getAdminRefreshToken() !== currentRefreshToken) return Boolean(getAdminToken());
         logRefreshAttempt(accountType, "rejected", `http-${response.status}`);
         removeAdminToken();
         return false;
@@ -284,18 +265,17 @@ export async function tryRefreshAdminSession(): Promise<boolean> {
       try {
         const result = await response.json() as {
           token?: string;
-          refreshToken?: string;
           isMaster?: boolean;
           fullName?: string;
           allowedStations?: number[];
           permissions?: Record<string, boolean>;
         };
-        if (!result.token || !result.refreshToken) {
+        if (!result.token) {
           logRefreshAttempt(accountType, "failed", "invalid-response");
           return false;
         }
 
-        setAdminCredentials(result.token, result.refreshToken);
+        setAdminCredentials(result.token);
         setAdminSession({
           isMaster: result.isMaster ?? true,
           fullName: result.fullName ?? "HQ Admin",
@@ -323,17 +303,16 @@ export async function tryRefreshAdminSession(): Promise<boolean> {
 /** Return a current admin access JWT, rotating the refresh token before expiry. */
 export async function getAdminAccessToken(): Promise<string | null> {
   const token = getAdminToken();
-  const refreshToken = getAdminRefreshToken();
-  if (!refreshToken) return token;
-
   const id = getActiveAdminSessionId();
+  if (!id) return token;
   const lastRefresh = Number(
     id ? localStorage.getItem(sessionStorageKey("admin_last_refresh_at", id)) ?? 0 : 0,
   );
   const refreshDue =
     !lastRefresh ||
     Date.now() - lastRefresh >= 45 * 60 * 1000 ||
-    accessTokenExpiresSoon(token);
+    !token ||
+    (readAdminTokenClaims(token)?.exp ?? 0) * 1000 <= Date.now() + 8 * 60 * 1000;
   if (refreshDue) await tryRefreshAdminSession();
   return getAdminToken();
 }

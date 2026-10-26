@@ -10,6 +10,7 @@ type AdminAccount = typeof adminSubaccountsTable.$inferSelect;
 export interface AdminAuthResult {
   token: string;
   refreshToken: string;
+  sessionId: number;
   isMaster: boolean;
   fullName: string;
   allowedStations: number[];
@@ -50,6 +51,7 @@ function makeAuthResult(account: AdminAccount, refreshToken: string, sessionId: 
   return {
     token: signAdminToken(claims),
     refreshToken,
+    sessionId,
     isMaster,
     fullName: account.fullName,
     allowedStations,
