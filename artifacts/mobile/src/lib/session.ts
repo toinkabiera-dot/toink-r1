@@ -1,13 +1,14 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { clearCachedCustomers } from '@/lib/offline-store';
+import { sendAuthTokenToAndroid } from '@/lib/android-bridge';
 // ── Session types ────────────────────────────────────────────────────────────
 
 export interface StationSession {
   stationId: number;
   stationName: string;
   sessionId: number;
-  /** Access JWT exists only in the current page's JavaScript memory. */
   token: string;
+  refreshToken?: string;
   deviceId?: string;
 }
 
@@ -18,9 +19,8 @@ export interface StaffSession {
   stationId?: number;
 }
 
-// Persist only identifying metadata. Bearer and refresh tokens remain out of Web Storage.
 const accessTokens = new Map<number, string>();
-const legacyRefreshTokens = new Map<number, string>();
+const refreshTokens = new Map<number, string>();
 
 function tokenSessionId(token?: string): number | undefined {
   if (!token) return undefined;
@@ -40,20 +40,19 @@ export const getStationSession = (): StationSession | null => {
     const sessionId = saved.sessionId ?? tokenSessionId(saved.token);
     if (!Number.isSafeInteger(sessionId) || sessionId <= 0) return null;
     if (saved.token) accessTokens.set(sessionId, saved.token);
-    if (saved.refreshToken) legacyRefreshTokens.set(sessionId, saved.refreshToken);
+    if (saved.refreshToken) refreshTokens.set(sessionId, saved.refreshToken);
     const safe = {
       stationId: saved.stationId,
       stationName: saved.stationName,
       sessionId,
+      token: accessTokens.get(sessionId) ?? '',
+      ...(refreshTokens.get(sessionId) ? { refreshToken: refreshTokens.get(sessionId) } : {}),
       deviceId: saved.deviceId,
     };
-    if (saved.token || saved.refreshToken || saved.sessionId !== sessionId) {
-      localStorage.setItem('stationSession', JSON.stringify({
-        ...safe,
-        ...(saved.refreshToken ? { refreshToken: saved.refreshToken } : {}),
-      }));
+    if (saved.sessionId !== sessionId || saved.token !== safe.token || saved.refreshToken !== safe.refreshToken) {
+      localStorage.setItem('stationSession', JSON.stringify(safe));
     }
-    return { ...safe, token: accessTokens.get(sessionId) ?? '' };
+    return safe;
   } catch {
     return null;
   }
@@ -61,20 +60,35 @@ export const getStationSession = (): StationSession | null => {
 
 export const setStationSession = (session: StationSession) => {
   accessTokens.set(session.sessionId, session.token);
-  legacyRefreshTokens.delete(session.sessionId);
+  if (session.refreshToken) refreshTokens.set(session.sessionId, session.refreshToken);
   localStorage.setItem('stationSession', JSON.stringify({
     stationId: session.stationId,
     stationName: session.stationName,
     sessionId: session.sessionId,
+    token: session.token,
+    ...(session.refreshToken ? { refreshToken: session.refreshToken } : {}),
     deviceId: session.deviceId,
   }));
+  sendAuthTokenToAndroid(session.token);
 };
+
+/** Save token pair after a session is established; optionally provide its station metadata. */
+export function saveAuthToken(
+  token: string,
+  refreshToken: string,
+  sessionDetails?: Omit<StationSession, 'token' | 'refreshToken'>,
+) {
+  const current = getStationSession();
+  const base = current ?? (sessionDetails ? { ...sessionDetails, token: '' } : null);
+  if (!base) throw new Error('A station session is required before saving auth tokens.');
+  setStationSession({ ...base, ...sessionDetails, token, refreshToken });
+}
 
 export const clearStationSession = () => {
   const session = getStationSession();
   if (session) {
     accessTokens.delete(session.sessionId);
-    legacyRefreshTokens.delete(session.sessionId);
+    refreshTokens.delete(session.sessionId);
   }
   localStorage.removeItem('stationSession');
   localStorage.removeItem('staffSession');
@@ -116,7 +130,7 @@ export async function tryRefreshSession(): Promise<boolean> {
   if (!session?.sessionId) return false;
   const active = refreshInFlight.get(session.sessionId);
   if (active) return active;
-  const legacyRefreshToken = legacyRefreshTokens.get(session.sessionId);
+  const currentRefreshToken = refreshTokens.get(session.sessionId) ?? session.refreshToken;
   const request = (async () => {
     const result = await withStationRefreshLock(session.sessionId, async () => {
       for (const delay of [0, 2000, 5000, 15000]) {
@@ -132,7 +146,7 @@ export async function tryRefreshSession(): Promise<boolean> {
             },
             body: JSON.stringify({
               deviceId: session.deviceId,
-              ...(legacyRefreshToken ? { refreshToken: legacyRefreshToken } : {}),
+              ...(currentRefreshToken ? { refreshToken: currentRefreshToken } : {}),
             }),
           });
           if (res.status >= 500) continue;
@@ -140,9 +154,9 @@ export async function tryRefreshSession(): Promise<boolean> {
             if (res.status === 401 || res.status === 403) clearStationSession();
             return false;
           }
-          const data = await res.json() as { accessToken: string };
-          setStationSession({ ...session, token: data.accessToken });
-          legacyRefreshTokens.delete(session.sessionId);
+          const data = await res.json() as { accessToken: string; refreshToken: string };
+          if (!data.accessToken || !data.refreshToken) return false;
+          setStationSession({ ...session, token: data.accessToken, refreshToken: data.refreshToken });
           return true;
         } catch {
           if (delay === 15000) return false;
@@ -180,6 +194,14 @@ export async function getStationAccessToken(): Promise<string | null> {
   return getStationSession()?.token ?? null;
 }
 
+export async function getAuthToken(): Promise<string | null> {
+  return getStationAccessToken();
+}
+
+export async function validateAndRefreshToken(): Promise<boolean> {
+  return !!(await getStationAccessToken());
+}
+
 // ── Server-side logout ────────────────────────────────────────────────────────
 // Revokes this station session cookie, signs out of Firebase, then clears metadata.
 
@@ -194,8 +216,8 @@ export async function logoutStation(): Promise<void> {
         credentials: 'same-origin',
         headers: { 'Content-Type': 'application/json', 'x-station-session-id': String(session.sessionId) },
         body: JSON.stringify({
-          ...(legacyRefreshTokens.get(session.sessionId)
-            ? { refreshToken: legacyRefreshTokens.get(session.sessionId) }
+            ...(refreshTokens.get(session.sessionId)
+              ? { refreshToken: refreshTokens.get(session.sessionId) }
             : {}),
         }),
       });
@@ -214,6 +236,10 @@ export async function logoutStation(): Promise<void> {
   }
 
   clearStationSession();
+}
+
+export async function logoutUser(): Promise<void> {
+  await logoutStation();
 }
 
 // ── Staff session (localStorage — persists across tab closes and app restarts) ──

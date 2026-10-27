@@ -184,6 +184,7 @@ router.post("/auth/station-login", async (req, res) => {
       createdAt: safeStation.createdAt,
     },
     accessToken,
+    refreshToken,
     sessionId,
     ...(firebaseToken ? { firebaseToken } : {}),
   });
@@ -199,7 +200,8 @@ router.post("/auth/station-refresh", async (req, res) => {
     deviceId?: string;
   };
   const sessionId = requestSessionId(req, "x-station-session-id");
-  const refreshToken = sessionId ? readAuthCookie(req, "station", sessionId) ?? legacyRefreshToken : legacyRefreshToken;
+  const cookieRefreshToken = sessionId ? readAuthCookie(req, "station", sessionId) : undefined;
+  let refreshToken = legacyRefreshToken ?? cookieRefreshToken;
   if (!refreshToken) {
     if (sessionId) clearAuthCookie(res, "station", sessionId);
     return res.status(sessionId ? 401 : 400).json({ error: "Session expired or revoked. Please log in again." });
@@ -207,11 +209,20 @@ router.post("/auth/station-refresh", async (req, res) => {
 
   const tokenHash = hashToken(refreshToken);
 
-  const sessions = await db
+  let sessions = await db
     .select()
     .from(stationSessionsTable)
     .where(eq(stationSessionsTable.refreshTokenHash, tokenHash))
     .limit(1);
+
+  if (!sessions[0] && legacyRefreshToken && cookieRefreshToken && legacyRefreshToken !== cookieRefreshToken) {
+    refreshToken = cookieRefreshToken;
+    sessions = await db
+      .select()
+      .from(stationSessionsTable)
+      .where(eq(stationSessionsTable.refreshTokenHash, hashToken(cookieRefreshToken)))
+      .limit(1);
+  }
 
   const session = sessions[0];
   if (sessionId && session?.id !== sessionId) {
@@ -265,7 +276,7 @@ router.post("/auth/station-refresh", async (req, res) => {
   const accessToken = signStationToken(session.stationId, stations[0].name, session.id);
   setAuthCookie(res, "station", session.id, newRawToken);
 
-  return res.json({ accessToken });
+  return res.json({ accessToken, refreshToken: newRawToken });
 });
 
 // ── Station logout ────────────────────────────────────────────────────────────
@@ -274,11 +285,12 @@ router.post("/auth/station-refresh", async (req, res) => {
 router.post("/auth/station-logout", async (req, res) => {
   const { refreshToken: legacyRefreshToken } = req.body as { refreshToken?: string };
   const sessionId = requestSessionId(req, "x-station-session-id");
-  const refreshToken = sessionId ? readAuthCookie(req, "station", sessionId) ?? legacyRefreshToken : legacyRefreshToken;
+  const cookieRefreshToken = sessionId ? readAuthCookie(req, "station", sessionId) : undefined;
+  const refreshToken = legacyRefreshToken ?? cookieRefreshToken;
 
   if (refreshToken) {
     const tokenHash = hashToken(refreshToken);
-    const [session] = await db
+    let [session] = await db
       .select({
         id: stationSessionsTable.id,
         stationId: stationSessionsTable.stationId,
@@ -287,6 +299,17 @@ router.post("/auth/station-logout", async (req, res) => {
       .from(stationSessionsTable)
       .where(eq(stationSessionsTable.refreshTokenHash, tokenHash))
       .limit(1);
+    if (!session && legacyRefreshToken && cookieRefreshToken && legacyRefreshToken !== cookieRefreshToken) {
+      [session] = await db
+        .select({
+          id: stationSessionsTable.id,
+          stationId: stationSessionsTable.stationId,
+          deviceId: stationSessionsTable.deviceId,
+        })
+        .from(stationSessionsTable)
+        .where(eq(stationSessionsTable.refreshTokenHash, hashToken(cookieRefreshToken)))
+        .limit(1);
+    }
     if (session) {
       await db
         .update(stationSessionsTable)
@@ -309,27 +332,34 @@ router.get("/auth/admin-session", requireAdminAuth, (req, res) => {
 router.post("/auth/admin-refresh", async (req, res) => {
   const { refreshToken: legacyRefreshToken } = req.body as { refreshToken?: string };
   const sessionId = requestSessionId(req, "x-admin-session-id");
-  const refreshToken = sessionId ? readAuthCookie(req, "admin", sessionId) ?? legacyRefreshToken : legacyRefreshToken;
+  const cookieRefreshToken = sessionId ? readAuthCookie(req, "admin", sessionId) : undefined;
+  const refreshToken = legacyRefreshToken ?? cookieRefreshToken;
   if (!refreshToken) {
     if (sessionId) clearAuthCookie(res, "admin", sessionId);
     return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
   }
 
-  const session = await rotateAdminSession(refreshToken);
+  let session = await rotateAdminSession(refreshToken);
+  if (!session && legacyRefreshToken && cookieRefreshToken && legacyRefreshToken !== cookieRefreshToken) {
+    session = await rotateAdminSession(cookieRefreshToken);
+  }
   if (!session) {
     if (sessionId) clearAuthCookie(res, "admin", sessionId);
     return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
   }
   setAuthCookie(res, "admin", session.sessionId, session.refreshToken);
-  const { refreshToken: _refreshToken, ...safeSession } = session;
-  return res.json(safeSession);
+  return res.json(session);
 });
 
 router.post("/auth/admin-logout", async (req, res) => {
   const { refreshToken: legacyRefreshToken } = req.body as { refreshToken?: string };
   const sessionId = requestSessionId(req, "x-admin-session-id");
-  const refreshToken = sessionId ? readAuthCookie(req, "admin", sessionId) ?? legacyRefreshToken : legacyRefreshToken;
+  const cookieRefreshToken = sessionId ? readAuthCookie(req, "admin", sessionId) : undefined;
+  const refreshToken = legacyRefreshToken ?? cookieRefreshToken;
   if (refreshToken) await revokeAdminSession(refreshToken);
+  if (legacyRefreshToken && cookieRefreshToken && legacyRefreshToken !== cookieRefreshToken) {
+    await revokeAdminSession(cookieRefreshToken);
+  }
   if (sessionId) clearAuthCookie(res, "admin", sessionId);
   return res.json({ ok: true });
 });
@@ -373,8 +403,7 @@ router.post("/auth/admin-login", async (req, res) => {
 
   const result = await createAdminSession(account);
   setAuthCookie(res, "admin", result.sessionId, result.refreshToken);
-  const { refreshToken: _refreshToken, ...safeResult } = result;
-  return res.json(safeResult);
+  return res.json(result);
 });
 
 // ── Verify staff PIN ──────────────────────────────────────────────────────

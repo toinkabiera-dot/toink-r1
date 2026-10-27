@@ -90,6 +90,8 @@ import type {
   StationInput,
   StationLoginInput,
   StationLoginResult,
+  StationRefreshInput,
+  StationRefreshResult,
   StationSummary,
   StationUpdate,
   SuccessResult,
@@ -423,6 +425,76 @@ export const useStationLogin = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getStationLoginMutationOptions(options));
+    }
+
+export const getStationRefreshUrl = () => {
+
+
+
+
+  return `/api/auth/station-refresh`
+}
+
+/**
+ * @summary Rotate a station session refresh token
+ */
+export const stationRefresh = async (stationRefreshInput?: StationRefreshInput, options?: RequestInit): Promise<StationRefreshResult> => {
+
+  return customFetch<StationRefreshResult>(getStationRefreshUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(stationRefreshInput)
+  }
+);}
+
+
+
+
+export const getStationRefreshMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof stationRefresh>>, TError,{data?: BodyType<StationRefreshInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof stationRefresh>>, TError,{data?: BodyType<StationRefreshInput>}, TContext> => {
+
+const mutationKey = ['stationRefresh'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof stationRefresh>>, {data?: BodyType<StationRefreshInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  stationRefresh(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type StationRefreshMutationResult = NonNullable<Awaited<ReturnType<typeof stationRefresh>>>
+    export type StationRefreshMutationBody = BodyType<StationRefreshInput> | undefined
+    export type StationRefreshMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Rotate a station session refresh token
+ */
+export const useStationRefresh = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof stationRefresh>>, TError,{data?: BodyType<StationRefreshInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof stationRefresh>>,
+        TError,
+        {data?: BodyType<StationRefreshInput>},
+        TContext
+      > => {
+      return useMutation(getStationRefreshMutationOptions(options));
     }
 
 export const getAdminLoginUrl = () => {

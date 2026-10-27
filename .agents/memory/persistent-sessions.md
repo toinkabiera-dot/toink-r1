@@ -5,13 +5,13 @@ description: User-approved 10-year remembered login for admin and station web ap
 
 # Persistent sessions — refresh-token flow
 
-Both admin and station web sessions use short-lived 60-minute access JWTs held in JavaScript memory and per-session, Secure/HttpOnly/SameSite=Lax refresh cookies with a 30-day rolling Max-Age. The server stores only SHA-256 hashes of refresh tokens. The absolute session lifetime remains fixed at 10 calendar years from creation; refreshing the cookie does not extend that deadline. Cookie names are scoped by session ID so master, subaccount, and station sessions remain separate.
+Admin sessions use short-lived access JWTs in JavaScript memory and per-session, Secure/HttpOnly/SameSite=Lax refresh cookies. Mobile station sessions persist their access and rotating refresh tokens in localStorage for APK/WebView restart compatibility; the API also sets the refresh cookie as a fallback. The server stores only SHA-256 hashes of refresh tokens. Both session types retain the fixed 10-calendar-year maximum age from creation.
 
 Station sessions are tied to a station/device. Station force-logout and admin account-session revocation invalidate the linked access JWT on its next protected API request. Admin sign-out revokes that browser session; password reset, deactivation, or deletion revokes all sessions for that admin account.
 
-**Why:** The user requested session expiry exactly 10 years after first login, not a rolling inactivity window, and expects forced logout to apply across devices. Production logs showed overlapping admin refreshes 32 ms apart: one succeeded and one returned 401, followed by a fresh login. The refresh handler must distinguish a stale concurrent request from a revoked session. Master and subaccount sessions also need independent client state.
+**Why:** The user requested session expiry exactly 10 years after first login, not a rolling inactivity window, and expects forced logout to apply across devices. Production logs showed overlapping admin refreshes 32 ms apart: one succeeded and one returned 401, followed by a fresh login. The user separately requested localStorage persistence for Mobile Web tokens to support APK/WebView restarts, accepting the increased exposure of refresh tokens to page scripts.
 
-**How to apply:** Keep access JWTs short-lived and session-bound; rotate refresh tokens without moving the original 10-year deadline; scope cookies and client locks to the server session ID; and never clear a valid session after a temporary network/5xx failure. Validate the server-side session on protected requests so revocations take effect immediately. A 30-day cookie means a user absent longer than 30 days must sign in again.
+**How to apply:** Keep Admin on its cookie-based flow unless asked otherwise. For Mobile/APK, persist both tokens in localStorage, rotate the refresh token, lock refreshes per session, and avoid clearing credentials after temporary network/5xx failures. Keep the server-side session bound to its original 10-year deadline and validate it on protected requests.
 
 ## Station device limits
 Station device counts and login limits are based on distinct, unrevoked, unexpired station/device sessions—not just registered device rows. Normal logout and detected expiry should deactivate the device record and free its slot.

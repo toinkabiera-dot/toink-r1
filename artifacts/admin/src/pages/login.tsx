@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useLocation } from "wouter";
 import { useAdminLogin } from "@workspace/api-client-react";
-import { setAdminCredentials, setAdminSession } from "@/lib/auth";
+import { saveAuthToken, setAdminSession } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,7 +39,7 @@ export default function Login() {
       { data },
       {
         onSuccess: (result) => {
-          setAdminCredentials(result.token);
+          saveAuthToken(result.token, result.refreshToken);
           setAdminSession({
             isMaster: result.isMaster,
             fullName: result.fullName,
@@ -60,7 +60,7 @@ export default function Login() {
             });
             if (r.ok) {
               const result = await r.json();
-              setAdminCredentials(result.token);
+              saveAuthToken(result.token, result.refreshToken);
               setAdminSession({
                 isMaster: false,
                 fullName: result.fullName ?? "",

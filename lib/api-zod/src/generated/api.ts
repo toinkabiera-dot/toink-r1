@@ -81,8 +81,27 @@ export const StationLoginResponse = zod.object({
   "tokens": zod.number().optional()
 }),
   "accessToken": zod.string(),
+  "refreshToken": zod.string(),
   "sessionId": zod.number(),
   "firebaseToken": zod.string().optional()
+})
+
+
+/**
+ * @summary Rotate a station session refresh token
+ */
+export const StationRefreshHeader = zod.object({
+  "x-station-session-id": zod.string().optional()
+})
+
+export const StationRefreshBody = zod.object({
+  "refreshToken": zod.string().optional(),
+  "deviceId": zod.string().optional()
+})
+
+export const StationRefreshResponse = zod.object({
+  "accessToken": zod.string(),
+  "refreshToken": zod.string()
 })
 
 
@@ -96,6 +115,7 @@ export const AdminLoginBody = zod.object({
 
 export const AdminLoginResponse = zod.object({
   "token": zod.string(),
+  "refreshToken": zod.string(),
   "sessionId": zod.number(),
   "isMaster": zod.boolean(),
   "fullName": zod.string(),
@@ -113,6 +133,7 @@ export const AdminRefreshBody = zod.object({
 
 export const AdminRefreshResponse = zod.object({
   "token": zod.string(),
+  "refreshToken": zod.string(),
   "sessionId": zod.number(),
   "isMaster": zod.boolean(),
   "fullName": zod.string(),

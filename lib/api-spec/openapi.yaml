@@ -149,6 +149,37 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /auth/station-refresh:
+    post:
+      operationId: stationRefresh
+      tags: [auth]
+      summary: Rotate a station session refresh token
+      parameters:
+        - name: x-station-session-id
+          in: header
+          required: false
+          schema:
+            type: string
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StationRefreshInput"
+      responses:
+        "200":
+          description: Refreshed station session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StationRefreshResult"
+        "401":
+          description: Station session expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /auth/admin-login:
     post:
       operationId: adminLogin
@@ -1753,15 +1784,34 @@ components:
 
     StationLoginResult:
       type: object
-      required: [station, accessToken, sessionId]
+      required: [station, accessToken, refreshToken, sessionId]
       properties:
         station:
           $ref: "#/components/schemas/Station"
         accessToken:
           type: string
+        refreshToken:
+          type: string
         sessionId:
           type: integer
         firebaseToken:
+          type: string
+
+    StationRefreshInput:
+      type: object
+      properties:
+        refreshToken:
+          type: string
+        deviceId:
+          type: string
+
+    StationRefreshResult:
+      type: object
+      required: [accessToken, refreshToken]
+      properties:
+        accessToken:
+          type: string
+        refreshToken:
           type: string
 
     AdminLoginInput:
@@ -1775,9 +1825,11 @@ components:
 
     AdminLoginResult:
       type: object
-      required: [token, sessionId, isMaster, fullName, allowedStations, permissions]
+      required: [token, refreshToken, sessionId, isMaster, fullName, allowedStations, permissions]
       properties:
         token:
+          type: string
+        refreshToken:
           type: string
         sessionId:
           type: integer

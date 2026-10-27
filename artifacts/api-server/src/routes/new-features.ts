@@ -459,8 +459,7 @@ router.post("/auth/subaccount-login", async (req, res) => {
 
   const result = await createAdminSession(account);
   setAuthCookie(res, "admin", result.sessionId, result.refreshToken);
-  const { refreshToken: _refreshToken, ...safeResult } = result;
-  return res.json(safeResult);
+  return res.json(result);
 });
 
 // ── Public endpoints (Customer Web) ──────────────────────────────────────

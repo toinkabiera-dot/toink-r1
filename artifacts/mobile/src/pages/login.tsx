@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { useStationLogin } from '@workspace/api-client-react';
-import { setStationSession } from '@/lib/session';
+import { saveAuthToken } from '@/lib/session';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -117,11 +117,10 @@ export default function Login() {
 
       const data = await res.json();
 
-      setStationSession({
+      saveAuthToken(data.accessToken, data.refreshToken, {
         stationId: data.station.id,
         stationName: data.station.name,
         sessionId: data.sessionId,
-        token: data.accessToken,
         deviceId,
       });
 

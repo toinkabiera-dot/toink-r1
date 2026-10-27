@@ -15,10 +15,7 @@ const sessionStorageKey = (name: string, sessionId: string) => `${name}:${sessio
 
 function getActiveAdminSessionId(): string | null {
   const tabSession = sessionStorage.getItem(ACTIVE_ADMIN_SESSION_KEY);
-  if (tabSession) {
-    localStorage.removeItem(sessionStorageKey("admin_token", tabSession));
-    return tabSession;
-  }
+  if (tabSession) return tabSession;
 
   const legacyToken = localStorage.getItem(LEGACY_ADMIN_TOKEN_KEY);
   const legacySessionId = readAdminTokenClaims(legacyToken)?.sessionId;
@@ -31,7 +28,7 @@ function getActiveAdminSessionId(): string | null {
       [LEGACY_ADMIN_LAST_REFRESH_KEY, "admin_last_refresh_at"],
     ]) {
       const value = localStorage.getItem(legacyKey);
-      if (value !== null && scopedKey !== "admin_token") localStorage.setItem(sessionStorageKey(scopedKey, id), value);
+      if (value !== null) localStorage.setItem(sessionStorageKey(scopedKey, id), value);
       localStorage.removeItem(legacyKey);
     }
     sessionStorage.setItem(ACTIVE_ADMIN_SESSION_KEY, id);
@@ -42,7 +39,6 @@ function getActiveAdminSessionId(): string | null {
   const lastSessionId = localStorage.getItem(LAST_ADMIN_SESSION_KEY);
   if (lastSessionId && localStorage.getItem(sessionStorageKey("admin_session", lastSessionId))) {
     sessionStorage.setItem(ACTIVE_ADMIN_SESSION_KEY, lastSessionId);
-    localStorage.removeItem(sessionStorageKey("admin_token", lastSessionId));
     return lastSessionId;
   }
   return null;
@@ -65,7 +61,13 @@ const DEFAULT_MASTER_SESSION: AdminSession = {
 
 export function getAdminToken() {
   const id = getActiveAdminSessionId();
-  return id ? accessTokens.get(id) ?? null : null;
+  if (!id) return null;
+  const persisted = localStorage.getItem(sessionStorageKey("admin_token", id));
+  if (persisted) {
+    accessTokens.set(id, persisted);
+    return persisted;
+  }
+  return accessTokens.get(id) ?? null;
 }
 
 export function setAdminToken(token: string) {
@@ -75,26 +77,33 @@ export function setAdminToken(token: string) {
     sessionStorage.setItem(ACTIVE_ADMIN_SESSION_KEY, sessionId);
     localStorage.setItem(LAST_ADMIN_SESSION_KEY, sessionId);
     accessTokens.set(sessionId, token);
+    localStorage.setItem(sessionStorageKey("admin_token", sessionId), token);
   }
   notifyAdminAuthChange();
 }
 
 export function getAdminRefreshToken() {
   const id = getActiveAdminSessionId();
-  return id ? "http-only-cookie" : null;
+  if (!id) return null;
+  return localStorage.getItem(sessionStorageKey("admin_refresh_token", id)) ?? "refresh-cookie-available";
 }
 
-export function setAdminCredentials(token: string, _refreshToken?: string) {
+export function setAdminCredentials(token: string, refreshToken?: string) {
   const id = readAdminTokenClaims(token)?.sessionId;
   if (!id) throw new Error("Admin access token is missing its session ID.");
   const sessionId = String(id);
   sessionStorage.setItem(ACTIVE_ADMIN_SESSION_KEY, sessionId);
   localStorage.setItem(LAST_ADMIN_SESSION_KEY, sessionId);
   accessTokens.set(sessionId, token);
-  localStorage.removeItem(sessionStorageKey("admin_token", sessionId));
-  localStorage.removeItem(sessionStorageKey("admin_refresh_token", sessionId));
+  localStorage.setItem(sessionStorageKey("admin_token", sessionId), token);
+  if (refreshToken) localStorage.setItem(sessionStorageKey("admin_refresh_token", sessionId), refreshToken);
   localStorage.setItem(sessionStorageKey("admin_last_refresh_at", sessionId), String(Date.now()));
   notifyAdminAuthChange();
+}
+
+/** Save both mobile-independent Admin credentials under this session ID. */
+export function saveAuthToken(token: string, refreshToken: string) {
+  setAdminCredentials(token, refreshToken);
 }
 
 export function getAdminSession(): AdminSession {
@@ -117,10 +126,12 @@ export function setAdminSession(session: AdminSession) {
 export function removeAdminToken() {
   const id = getActiveAdminSessionId();
   if (id) {
+    const refreshToken = localStorage.getItem(sessionStorageKey("admin_refresh_token", id));
     void fetch("/api/auth/admin-logout", {
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "x-admin-session-id": id },
+      ...(refreshToken ? { body: JSON.stringify({ refreshToken }) } : {}),
       keepalive: true,
     }).catch(() => {});
     accessTokens.delete(id);
@@ -138,6 +149,10 @@ export function removeAdminToken() {
   localStorage.removeItem(LEGACY_ADMIN_REFRESH_TOKEN_KEY);
   localStorage.removeItem(LEGACY_ADMIN_LAST_REFRESH_KEY);
   notifyAdminAuthChange();
+}
+
+export function logoutUser() {
+  removeAdminToken();
 }
 
 function notifyAdminAuthChange() {
@@ -252,7 +267,7 @@ export async function tryRefreshAdminSession(): Promise<boolean> {
   const claims = readAdminTokenClaims(token);
   const sessionKey = String(claims?.sessionId ?? sessionId);
   const accountType = claims?.accountType ?? (getAdminSession().isMaster ? "master" : "sub");
-  const legacyRefreshToken = localStorage.getItem(sessionStorageKey("admin_refresh_token", sessionId)) ?? undefined;
+  const refreshToken = localStorage.getItem(sessionStorageKey("admin_refresh_token", sessionId)) ?? undefined;
   const activeRequest = refreshInFlight.get(sessionKey);
   if (activeRequest) return activeRequest;
 
@@ -260,7 +275,7 @@ export async function tryRefreshAdminSession(): Promise<boolean> {
     const lockedResult = await withAdminRefreshLock(sessionKey, async () => {
       logRefreshAttempt(accountType, "started");
 
-      const response = await requestRefreshWithRetry(sessionId, accountType, legacyRefreshToken);
+      const response = await requestRefreshWithRetry(sessionId, accountType, refreshToken);
       if (!response) return false;
       if (response.status === 401 || response.status === 403) {
         logRefreshAttempt(accountType, "rejected", `http-${response.status}`);
@@ -275,17 +290,18 @@ export async function tryRefreshAdminSession(): Promise<boolean> {
       try {
         const result = await response.json() as {
           token?: string;
+          refreshToken?: string;
           isMaster?: boolean;
           fullName?: string;
           allowedStations?: number[];
           permissions?: Record<string, boolean>;
         };
-        if (!result.token) {
+        if (!result.token || !result.refreshToken) {
           logRefreshAttempt(accountType, "failed", "invalid-response");
           return false;
         }
 
-        setAdminCredentials(result.token);
+        setAdminCredentials(result.token, result.refreshToken);
         setAdminSession({
           isMaster: result.isMaster ?? true,
           fullName: result.fullName ?? "HQ Admin",
@@ -325,6 +341,14 @@ export async function getAdminAccessToken(): Promise<string | null> {
     (readAdminTokenClaims(token)?.exp ?? 0) * 1000 <= Date.now() + 8 * 60 * 1000;
   if (refreshDue) await tryRefreshAdminSession();
   return getAdminToken();
+}
+
+export async function getAuthToken(): Promise<string | null> {
+  return getAdminAccessToken();
+}
+
+export async function validateAndRefreshToken(): Promise<boolean> {
+  return !!(await getAdminAccessToken());
 }
 
 let maintenanceStarted = false;

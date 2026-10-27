@@ -64,7 +64,7 @@ afterEach(() => {
 });
 
 describe("admin session refresh reliability", () => {
-  it("coalesces duplicate refresh calls and sends the session cookie selector", async () => {
+  it("coalesces duplicate refresh calls and persists rotated local tokens", async () => {
     writeSession(41, "legacy-refresh");
     selectSession(41);
     let resolveRefresh!: (value: Response) => void;
@@ -73,14 +73,20 @@ describe("admin session refresh reliability", () => {
     const auth = await loadAuth();
     const one = auth.tryRefreshAdminSession();
     const two = auth.tryRefreshAdminSession();
-    await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
-    const request = fetchMock.mock.calls[0][1] as RequestInit;
+    await vi.waitFor(() => expect(fetchMock.mock.calls.filter(([url]) => url === "/api/auth/admin-refresh")).toHaveLength(1));
+    const request = fetchMock.mock.calls.find(([url]) => url === "/api/auth/admin-refresh")?.[1] as RequestInit;
     expect(request.credentials).toBe("same-origin");
     expect(request.headers).toMatchObject({ "x-admin-session-id": "41" });
-    resolveRefresh(response(200, { token: tokenFor(41), isMaster: true, fullName: "HQ Admin" }));
+    expect(JSON.parse(String(request.body))).toMatchObject({ refreshToken: "legacy-refresh" });
+    resolveRefresh(response(200, {
+      token: tokenFor(41),
+      refreshToken: "rotated-refresh",
+      isMaster: true,
+      fullName: "HQ Admin",
+    }));
     await expect(Promise.all([one, two])).resolves.toEqual([true, true]);
-    expect(localStorage.getItem("admin_token:41")).toBeNull();
-    expect(localStorage.getItem("admin_refresh_token:41")).toBeNull();
+    expect(localStorage.getItem("admin_token:41")).toBe(tokenFor(41));
+    expect(localStorage.getItem("admin_refresh_token:41")).toBe("rotated-refresh");
     expect(auth.getAdminToken()).toBe(tokenFor(41));
   });
 
@@ -105,7 +111,7 @@ describe("admin session refresh reliability", () => {
 
     await expect(refresh).resolves.toBe(false);
     expect(fetchMock.mock.calls.filter(([url]) => url === "/api/auth/admin-refresh")).toHaveLength(4);
-    expect(localStorage.getItem("admin_token:51")).toBeNull();
+    expect(localStorage.getItem("admin_token:51")).toBe(tokenFor(51));
     expect(localStorage.getItem("admin_refresh_token:51")).toBe("refresh-still-valid");
     expect(localStorage.getItem("admin_session:51")).not.toBeNull();
   });
@@ -158,19 +164,19 @@ describe("admin session refresh reliability", () => {
     selectSession(72);
     await expect(auth.tryRefreshAdminSession()).resolves.toBe(true);
 
-    expect(requestSessionIds).toEqual(["71", "71", "72"]);
-    expect(localStorage.getItem("admin_refresh_token:71")).toBeNull();
-    expect(localStorage.getItem("admin_refresh_token:72")).toBeNull();
+    expect(requestSessionIds).toEqual(["71", "72"]);
+    expect(localStorage.getItem("admin_refresh_token:71")).toBe("master-refresh-next");
+    expect(localStorage.getItem("admin_refresh_token:72")).toBe("sub-refresh-next");
 
     selectSession(71);
     expect(auth.getAdminSession()).toMatchObject({ isMaster: true, fullName: "HQ Admin" });
-    expect(auth.getAdminRefreshToken()).toBe("http-only-cookie");
+    expect(auth.getAdminRefreshToken()).toBe("master-refresh-next");
     selectSession(72);
     expect(auth.getAdminSession()).toMatchObject({
       isMaster: false,
       fullName: "Branch Manager",
       allowedStations: [12],
     });
-    expect(auth.getAdminRefreshToken()).toBe("http-only-cookie");
+    expect(auth.getAdminRefreshToken()).toBe("sub-refresh-next");
   });
 });
