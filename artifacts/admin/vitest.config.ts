@@ -14,7 +14,7 @@ export default defineConfig({
   },
   test: {
     environment: "jsdom",
-    include: ["src/**/*.test.tsx", "src/lib/auth.test.ts"],
+    include: ["src/**/*.test.tsx", "src/lib/*.test.ts"],
     restoreMocks: true,
   },
 });
