@@ -326,6 +326,30 @@ export default function Analytics() {
       enabled: dailyHistoryParams !== undefined,
     },
   });
+  const dailyPointsCalendarParams = useMemo(() => {
+    return {
+      month: selectedCalendarDay?.slice(0, 7) ?? calendarMonth,
+      ...(selectedCalendarDay && historyStationId !== "all"
+        ? { stationId: Number(historyStationId) }
+        : {}),
+    };
+  }, [selectedCalendarDay, calendarMonth, historyStationId]);
+  const {
+    data: dailyPointsCalendar,
+    isLoading: isDailyPointsLoading,
+    isError: isDailyPointsError,
+  } =
+    useGetAdminFuelPointsCalendar(dailyPointsCalendarParams, {
+      query: {
+        queryKey: ["admin-calendar-day-points", dailyPointsCalendarParams],
+        enabled: selectedCalendarDay !== null,
+        refetchInterval: 5_000,
+        refetchOnWindowFocus: true,
+      },
+    });
+  const selectedDayPointsGiven = selectedCalendarDay
+    ? dailyPointsCalendar?.days.find(day => day.date === selectedCalendarDay)?.dailyTotalPoints
+    : undefined;
 
   const exportCalendarToExcel = () => {
     if (!calendarData) return;
@@ -935,7 +959,7 @@ export default function Analytics() {
           if (!open) setSelectedCalendarDay(null);
         }}
       >
-        <DialogContent className="max-h-[90dvh] max-w-5xl overflow-hidden p-0">
+        <DialogContent centered className="max-h-[90dvh] max-w-5xl overflow-hidden p-0">
           <DialogHeader className="border-b border-border/60 px-5 py-4 text-left">
             <DialogTitle>
               Transactions for {selectedCalendarDay ? formatCalendarDate(selectedCalendarDay) : ""}
@@ -945,25 +969,39 @@ export default function Analytics() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex min-h-0 flex-col gap-4 px-5 pb-5">
-            <div className="flex flex-col gap-1.5 sm:w-64">
-              <label htmlFor="calendar-history-station" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
-                Station
-              </label>
-              <select
-                id="calendar-history-station"
-                data-testid="select-calendar-history-station"
-                value={historyStationId}
-                onChange={event => {
-                  setHistoryStationId(event.target.value);
-                  setHistoryPage(0);
-                }}
-                className="h-10 rounded-xl neumorphic-inset border-none bg-background px-3 text-sm font-semibold text-foreground"
-              >
-                {!scoped && <option value="all">All Stations</option>}
-                {stationList.map(station => (
-                  <option key={station.id} value={String(station.id)}>{station.name}</option>
-                ))}
-              </select>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex flex-col gap-1.5 sm:w-64">
+                <label htmlFor="calendar-history-station" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  Station
+                </label>
+                <select
+                  id="calendar-history-station"
+                  data-testid="select-calendar-history-station"
+                  value={historyStationId}
+                  onChange={event => {
+                    setHistoryStationId(event.target.value);
+                    setHistoryPage(0);
+                  }}
+                  className="h-10 rounded-xl neumorphic-inset border-none bg-background px-3 text-sm font-semibold text-foreground"
+                >
+                  {!scoped && <option value="all">All Stations</option>}
+                  {stationList.map(station => (
+                    <option key={station.id} value={String(station.id)}>{station.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex min-h-10 min-w-[210px] flex-col justify-center rounded-xl neumorphic-inset px-3 py-2" data-testid="summary-daily-points-given">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
+                  Total points given
+                </span>
+                <strong className="text-sm font-black tabular-nums text-emerald-700">
+                  {isDailyPointsLoading && selectedDayPointsGiven === undefined
+                    ? "Loading…"
+                    : isDailyPointsError
+                      ? "Unavailable"
+                      : `${formatPoints(selectedDayPointsGiven ?? 0)} pts`}
+                </strong>
+              </div>
             </div>
             <div className="max-h-[55dvh] overflow-auto rounded-2xl neumorphic-inset">
               {isDailyHistoryLoading ? (
