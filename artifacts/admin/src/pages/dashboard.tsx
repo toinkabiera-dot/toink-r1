@@ -1,45 +1,20 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useEffect, useState, useMemo, useRef } from "react";
 import { useLocation } from "wouter";
-import { getAdminAccessToken, useAuth } from "@/lib/auth";
+import { useAuth } from "@/lib/auth";
 import { scopeStations, isStationScoped, allowedStationIds } from "@/lib/station-scope";
 import { 
   useGetAdminDashboard, 
   getGetAdminDashboardQueryKey,
-  getGetAdminAnalyticsQueryKey,
-  getGetAdminCustomerTransactionsQueryKey,
-  getListAdminCustomersQueryKey,
   useGetStationsSummary,
   getGetStationsSummaryQueryKey,
   useListStations,
-  useCorrectAdminTransaction,
 } from "@workspace/api-client-react";
-import type { AdminTransactionCorrection } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useForm } from "react-hook-form";
-import { zodResolver } from "@hookform/resolvers/zod";
-import { z } from "zod";
 import { Layout } from "@/components/layout";
 import { TradingSalesChart } from "@/components/TradingSalesChart";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Input } from "@/components/ui/input";
 import { useToast } from "@/hooks/use-toast";
-import {
-  Form,
-  FormControl,
-  FormField,
-  FormItem,
-  FormLabel,
-  FormMessage,
-} from "@/components/ui/form";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -53,7 +28,7 @@ import {
 import {
   Users, Store, Activity, Droplets, AlertTriangle,
   TrendingUp, TrendingDown, User, Fuel, MapPin, Clock,
-  Calendar, ChevronDown, Filter, Flame, Zap, Gauge, Trash2, Pencil, Menu, Check,
+  Calendar, ChevronDown, Filter, Flame, Zap, Gauge, Trash2,
 } from "lucide-react";
 
 // ─── Animated integer span (for inline use) ───────────────────────────────────
@@ -90,7 +65,7 @@ function toYMD(d: Date) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
-type DatePreset = "today" | "yesterday" | "7d" | "30d" | "all" | "custom";
+type DatePreset = "today" | "yesterday" | "7d" | "30d" | "all";
 
 function presetRange(p: DatePreset): { dateFrom?: string; dateTo?: string } {
   const now = new Date();
@@ -118,46 +93,13 @@ const DATE_PRESETS: { key: DatePreset; label: string }[] = [
   { key: "7d",        label: "7 Days" },
   { key: "30d",       label: "30 Days" },
   { key: "all",       label: "All Time" },
-  { key: "custom",    label: "Custom" },
 ];
-
-const correctionFormSchema = z.object({
-  stationId: z.string().min(1, "Choose a station").refine(
-    value => Number.isInteger(Number(value)) && Number(value) > 0,
-    "Choose a valid station",
-  ),
-  transactionDate: z.string().refine(value => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-    const date = new Date(`${value}T00:00:00Z`);
-    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-  }, "Enter a valid date"),
-  fuelType: z.enum(["", "unleaded", "diesel", "premium"]),
-  amount: z.string().refine(
-    value => value.trim() === "" || (Number.isFinite(Number(value)) && Number(value) >= 0),
-    "Amount cannot be negative",
-  ),
-  points: z.string().refine(
-    value => /^\d+(\.\d{1,3})?$/.test(value) && Number.isFinite(Number(value)),
-    "Enter a non-negative point amount with up to 3 decimals",
-  ),
-});
-
-type CorrectionFormValues = z.infer<typeof correctionFormSchema>;
-
-function philippinesDateInputValue(value: string | Date): string {
-  const date = value instanceof Date ? value : new Date(value);
-  return new Date(date.getTime() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
-}
-
-function pointInputValue(value: number): string {
-  return String(Math.trunc(Math.abs(value) * 1000) / 1000);
-}
 
 // ─── API fetch helpers ────────────────────────────────────────────────────────
 async function fetchFeed(params: Record<string, string>) {
   const qs = new URLSearchParams(params).toString();
   const url = `/api/admin/transactions${qs ? `?${qs}` : ""}`;
-  const token = (await getAdminAccessToken()) ?? "";
+  const token = localStorage.getItem("admin_token") ?? "";
   const res = await fetch(url, {
     headers: { Authorization: token ? `Bearer ${token}` : "" },
   });
@@ -168,7 +110,7 @@ async function fetchFeed(params: Record<string, string>) {
 async function fetchFuelStats(params: Record<string, string>) {
   const qs = new URLSearchParams(params).toString();
   const url = `/api/admin/fuel-stats${qs ? `?${qs}` : ""}`;
-  const token = (await getAdminAccessToken()) ?? "";
+  const token = localStorage.getItem("admin_token") ?? "";
   const res = await fetch(url, {
     headers: { Authorization: token ? `Bearer ${token}` : "" },
   });
@@ -206,16 +148,16 @@ function FuelCard({
   const animatedPoints = useCountUp(displayPoints);
 
   return (
-    <div className="neumorphic p-2 md:p-6 flex flex-col justify-between h-32 relative overflow-hidden">
-      <div className="flex justify-between items-start gap-1 md:gap-0 relative z-10">
-        <p className="min-w-0 text-[9px] sm:text-[10px] md:text-sm font-medium text-muted-foreground uppercase tracking-normal md:tracking-wider leading-tight pr-0 md:pr-2">
+    <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
+      <div className="flex justify-between items-start relative z-10">
+        <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider leading-tight pr-2">
           {title}
         </p>
-        <div className="flex items-center gap-0.5 md:gap-1.5 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {premiumX1View !== undefined && onToggleView && (
             <button
               onClick={onToggleView}
-              className={`text-[8px] md:text-[10px] font-bold px-1 md:px-2 py-0 md:py-0.5 rounded-lg border transition-all ${
+              className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-all ${
                 premiumX1View
                   ? "bg-muted text-muted-foreground border-border hover:border-primary hover:text-primary"
                   : "bg-primary text-white border-primary"
@@ -225,19 +167,19 @@ function FuelCard({
               {premiumX1View ? "×1 View" : "Actual"}
             </button>
           )}
-          <Icon className={`w-3 h-3 md:w-5 md:h-5 ${color}`} />
+          <Icon className={`w-5 h-5 ${color}`} />
         </div>
       </div>
-      <p className="text-base sm:text-lg md:text-2xl font-black text-foreground relative z-10 leading-tight truncate">
+      <p className="text-2xl font-black text-foreground relative z-10 leading-tight truncate">
         {fmtL(animatedLiters)}
       </p>
-      <p className="text-[8px] sm:text-[9px] md:text-[10px] text-muted-foreground relative z-10 truncate">
+      <p className="text-[10px] text-muted-foreground relative z-10">
         {premiumX1View !== undefined
           ? `${premiumX1View ? "×1 View" : "Actual"} · ${Math.round(animatedPoints).toLocaleString()} pts`
           : `${Math.round(animatedPoints).toLocaleString()} pts total`}
       </p>
-      <div className={`absolute -right-2 -bottom-2 md:-right-4 md:-bottom-4 w-12 h-12 md:w-24 md:h-24 rounded-full opacity-[0.06] ${accentBg}`} />
-      <Icon className={`absolute -right-2 -bottom-2 md:-right-4 md:-bottom-4 w-12 h-12 md:w-24 md:h-24 opacity-5 ${color}`} />
+      <div className={`absolute -right-4 -bottom-4 w-24 h-24 rounded-full opacity-[0.06] ${accentBg}`} />
+      <Icon className={`absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
     </div>
   );
 }
@@ -247,69 +189,24 @@ function LiveFeed() {
   const [stationDropOpen, setStationDropOpen] = useState(false);
   const [feedStationId, setFeedStationId]     = useState<number | undefined>(undefined);
   const [datePreset, setDatePreset]           = useState<DatePreset>("today");
-  const [periodMenuOpen, setPeriodMenuOpen]   = useState(false);
-  const periodMenuRef = useRef<HTMLDivElement>(null);
-  const periodMenuTriggerRef = useRef<HTMLButtonElement>(null);
-  const [customDateFrom, setCustomDateFrom]   = useState("");
-  const [customDateTo, setCustomDateTo]       = useState("");
   const [deleteTarget, setDeleteTarget]       = useState<any | null>(null);
-  const [correctionTarget, setCorrectionTarget] = useState<any | null>(null);
   const [isDeleting, setIsDeleting]           = useState(false);
-  const { token } = useAuth();
+  const { isMaster, token } = useAuth();
   const queryClient = useQueryClient();
   const { toast } = useToast();
-
-  useEffect(() => {
-    if (!periodMenuOpen) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (!periodMenuRef.current?.contains(event.target as Node)) {
-        setPeriodMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setPeriodMenuOpen(false);
-        periodMenuTriggerRef.current?.focus();
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [periodMenuOpen]);
-
-  const correctionMutation = useCorrectAdminTransaction({
-    request: { headers: token ? { Authorization: `Bearer ${token}` } : {} },
-  });
-  const correctionForm = useForm<CorrectionFormValues>({
-    resolver: zodResolver(correctionFormSchema),
-    defaultValues: {
-      stationId: "",
-      transactionDate: "",
-      fuelType: "",
-      amount: "",
-      points: "",
-    },
-  });
 
   const { data: allStationsFeed = [] } = useListStations();
   const stations = scopeStations(allStationsFeed);
   const selectedStation = stations.find(s => s.id === feedStationId);
 
   const queryParams = useMemo(() => {
-    const p: Record<string, string> = { limit: datePreset === "custom" ? "200" : "50" };
+    const p: Record<string, string> = { limit: "50" };
     if (feedStationId !== undefined) p.stationId = String(feedStationId);
-    const range = datePreset === "custom"
-      ? { dateFrom: customDateFrom || undefined, dateTo: customDateTo || undefined }
-      : presetRange(datePreset);
+    const range = presetRange(datePreset);
     if (range.dateFrom) p.dateFrom = range.dateFrom;
     if (range.dateTo)   p.dateTo   = range.dateTo;
     return p;
-  }, [feedStationId, datePreset, customDateFrom, customDateTo]);
+  }, [feedStationId, datePreset]);
 
   const { data: rawFeed = [], isLoading } = useQuery<any[]>({
     queryKey: ["admin-feed", queryParams],
@@ -339,10 +236,6 @@ function LiveFeed() {
         queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() }),
         queryClient.invalidateQueries({ queryKey: getGetStationsSummaryQueryKey() }),
         queryClient.invalidateQueries({ queryKey: ["admin-fuel-stats"] }),
-        queryClient.invalidateQueries({ queryKey: getGetAdminAnalyticsQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: ["admin-fuel-points-calendar"] }),
-        queryClient.invalidateQueries({ queryKey: getListAdminCustomersQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: getGetAdminCustomerTransactionsQueryKey(body.customerId) }),
       ]);
 
       toast({
@@ -361,60 +254,9 @@ function LiveFeed() {
     }
   }
 
-  function openCorrection(tx: any) {
-    correctionForm.reset({
-      stationId: String(tx.stationId),
-      transactionDate: philippinesDateInputValue(tx.createdAt),
-      fuelType: tx.fuelType === "unleaded" || tx.fuelType === "diesel" || tx.fuelType === "premium" ? tx.fuelType : "",
-      amount: tx.amount === null || tx.amount === undefined ? "" : String(tx.amount),
-      points: pointInputValue(Number(tx.pointsEarned ?? 0)),
-    });
-    setCorrectionTarget(tx);
-  }
-
-  async function handleCorrectTransaction(values: CorrectionFormValues) {
-    if (!correctionTarget) return;
-    const isEarn = correctionTarget.type === "earn";
-    const data: AdminTransactionCorrection = {
-      stationId: Number(values.stationId),
-      transactionDate: values.transactionDate,
-      fuelType: isEarn ? values.fuelType || null : null,
-      amount: isEarn && values.amount.trim() !== "" ? Number(values.amount) : null,
-      pointsEarned: (isEarn ? 1 : -1) * Number(values.points),
-    };
-
-    try {
-      const result = await correctionMutation.mutateAsync({
-        id: correctionTarget.id,
-        data,
-      });
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: ["admin-feed"] }),
-        queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: getGetStationsSummaryQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: ["admin-fuel-stats"] }),
-        queryClient.invalidateQueries({ queryKey: getGetAdminAnalyticsQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: ["admin-fuel-points-calendar"] }),
-        queryClient.invalidateQueries({ queryKey: getListAdminCustomersQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: getGetAdminCustomerTransactionsQueryKey(result.customerId) }),
-      ]);
-      toast({
-        title: "Transaction corrected",
-        description: `Customer balance adjusted by ${result.pointsAdjustment > 0 ? "+" : ""}${result.pointsAdjustment} points.`,
-      });
-      setCorrectionTarget(null);
-    } catch (error) {
-      toast({
-        title: "Correction failed",
-        description: error instanceof Error ? error.message : "Transaction could not be corrected",
-        variant: "destructive",
-      });
-    }
-  }
-
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex items-center justify-between gap-2 text-[14px]">
+      <div className="flex items-center justify-between gap-2">
         <h2 className="text-2xl font-bold text-foreground">Live Feed</h2>
         <span className="flex items-center gap-1 text-[11px] text-muted-foreground bg-green-100 border border-green-200 rounded-full px-2 py-0.5">
           <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
@@ -422,7 +264,7 @@ function LiveFeed() {
         </span>
       </div>
 
-      <div className={`neumorphic p-3 flex flex-wrap gap-3 items-end ${periodMenuOpen ? "live-feed-period-filter--open" : ""}`} style={{ transform: "none" }}>
+      <div className="neumorphic p-3 flex flex-wrap gap-3 items-end" style={{ transform: "none" }}>
         <div className="flex flex-col gap-1">
           <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
             <Filter size={9} /> Station
@@ -458,93 +300,26 @@ function LiveFeed() {
           <label className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider flex items-center gap-1">
             <Calendar size={9} /> Period
           </label>
-          <div className="relative" ref={periodMenuRef}>
-            <button
-              ref={periodMenuTriggerRef}
-              type="button"
-              aria-label={`Filter live feed by period: ${DATE_PRESETS.find(p => p.key === datePreset)?.label ?? "Date range"}`}
-              aria-expanded={periodMenuOpen}
-              aria-controls="live-feed-period-options"
-              onClick={() => setPeriodMenuOpen(open => !open)}
-              className="inline-flex h-9 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl neumorphic px-3 text-xs font-semibold text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-              data-testid="feed-period-menu-trigger"
-            >
-              <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span className="shrink-0 whitespace-nowrap">{DATE_PRESETS.find(p => p.key === datePreset)?.label ?? "Date range"}</span>
-              <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            </button>
-            {periodMenuOpen && (
-              <div
-                id="live-feed-period-options"
-                role="group"
-                aria-label="Live feed period options"
-                className="neumorphic live-feed-period-menu border-none p-1.5"
-              >
-                <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                  Transaction period
-                </p>
-                {DATE_PRESETS.map(p => (
-                  <button
-                    key={p.key}
-                    type="button"
-                    aria-pressed={datePreset === p.key}
-                    onClick={() => {
-                      setDatePreset(p.key);
-                      setPeriodMenuOpen(false);
-                      periodMenuTriggerRef.current?.focus();
-                    }}
-                    className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      datePreset === p.key
-                        ? "bg-primary/10 text-primary"
-                        : "text-foreground hover:bg-muted"
-                    }`}
-                  >
-                    {p.label}
-                    {datePreset === p.key && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="flex gap-0.5 neumorphic-inset rounded-xl p-0.5">
+            {DATE_PRESETS.map(p => (
+              <button
+                key={p.key}
+                onClick={() => setDatePreset(p.key)}
+                className={`px-2 py-1.5 rounded-lg text-[10px] font-bold transition-all ${
+                  datePreset === p.key
+                    ? "bg-primary text-white shadow-sm"
+                    : "text-muted-foreground hover:text-foreground"
+                }`}
+              >{p.label}</button>
+            ))}
           </div>
         </div>
-
-        {datePreset === "custom" && (
-          <div className="flex flex-wrap items-end gap-2">
-            <div className="flex flex-col gap-1">
-              <label htmlFor="feed-date-from" className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">From</label>
-              <Input
-                id="feed-date-from"
-                type="date"
-                value={customDateFrom}
-                max={customDateTo || undefined}
-                onChange={event => setCustomDateFrom(event.target.value)}
-                data-testid="input-feed-date-from"
-                className="h-9 w-[150px]"
-              />
-            </div>
-            <div className="flex flex-col gap-1">
-              <label htmlFor="feed-date-to" className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider">To</label>
-              <Input
-                id="feed-date-to"
-                type="date"
-                value={customDateTo}
-                min={customDateFrom || undefined}
-                onChange={event => setCustomDateTo(event.target.value)}
-                data-testid="input-feed-date-to"
-                className="h-9 w-[150px]"
-              />
-            </div>
-          </div>
-        )}
 
         {!isLoading && (
           <div className="ml-auto self-end pb-0.5">
             <span className="text-[10px] text-muted-foreground font-medium">
               {feed.length} transaction{feed.length !== 1 ? "s" : ""}
             </span>
-            {datePreset === "custom" && feed.length === 200 && (
-              <p className="text-[10px] text-muted-foreground">Showing up to 200; narrow the date range for older results.</p>
-            )}
           </div>
         )}
       </div>
@@ -617,26 +392,18 @@ function LiveFeed() {
                     Bal: <span className="font-medium text-foreground">{tx.balanceAfter} pts</span>
                   </span>
                 </div>
-                <div className="mt-2.5 pt-2 border-t border-current/10 flex justify-end gap-2">
-                  <button
-                    type="button"
-                    onClick={() => openCorrection(tx)}
-                    data-testid={`button-correct-transaction-${tx.id}`}
-                    className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-primary hover:bg-primary/10 transition-colors"
-                  >
-                    <Pencil size={12} />
-                    Correct
-                  </button>
-                  <button
+                {isMaster && (
+                  <div className="mt-2.5 pt-2 border-t border-current/10 flex justify-end">
+                    <button
                       type="button"
                       onClick={() => setDeleteTarget(tx)}
-                      data-testid={`button-delete-transaction-${tx.id}`}
                       className="inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[11px] font-bold text-red-600 hover:bg-red-100/80 transition-colors"
                     >
                       <Trash2 size={12} />
                       Delete
-                  </button>
-                </div>
+                    </button>
+                  </div>
+                )}
               </div>
             );
           })
@@ -648,151 +415,6 @@ function LiveFeed() {
           </div>
         )}
       </div>
-
-      <Dialog
-        open={!!correctionTarget}
-        onOpenChange={open => {
-          if (!open && !correctionMutation.isPending) setCorrectionTarget(null);
-        }}
-      >
-        <DialogContent className="neumorphic border-none sm:max-w-[520px] max-h-[90vh] overflow-y-auto">
-          <DialogHeader>
-            <DialogTitle>Correct transaction</DialogTitle>
-            <DialogDescription>
-              Update its Philippines calendar date, station, and ledger values. The current customer balance is adjusted by the point difference; the original balance snapshot is retained.
-            </DialogDescription>
-          </DialogHeader>
-          <Form {...correctionForm}>
-            <form
-              onSubmit={correctionForm.handleSubmit(handleCorrectTransaction)}
-              className="space-y-4"
-            >
-              <FormField
-                control={correctionForm.control}
-                name="stationId"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Station</FormLabel>
-                    <FormControl>
-                      <select
-                        {...field}
-                        data-testid="select-correction-station"
-                        className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
-                      >
-                        <option value="">Select a station</option>
-                        {stations.map(station => (
-                          <option key={station.id} value={String(station.id)}>{station.name}</option>
-                        ))}
-                      </select>
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <FormField
-                control={correctionForm.control}
-                name="transactionDate"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Transaction date (Philippines)</FormLabel>
-                    <FormControl>
-                      <Input
-                        {...field}
-                        type="date"
-                        data-testid="input-correction-date"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              {correctionTarget?.type === "earn" && (
-                <>
-                  <FormField
-                    control={correctionForm.control}
-                    name="fuelType"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Fuel type</FormLabel>
-                        <FormControl>
-                          <select
-                            {...field}
-                            data-testid="select-correction-fuel-type"
-                            className="flex h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm"
-                          >
-                            <option value="">Not set</option>
-                            <option value="unleaded">Unleaded</option>
-                            <option value="diesel">Diesel</option>
-                            <option value="premium">Premium</option>
-                          </select>
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                  <FormField
-                    control={correctionForm.control}
-                    name="amount"
-                    render={({ field }) => (
-                      <FormItem>
-                        <FormLabel>Amount (liters)</FormLabel>
-                        <FormControl>
-                          <Input
-                            {...field}
-                            type="number"
-                            min="0"
-                            step="0.01"
-                            data-testid="input-correction-amount"
-                          />
-                        </FormControl>
-                        <FormMessage />
-                      </FormItem>
-                    )}
-                  />
-                </>
-              )}
-              <FormField
-                control={correctionForm.control}
-                name="points"
-                render={({ field }) => (
-                  <FormItem>
-                    <FormLabel>Points (max 3 decimals)</FormLabel>
-                    <FormControl>
-                      <Input
-                        {...field}
-                        type="number"
-                        min="0"
-                        step="0.001"
-                        data-testid="input-correction-points"
-                      />
-                    </FormControl>
-                    <FormMessage />
-                  </FormItem>
-                )}
-              />
-              <DialogFooter>
-                <button
-                  type="button"
-                  onClick={() => setCorrectionTarget(null)}
-                  disabled={correctionMutation.isPending}
-                  data-testid="button-cancel-transaction-correction"
-                  className="h-9 px-4 rounded-md border border-border text-sm font-medium disabled:opacity-50"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={correctionMutation.isPending || stations.length === 0}
-                  data-testid="button-submit-transaction-correction"
-                  className="h-9 px-4 rounded-md bg-primary text-primary-foreground text-sm font-semibold disabled:opacity-50"
-                >
-                  {correctionMutation.isPending ? "Saving…" : "Save correction"}
-                </button>
-              </DialogFooter>
-            </form>
-          </Form>
-        </DialogContent>
-      </Dialog>
 
       <AlertDialog
         open={!!deleteTarget}
@@ -855,121 +477,6 @@ export default function Dashboard() {
 
   // ── Fuel-cards date + station filter ─────────────────────────────────
   const [fuelPreset, setFuelPreset] = useState<DatePreset>("all");
-  const selectedFuelStationLabel = allSelected
-    ? "All Stations"
-    : selectedStationIds.size === 1
-      ? stations.find(station => selectedStationIds.has(station.id))?.name ?? "1 Station"
-      : `${selectedStationIds.size} Stations`;
-  const selectedFuelPresetLabel = DATE_PRESETS.find(preset => preset.key === fuelPreset)?.label ?? "Date range";
-  const [fuelPresetMenuOpen, setFuelPresetMenuOpen] = useState(false);
-  const fuelPresetMenuRef = useRef<HTMLDivElement>(null);
-  const fuelPresetTriggerRef = useRef<HTMLButtonElement>(null);
-  const fuelPresetMobileMenuRef = useRef<HTMLDivElement>(null);
-  const fuelPresetMobileTriggerRef = useRef<HTMLButtonElement>(null);
-
-  const focusVisibleFuelPresetTrigger = () => {
-    const visibleTrigger = [
-      fuelPresetMobileTriggerRef.current,
-      fuelPresetTriggerRef.current,
-    ].find(trigger => trigger && trigger.getClientRects().length > 0);
-    visibleTrigger?.focus();
-  };
-
-  const selectFuelPreset = (preset: DatePreset) => {
-    setFuelPreset(preset);
-  };
-
-  const renderFuelPresetMenu = (menuId: string) => (
-    fuelPresetMenuOpen ? (
-      <div
-        id={menuId}
-        role="group"
-        aria-label="Fuel sales date and station options"
-        className="neumorphic fuel-sales-period-menu border-none p-1.5"
-      >
-        <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-          Date range
-        </p>
-        {DATE_PRESETS.map(p => (
-          <button
-            key={p.key}
-            type="button"
-            aria-pressed={fuelPreset === p.key}
-            onClick={() => selectFuelPreset(p.key)}
-            className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-              fuelPreset === p.key
-                ? "bg-primary/10 text-primary"
-                : "text-foreground hover:bg-muted"
-            }`}
-          >
-            {p.label}
-            {fuelPreset === p.key && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
-          </button>
-        ))}
-        <div className="mx-2 my-1 border-t border-border/60" />
-        <p className="px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-          Stations
-        </p>
-        <button
-          type="button"
-          aria-pressed={allSelected}
-          onClick={selectAll}
-          className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-            allSelected ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted"
-          }`}
-        >
-          <span className="truncate">All Stations</span>
-          {allSelected && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
-        </button>
-        {stations.map(station => {
-          const selected = selectedStationIds.has(station.id);
-          return (
-            <button
-              key={station.id}
-              type="button"
-              aria-pressed={selected}
-              onClick={() => toggleStation(station.id)}
-              className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                selected ? "bg-primary/10 text-primary" : "text-foreground hover:bg-muted"
-              }`}
-            >
-              <span className="truncate">{station.name}</span>
-              {selected && <Check className="h-4 w-4 shrink-0" aria-hidden="true" />}
-            </button>
-          );
-        })}
-      </div>
-    ) : null
-  );
-
-  useEffect(() => {
-    if (!fuelPresetMenuOpen) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      const target = event.target;
-      if (
-        target instanceof Node
-        && !fuelPresetMenuRef.current?.contains(target)
-        && !fuelPresetMobileMenuRef.current?.contains(target)
-      ) {
-        setFuelPresetMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setFuelPresetMenuOpen(false);
-        focusVisibleFuelPresetTrigger();
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [fuelPresetMenuOpen]);
-
   const fuelQueryParams = useMemo(() => {
     const range = presetRange(fuelPreset);
     const p: Record<string, string> = {};
@@ -1007,85 +514,103 @@ export default function Dashboard() {
   return (
     <Layout>
       <div className="flex flex-col gap-8">
-        <div className="flex flex-col gap-[18px] md:gap-8">
-          <div>
-            <h1 className="font-bold text-foreground text-[24px]">Command Center</h1>
-            <p className="text-muted-foreground mt-1 text-[12px]">Network performance overview</p>
-          </div>
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Command Center</h1>
+          <p className="text-muted-foreground mt-1">Network performance overview</p>
+        </div>
 
-          {/* ── Dashboard KPI cards ──────────────────────────────────── */}
-          <div className="grid grid-cols-2 xl:grid-cols-4 gap-6">
-            {loadingDashboard ? (
-              Array(6).fill(0).map((_, i) => (
-                <Skeleton
-                  key={i}
-                  className="neumorphic rounded-3xl h-[100px] w-full max-w-[315px] mx-auto md:h-32 md:max-w-none md:mx-0"
-                />
-              ))
-            ) : dashboard ? (
-              <>
-                <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" compactOnMobile onClick={() => setLocation("/stations")} />
-                <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-green-500" compactOnMobile onClick={() => setLocation("/customers")} />
-                <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" compactOnMobile onClick={() => setLocation("/transactions")} />
-                <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" compactOnMobile />
-                <KpiCard title="Redeem"                value={dashboard.totalPointsRedeemed}   icon={TrendingDown} color="text-red-500" compactOnMobile onClick={() => setLocation("/transactions?type=redeem")} />
-                <KpiCard title={"Duplicate points\nApprove"} titleClassName="md:text-sm font-medium text-muted-foreground uppercase tracking-wider text-[10px]" value={dashboard.pendingEarnApprovals ?? 0} icon={Check} color="text-green-500" compactOnMobile onClick={() => setLocation("/approvals")} />
-              </>
-            ) : null}
-          </div>
+        {/* ── Existing 4 KPI cards (unchanged) ─────────────────────── */}
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+          {loadingDashboard ? (
+            Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-32 neumorphic rounded-3xl" />)
+          ) : dashboard ? (
+            <>
+              <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" />
+              <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-green-500" />
+              <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" />
+              <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" />
+            </>
+          ) : null}
         </div>
 
         {/* ── Fuel Sales KPI cards with date + station filter ──────── */}
-        <div className={`flex flex-col gap-3 ${fuelPresetMenuOpen ? "fuel-sales-period-section--menu-open" : ""}`}>
-          {/* Row 1: section header */}
+        <div className="flex flex-col gap-3">
+          {/* Row 1: section header + date pills */}
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
               <h2 className="text-xl font-bold text-foreground">Fuel Sales</h2>
               <p className="text-xs text-muted-foreground mt-0.5">Liters sold by fuel type</p>
             </div>
-            <div className="relative md:hidden fuel-sales-period-mobile-menu" ref={fuelPresetMobileMenuRef}>
-              <button
-                ref={fuelPresetMobileTriggerRef}
-                type="button"
-                aria-label={`Fuel sales filters: ${selectedFuelPresetLabel}, ${selectedFuelStationLabel}`}
-                aria-expanded={fuelPresetMenuOpen}
-                aria-controls="fuel-sales-period-options-mobile"
-                title={`${selectedFuelPresetLabel} · ${selectedFuelStationLabel}`}
-                onClick={() => setFuelPresetMenuOpen(open => !open)}
-                className="grid h-9 w-9 shrink-0 place-items-center rounded-xl neumorphic text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                data-testid="fuel-sales-period-menu-trigger-mobile"
-              >
-                <Menu className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              </button>
-              {renderFuelPresetMenu("fuel-sales-period-options-mobile")}
+            <div className="flex gap-0.5 neumorphic-inset rounded-xl p-0.5">
+              {DATE_PRESETS.map(p => (
+                <button
+                  key={p.key}
+                  onClick={() => setFuelPreset(p.key)}
+                  className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all ${
+                    fuelPreset === p.key
+                      ? "bg-primary text-white shadow-sm"
+                      : "text-muted-foreground hover:text-foreground"
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
             </div>
           </div>
 
-          {/* Row 2: combined date and station filters */}
-          <div className={`hidden md:flex items-center gap-2 flex-wrap ${fuelPresetMenuOpen ? "fuel-sales-period-row--menu-open" : ""}`}>
-              <div className="relative hidden md:block" ref={fuelPresetMenuRef}>
-                <button
-                  ref={fuelPresetTriggerRef}
-                  type="button"
-                  aria-label={`Fuel sales filters: ${selectedFuelPresetLabel}, ${selectedFuelStationLabel}`}
-                  aria-expanded={fuelPresetMenuOpen}
-                  aria-controls="fuel-sales-period-options-desktop"
-                  onClick={() => setFuelPresetMenuOpen(open => !open)}
-                  className="inline-flex h-10 shrink-0 items-center gap-2 whitespace-nowrap rounded-xl neumorphic px-3 text-xs font-bold text-foreground transition-shadow hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                  data-testid="fuel-sales-period-menu-trigger"
-                >
-                  <Menu className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-                  <span className="shrink-0 whitespace-nowrap">{selectedFuelPresetLabel}</span>
-                  <span className="text-muted-foreground/70" aria-hidden="true">·</span>
-                  <span className="max-w-[140px] truncate text-muted-foreground">{selectedFuelStationLabel}</span>
-                  <ChevronDown className="h-3.5 w-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-                </button>
-                {renderFuelPresetMenu("fuel-sales-period-options-desktop")}
-              </div>
-          </div>
+          {/* Row 2: station multi-select filter */}
+          {stations.length > 0 && (
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider shrink-0">
+                Stations:
+              </span>
+              {/* All Stations pill */}
+              <button
+                onClick={selectAll}
+                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                  allSelected
+                    ? "bg-primary text-white border-primary"
+                    : "bg-transparent text-muted-foreground border-border hover:border-primary hover:text-primary"
+                }`}
+              >
+                <span className={`w-3 h-3 rounded-sm border flex items-center justify-center shrink-0 ${
+                  allSelected ? "bg-white border-white" : "border-current"
+                }`}>
+                  {allSelected && <span className="w-1.5 h-1.5 bg-primary rounded-sm block" />}
+                </span>
+                All Stations
+              </button>
+              {/* Individual station pills */}
+              {stations.map(st => {
+                const checked = selectedStationIds.has(st.id);
+                return (
+                  <button
+                    key={st.id}
+                    onClick={() => toggleStation(st.id)}
+                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                      checked
+                        ? "bg-primary/10 text-primary border-primary"
+                        : "bg-transparent text-muted-foreground border-border hover:border-primary hover:text-primary"
+                    }`}
+                  >
+                    <span className={`w-3 h-3 rounded-sm border flex items-center justify-center shrink-0 ${
+                      checked ? "bg-primary border-primary" : "border-current"
+                    }`}>
+                      {checked && (
+                        <svg className="w-2 h-2 text-white" viewBox="0 0 8 8" fill="none">
+                          <path d="M1.5 4L3.5 6L6.5 2" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                        </svg>
+                      )}
+                    </span>
+                    {st.name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {/* 3 cards */}
-          <div className="grid grid-cols-3 gap-2 md:gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             {loadingFuelStats ? (
               Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-32 neumorphic rounded-3xl" />)
             ) : (
@@ -1138,9 +663,9 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* ── Station Performance ───────────────────────────────────── */}
-        <div className="flex flex-col gap-8">
-          <div className="flex flex-col gap-6">
+        {/* ── Station Performance + Live Feed (unchanged) ───────────── */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+          <div className="lg:col-span-2 flex flex-col gap-6">
             <h2 className="text-2xl font-bold text-foreground">Station Performance</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {loadingStations ? (
@@ -1172,6 +697,9 @@ export default function Dashboard() {
             </div>
           </div>
 
+          <div>
+            <LiveFeed />
+          </div>
         </div>
       </div>
     </Layout>
@@ -1179,58 +707,18 @@ export default function Dashboard() {
 }
 
 // ─── Original KPI card — animated ────────────────────────────────────────────
-function KpiCard({ title, titleClassName: customTitleClassName, value, icon: Icon, color, compactOnMobile = false, onClick }: { title: string; titleClassName?: string; value: number | string; icon: any; color: string; compactOnMobile?: boolean; onClick?: () => void }) {
+function KpiCard({ title, value, icon: Icon, color }: { title: string; value: number | string; icon: any; color: string }) {
   const num = typeof value === "number" ? value : 0;
   const animated = useCountUp(num);
   const display = typeof value === "number" ? Math.round(animated).toLocaleString() : value;
-  const hasSixDigitValue = display.replace(/\D/g, "").length >= 6;
-  const valueClassName = hasSixDigitValue
-    ? "text-xl md:text-2xl"
-    : compactOnMobile
-      ? "text-2xl md:text-3xl"
-      : "text-3xl";
-  const valueStyle = hasSixDigitValue
-    ? { fontSize: "clamp(0.875rem, 10cqi, 1.875rem)" }
-    : undefined;
-  const containerStyle = compactOnMobile
-    ? { containerType: "inline-size" as const }
-    : undefined;
-  const className = `neumorphic flex flex-col justify-between relative overflow-hidden ${compactOnMobile ? "h-[100px] w-full max-w-[315px] mx-auto p-4 md:h-32 md:w-full md:max-w-none md:mx-0 md:p-6" : "h-32 p-6"}`;
-  const titleClassName = customTitleClassName ?? `${compactOnMobile ? "text-xs md:text-sm" : "text-sm"} font-medium text-muted-foreground uppercase tracking-wider`;
-  const content = (
-    <>
+  return (
+    <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
       <div className="flex justify-between items-start relative z-10">
-        <p className={`${titleClassName} ${title.includes("\n") ? "whitespace-pre-line" : ""}`}>{title}</p>
+        <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
         <Icon className={`w-5 h-5 ${color}`} />
       </div>
-      <p
-        className={`${valueClassName} relative z-10 min-w-0 max-w-full whitespace-nowrap font-bold text-foreground ${hasSixDigitValue ? "overflow-hidden text-ellipsis tabular-nums" : ""}`}
-        style={valueStyle}
-      >
-        {display}
-      </p>
+      <p className="text-3xl font-bold text-foreground relative z-10">{display}</p>
       <Icon className={`absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
-    </>
-  );
-
-  if (onClick) {
-    return (
-      <button
-        type="button"
-        onClick={onClick}
-        aria-label={`${title}: ${display}. View ${title.toLowerCase()}`}
-        data-testid={`card-dashboard-${title.toLowerCase().replace(/\s+/g, "-")}`}
-        className={`${className} cursor-pointer text-left text-inherit transition-shadow hover:shadow-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2`}
-        style={containerStyle}
-      >
-        {content}
-      </button>
-    );
-  }
-
-  return (
-    <div className={className} style={containerStyle}>
-      {content}
     </div>
   );
 }

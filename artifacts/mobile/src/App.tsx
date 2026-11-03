@@ -1,18 +1,12 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Switch, Route, Router as WouterRouter } from "wouter";
-import { MutationCache, QueryClient, QueryClientProvider, QueryCache } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Layout } from "@/components/Layout";
 import NotFound from "@/pages/not-found";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
-import {
-  clearStationSession,
-  getStationAccessToken,
-  getStationSession,
-  tryRefreshSession,
-} from "@/lib/session";
-import { QueryLoadingTimeoutNotice } from "@/components/QueryLoadingTimeoutNotice";
+import { getStationSession } from "@/lib/session";
 
 import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
@@ -29,23 +23,9 @@ import Settings from "@/pages/settings";
 // Wire up the API client to send the station JWT on every request.
 // The token is read fresh from localStorage on each call so it stays
 // current after login/logout without requiring a page reload.
-setAuthTokenGetter(() => getStationAccessToken());
-
-function handleAuthError(error: unknown) {
-  if ((error as { status?: number })?.status !== 401) return;
-  void tryRefreshSession().then((refreshed) => {
-    if (refreshed) {
-      void queryClient.invalidateQueries();
-    } else if (!getStationSession()?.sessionId) {
-      clearStationSession();
-      window.dispatchEvent(new Event("station-session-expired"));
-    }
-  });
-}
+setAuthTokenGetter(() => getStationSession()?.token ?? null);
 
 const queryClient = new QueryClient({
-  queryCache: new QueryCache({ onError: handleAuthError }),
-  mutationCache: new MutationCache({ onError: handleAuthError }),
   defaultOptions: {
     queries: {
       retry: 1,
@@ -84,7 +64,6 @@ function App() {
       <TooltipProvider>
         <WouterRouter base={import.meta.env.BASE_URL.replace(/\/$/, "")}>
           <Router />
-          <QueryLoadingTimeoutNotice />
         </WouterRouter>
         <Toaster />
       </TooltipProvider>

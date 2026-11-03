@@ -1,13 +1,13 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect } from "react";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
 import {
-  Loader2, UserCog, Plus, Pencil, Trash2, X, Menu, ChevronDown, Check,
-  ShieldCheck, KeyRound, Wifi, WifiOff,
+  Loader2, UserCog, Plus, Pencil, Trash2, X,
+  ShieldCheck, LogOut, KeyRound, Wifi, WifiOff,
   Activity, RotateCcw, UserMinus, AlertTriangle,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -83,15 +83,6 @@ const PERMISSION_LABELS: Record<string, string> = {
   manageRewards: "Manage Rewards",
   canLogout: "Log Out",
 };
-const SUBACCOUNT_DEFAULT_PERMISSIONS: Record<string, boolean> = {
-  addStation: false,
-  editStations: true,
-  editCustomers: true,
-  manageStaff: true,
-  adjustPointRates: true,
-  manageRewards: true,
-  canLogout: true,
-};
 
 // ── Modal wrapper ─────────────────────────────────────────────────────────
 
@@ -118,41 +109,11 @@ function Modal({
 // ── Main page ─────────────────────────────────────────────────────────────
 
 export default function SubaccountsPage() {
-  const { isAuthenticated, isMaster, token: authToken } = useAuth();
+  const { isAuthenticated, logout, isMaster, token: authToken } = useAuth();
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { data: stations } = useListStations({});
   const [activeTab, setActiveTab] = useState<"admin" | "stations" | "audit" | "deleted">("admin");
-  const [tabMenuOpen, setTabMenuOpen] = useState(false);
-  const tabMenuRef = useRef<HTMLDivElement>(null);
-
-  const sectionItems = [
-    { id: "admin" as const, label: "Admin Accounts", icon: UserCog },
-    { id: "stations" as const, label: "Station Passwords", icon: KeyRound },
-    ...(isMaster ? [
-      { id: "audit" as const, label: "Activity Log", icon: Activity },
-      { id: "deleted" as const, label: "Deleted Only", icon: UserMinus },
-    ] : []),
-  ];
-  const activeSection = sectionItems.find((item) => item.id === activeTab) ?? sectionItems[0];
-
-  useEffect(() => {
-    if (!tabMenuOpen) return;
-    const closeOnOutsideClick = (event: PointerEvent) => {
-      if (event.target instanceof Node && !tabMenuRef.current?.contains(event.target)) {
-        setTabMenuOpen(false);
-      }
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setTabMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [tabMenuOpen]);
 
   // ── Admin accounts state ─────────────────────────────────────────────
   const [accounts, setAccounts] = useState<AdminAccount[]>([]);
@@ -192,9 +153,8 @@ export default function SubaccountsPage() {
 
   useEffect(() => {
     if (!isAuthenticated) { setLocation("/login"); return; }
-    if (!isMaster) { setLocation("/dashboard"); return; }
     fetchAccounts();
-  }, [isAuthenticated, isMaster, setLocation]);
+  }, [isAuthenticated]);
 
   useEffect(() => {
     if (activeTab === "stations" && isMaster) fetchStationAccounts();
@@ -207,9 +167,7 @@ export default function SubaccountsPage() {
   async function fetchAccounts() {
     setLoadingAccounts(true);
     try {
-      const r = await fetch("/api/admin/subaccounts", {
-        headers: { Authorization: `Bearer ${authToken ?? ""}` },
-      });
+      const r = await fetch("/api/admin/subaccounts");
       setAccounts(await r.json());
     } catch {
       toast({ title: "Error loading accounts", variant: "destructive" });
@@ -220,22 +178,33 @@ export default function SubaccountsPage() {
 
   function openAdd() {
     setEditing(null);
-    setForm({ username: "", accountPassword: "", fullName: "", permissions: { ...SUBACCOUNT_DEFAULT_PERMISSIONS }, allowedStations: [] });
+    setForm({ username: "", accountPassword: "", fullName: "", permissions: {}, allowedStations: [] });
     setAdminPw("");
     setModalOpen(true);
   }
 
   function openEdit(acc: AdminAccount) {
     setEditing(acc);
-    setForm({
-      username: acc.username,
-      accountPassword: "",
-      fullName: acc.fullName,
-      permissions: { ...SUBACCOUNT_DEFAULT_PERMISSIONS },
-      allowedStations: [],
-    });
+    let perms: Record<string, boolean> = {};
+    let stationIds: number[] = [];
+    try { perms = JSON.parse(acc.permissionsJson); } catch {}
+    try { stationIds = JSON.parse(acc.allowedStations); } catch {}
+    setForm({ username: acc.username, accountPassword: "", fullName: acc.fullName, permissions: perms, allowedStations: stationIds });
     setAdminPw("");
     setModalOpen(true);
+  }
+
+  function togglePerm(key: string) {
+    setForm((f) => ({ ...f, permissions: { ...f.permissions, [key]: !f.permissions[key] } }));
+  }
+
+  function toggleStation(id: number) {
+    setForm((f) => ({
+      ...f,
+      allowedStations: f.allowedStations.includes(id)
+        ? f.allowedStations.filter((s) => s !== id)
+        : [...f.allowedStations, id],
+    }));
   }
 
   async function handleSave() {
@@ -248,21 +217,14 @@ export default function SubaccountsPage() {
         password: adminPw,
         username: form.username,
         fullName: form.fullName,
-        permissionsJson: SUBACCOUNT_DEFAULT_PERMISSIONS,
-        allowedStations: [],
+        permissionsJson: form.permissions,
+        allowedStations: form.allowedStations,
       };
       if (form.accountPassword) body.accountPassword = form.accountPassword;
 
       const url = editing ? `/api/admin/subaccounts/${editing.id}` : "/api/admin/subaccounts";
       const method = editing ? "PUT" : "POST";
-      const r = await fetch(url, {
-        method,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${authToken ?? ""}`,
-        },
-        body: JSON.stringify(body),
-      });
+      const r = await fetch(url, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
       if (!r.ok) { const d = await r.json(); throw new Error(d.error); }
       toast({ title: editing ? "Account updated" : "Account created" });
       setModalOpen(false);
@@ -280,10 +242,7 @@ export default function SubaccountsPage() {
     try {
       const r = await fetch(`/api/admin/subaccounts/${deleteTarget.id}`, {
         method: "DELETE",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${authToken ?? ""}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ password: adminPw }),
       });
       if (!r.ok) { const d = await r.json(); throw new Error(d.error); }
@@ -410,6 +369,14 @@ export default function SubaccountsPage() {
 
   // ── Utilities ─────────────────────────────────────────────────────────
 
+  function parseAllowedStations(acc: AdminAccount): number[] {
+    try { return JSON.parse(acc.allowedStations); } catch { return []; }
+  }
+
+  function parsePerms(acc: AdminAccount): Record<string, boolean> {
+    try { return JSON.parse(acc.permissionsJson); } catch { return {}; }
+  }
+
   // ── Render ────────────────────────────────────────────────────────────
 
   return (
@@ -428,6 +395,9 @@ export default function SubaccountsPage() {
                 <Plus className="w-4 h-4 mr-2" /> New Account
               </Button>
             )}
+            <Button onClick={logout} variant="outline" className="h-11 rounded-2xl font-bold">
+              <LogOut className="w-4 h-4 mr-2" /> Log Out
+            </Button>
           </div>
         </div>
 
@@ -440,55 +410,55 @@ export default function SubaccountsPage() {
           </p>
         </div>
 
-        {/* Section menu */}
-        <div ref={tabMenuRef} className={`relative w-fit ${tabMenuOpen ? "z-50" : ""}`}>
+        {/* Tabs */}
+        <div className="flex flex-wrap gap-1 neumorphic-inset rounded-2xl p-1 w-fit">
           <button
-            type="button"
-            aria-haspopup="menu"
-            aria-expanded={tabMenuOpen}
-            aria-controls="account-management-sections"
-            onClick={() => setTabMenuOpen((open) => !open)}
-            className="flex min-w-[230px] items-center gap-3 rounded-2xl neumorphic-inset px-4 py-3 text-left transition-colors hover:bg-secondary/50"
+            onClick={() => setActiveTab("admin")}
+            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+              activeTab === "admin"
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
           >
-            <Menu className="h-5 w-5 shrink-0 text-primary" />
-            <span className="flex-1">
-              <span className="block text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Section</span>
-              <span className="block text-sm font-semibold text-foreground">{activeSection.label}</span>
-            </span>
-            <ChevronDown className={`h-4 w-4 text-muted-foreground transition-transform ${tabMenuOpen ? "rotate-180" : ""}`} />
+            <UserCog className="w-4 h-4 inline mr-2" />
+            Admin Accounts
           </button>
-          {tabMenuOpen && (
-            <div
-              id="account-management-sections"
-              role="menu"
-              aria-label="Account management sections"
-              className="absolute left-0 top-full z-30 mt-2 min-w-full overflow-hidden rounded-2xl border border-border bg-card p-1.5 shadow-xl"
+          <button
+            onClick={() => setActiveTab("stations")}
+            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+              activeTab === "stations"
+                ? "bg-primary text-primary-foreground shadow-sm"
+                : "text-muted-foreground hover:text-foreground"
+            }`}
+          >
+            <KeyRound className="w-4 h-4 inline mr-2" />
+            Station Passwords
+          </button>
+          {isMaster && (
+            <button
+              onClick={() => setActiveTab("audit")}
+              className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                activeTab === "audit"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
             >
-              {sectionItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setActiveTab(item.id);
-                      setTabMenuOpen(false);
-                    }}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors ${
-                      isActive
-                        ? "bg-primary text-primary-foreground"
-                        : "text-foreground hover:bg-secondary"
-                    }`}
-                  >
-                    <Icon className="h-4 w-4 shrink-0" />
-                    <span className="flex-1">{item.label}</span>
-                    {isActive && <Check className="h-4 w-4" />}
-                  </button>
-                );
-              })}
-            </div>
+              <Activity className="w-4 h-4 inline mr-2" />
+              Activity Log
+            </button>
+          )}
+          {isMaster && (
+            <button
+              onClick={() => setActiveTab("deleted")}
+              className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
+                activeTab === "deleted"
+                  ? "bg-primary text-primary-foreground shadow-sm"
+                  : "text-muted-foreground hover:text-foreground"
+              }`}
+            >
+              <UserMinus className="w-4 h-4 inline mr-2" />
+              Deleted Customers
+            </button>
           )}
         </div>
 
@@ -507,7 +477,10 @@ export default function SubaccountsPage() {
             ) : (
               <div className="space-y-4">
                 {accounts.map((acc) => {
-                  const activePerms = Object.entries(PERMISSION_LABELS).filter(([key]) => key !== "addStation");
+                  const perms = parsePerms(acc);
+                  const stationIds = parseAllowedStations(acc);
+                  const stationNames = stationIds.map((id) => stations?.find((s) => s.id === id)?.name ?? `Station ${id}`);
+                  const activePerms = Object.entries(PERMISSION_LABELS).filter(([k]) => perms[k]);
                   const isMasterRow = (acc as any).accountType === "master";
                   return (
                     <div key={acc.id} className={`neumorphic p-5 rounded-3xl ${!acc.isActive ? "opacity-50" : ""}`}>
@@ -546,7 +519,11 @@ export default function SubaccountsPage() {
                         <div className="mt-3 space-y-1.5">
                           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Stations visible</p>
                           <div className="flex flex-wrap gap-1.5">
-                            <span className="text-xs bg-primary/10 text-primary font-semibold px-2 py-0.5 rounded-full">All stations</span>
+                            {stationNames.length === 0 ? (
+                              <span className="text-xs text-muted-foreground">None assigned</span>
+                            ) : stationNames.map((n) => (
+                              <span key={n} className="text-xs bg-primary/10 text-primary font-semibold px-2 py-0.5 rounded-full">{n}</span>
+                            ))}
                           </div>
                           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide mt-2">Permissions</p>
                           <div className="flex flex-wrap gap-1.5">
@@ -754,10 +731,15 @@ export default function SubaccountsPage() {
           </div>
 
           <div className="space-y-2">
-            <Label className="text-sm font-semibold">Subaccount access</Label>
-            <p className="text-sm text-muted-foreground neumorphic-inset rounded-xl px-3 py-3">
-              All stations and admin features are enabled automatically. Only Add Station, station deletion, and Subaccounts management remain master-only.
-            </p>
+            <Label className="text-sm font-semibold">Permissions</Label>
+            <div className="space-y-1.5">
+              {Object.entries(PERMISSION_LABELS).map(([key, label]) => (
+                <label key={key} className="flex items-center gap-3 neumorphic-inset rounded-xl px-3 py-2 cursor-pointer">
+                  <input type="checkbox" checked={!!form.permissions[key]} onChange={() => togglePerm(key)} className="w-4 h-4 accent-primary" />
+                  <span className="text-sm font-medium text-foreground">{label}</span>
+                </label>
+              ))}
+            </div>
           </div>
 
           <div className="space-y-1.5">

@@ -1,30 +1,5 @@
 {
-  "fcmTokens": [
-    "cgQKRQiXZS4tmw4SmFvmcE:APA91bFu-NJxbpfLxusVV3EnaSHLAuVorIrRvQ2cwXDkUTLRn1ZUwunf1kff48EgLXF1AlJK2WPOJ1u42J4O2bcV1h2PRa_HlKZPTRKbK_xX4_LOZKINqkg",
-    "eFOJs75nDm66iuyuznab4m:APA91bGSF5xXvZn26tB-aTn4d4m_lHPnBTLeucG5M4-ShUoK41EH3JN6hiaiUlYOI1vGEw92R8m1wW6BoTMDpd4mUeHrB4yqzvT1zqJ_RcDD-ZjVX96_pcs"
-  ],
+  "fcmTokens": [],
   "fuelThreshold": 800,
-  "history": [
-    {
-      "id": 3,
-      "title": "👤 New Customer Registered",
-      "body": "cal \\ (09099123455) registered online.",
-      "type": "new_customer",
-      "timestamp": 1791556059215
-    },
-    {
-      "id": 2,
-      "title": "📱 New Device Logged In",
-      "body": "A new device connected to station \"demo\" (Windows PC).",
-      "type": "new_device",
-      "timestamp": 1791544075026
-    },
-    {
-      "id": 1,
-      "title": "📱 New Device Logged In",
-      "body": "A new device connected to station \"demo\" (Linux).",
-      "type": "new_device",
-      "timestamp": 1787955434995
-    }
-  ]
+  "history": []
 }

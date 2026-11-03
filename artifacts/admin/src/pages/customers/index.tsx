@@ -1,5 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useState, useMemo, useRef, useEffect, type PointerEvent as ReactPointerEvent } from "react";
+import { useState, useMemo, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useQueryClient } from "@tanstack/react-query";
@@ -7,8 +7,6 @@ import { Layout } from "@/components/layout";
 import { useAuth } from "@/lib/auth";
 import {
   useListAdminCustomers,
-  useGetAdminCustomerTransactions,
-  getGetAdminCustomerTransactionsQueryKey,
   getListAdminCustomersQueryKey,
   useListStations,
   getListStationsQueryKey,
@@ -19,6 +17,8 @@ import {
   useAdminBatchDeleteCustomers,
   useAdminBatchAdjustPoints,
   useListAdminCustomerNameEdits,
+  useGetAdminCustomerTransactions,
+  getGetAdminCustomerTransactionsQueryKey,
   getListAdminCustomerNameEditsQueryKey,
   ListAdminCustomersSortBy,
   ListAdminCustomersSortDir,
@@ -35,7 +35,6 @@ import {
   ArrowUp01,
   ChevronDown,
   MoreVertical,
-  Menu,
   Pencil,
   PlusCircle,
   MinusCircle,
@@ -48,12 +47,11 @@ import {
   Check,
   FileDown,
   History,
-  Gift,
-  MapPin,
+  QrCode,
+  Phone,
 } from "lucide-react";
 import * as XLSX from "xlsx";
 import { Button } from "@/components/ui/button";
-import { getAdminAccessToken } from "@/lib/auth";
 import { Badge } from "@/components/ui/badge";
 import { Label } from "@/components/ui/label";
 
@@ -70,21 +68,9 @@ type AdminCustomerRow = {
   staffToday?: string | null;
 };
 
-type ModalMode = "edit" | "add" | "minus" | "delete" | null;
+type ModalMode = "history" | "edit" | "add" | "minus" | "delete" | null;
 type BatchAction = "delete" | "add" | "minus" | null;
 type BatchStep = "password" | "input";
-
-function resolveRewardImage(value: string | null | undefined): string | null {
-  const image = value?.trim();
-  if (!image) return null;
-  if (/^(data:|https?:\/\/)/i.test(image)) return image;
-  try {
-    const apiBase = (import.meta.env.VITE_API_BASE as string | undefined)?.trim().replace(/\/+$/, "") || window.location.origin;
-    return new URL(image, `${apiBase}/`).toString();
-  } catch {
-    return null;
-  }
-}
 
 // ─── Kebab menu component ─────────────────────────────────────────────────────
 function KebabMenu({
@@ -218,7 +204,7 @@ export default function Customers() {
     setExportLoading(true);
     try {
       const qs = selectedStationId !== undefined ? `?stationId=${selectedStationId}` : "";
-      const token = (await getAdminAccessToken()) ?? "";
+      const token = localStorage.getItem("admin_token") ?? "";
       const res = await fetch(`/api/admin/customers/export${qs}`, {
         headers: { Authorization: token ? `Bearer ${token}` : "" },
       });
@@ -329,31 +315,6 @@ export default function Customers() {
   // Modal state
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [activeCustomer, setActiveCustomer] = useState<AdminCustomerRow | null>(null);
-  const [historyCustomer, setHistoryCustomer] = useState<AdminCustomerRow | null>(null);
-  const [rewardCatalog, setRewardCatalog] = useState<Array<{ id: number; name: string; imageUrl: string | null; pointsRequired: number }>>([]);
-  const historyQuery = useGetAdminCustomerTransactions(historyCustomer?.id ?? 0, {
-    query: {
-      queryKey: getGetAdminCustomerTransactionsQueryKey(historyCustomer?.id ?? 0),
-      enabled: historyCustomer !== null,
-    },
-  });
-
-  useEffect(() => {
-    if (!historyCustomer) return;
-    let cancelled = false;
-    fetch("/api/rewards")
-      .then(response => {
-        if (!response.ok) throw new Error("Could not load rewards");
-        return response.json();
-      })
-      .then((rewards: Array<{ id: number; name: string; imageUrl: string | null; pointsRequired: number }>) => {
-        if (!cancelled) setRewardCatalog(rewards);
-      })
-      .catch(() => {
-        if (!cancelled) setRewardCatalog([]);
-      });
-    return () => { cancelled = true; };
-  }, [historyCustomer]);
 
   // Form fields
   const [editName, setEditName] = useState("");
@@ -363,57 +324,19 @@ export default function Customers() {
 
   // Batch selection + batch action state
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
-  const longPressTimerRef = useRef<number | null>(null);
   const [batchAction, setBatchAction] = useState<BatchAction>(null);
   const [batchStep, setBatchStep] = useState<BatchStep>("password");
   const [batchPassword, setBatchPassword] = useState("");
   const [batchAmount, setBatchAmount] = useState("");
   const [batchError, setBatchError] = useState("");
-  const [batchMenuOpen, setBatchMenuOpen] = useState(false);
-  const batchMenuRef = useRef<HTMLDivElement>(null);
-  const batchMenuTriggerRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => () => {
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (!batchMenuOpen) return;
-
-    const handlePointerDown = (event: PointerEvent) => {
-      if (event.target instanceof Node && !batchMenuRef.current?.contains(event.target)) {
-        setBatchMenuOpen(false);
-      }
-    };
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setBatchMenuOpen(false);
-        batchMenuTriggerRef.current?.focus();
-      }
-    };
-
-    document.addEventListener("pointerdown", handlePointerDown);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("pointerdown", handlePointerDown);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [batchMenuOpen]);
-
-  const { isMaster, permissions, allowedStations: allowedStationIds, token: authToken } = useAuth();
-  const adminRequest: RequestInit = {
-    headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
-  };
 
   // Mutations
   const updateMutation = useUpdateCustomer();
   const deleteMutation = useDeleteCustomer();
   const adjustMutation = useAdminAdjustPoints();
-  const verifyPasswordMutation = useAdminVerifyPassword({ request: adminRequest });
-  const batchDeleteMutation = useAdminBatchDeleteCustomers({ request: adminRequest });
-  const batchPointsMutation = useAdminBatchAdjustPoints({ request: adminRequest });
+  const verifyPasswordMutation = useAdminVerifyPassword();
+  const batchDeleteMutation = useAdminBatchDeleteCustomers();
+  const batchPointsMutation = useAdminBatchAdjustPoints();
 
   const params = useMemo(() => ({
     ...(selectedStationId !== undefined ? { stationId: selectedStationId } : {}),
@@ -429,26 +352,22 @@ export default function Customers() {
     },
   });
 
-  const nameEditParams = {
-    ...(selectedStationId !== undefined ? { stationId: selectedStationId } : {}),
-    ...(viewMode === "nameChanges" && searchTerm.trim()
-      ? { search: searchTerm.trim() }
-      : {}),
-    limit: 100,
-  };
+  const nameEditParams = selectedStationId !== undefined
+    ? { stationId: selectedStationId, limit: 100 }
+    : { limit: 100 };
   const { data: nameEdits, isLoading: nameEditsLoading } = useListAdminCustomerNameEdits(nameEditParams, {
     query: {
       queryKey: getListAdminCustomerNameEditsQueryKey(nameEditParams),
-      enabled: viewMode === "nameChanges",
       refetchInterval: 30000,
     },
   });
 
+  const { isMaster, permissions, allowedStations: allowedStationIds } = useAuth();
   const canEditCustomers = isMaster || !!permissions.editCustomers;
   const { data: allStations } = useListStations({
     query: { queryKey: getListStationsQueryKey() },
   });
-  // Subaccounts receive all-station access.
+  // Sub-accounts only see their assigned stations
   const stations = useMemo(() =>
     !isMaster && allowedStationIds.length > 0
       ? (allStations ?? []).filter(s => allowedStationIds.includes(s.id))
@@ -457,11 +376,32 @@ export default function Customers() {
   );
 
   const selectedStation = stations?.find(s => s.id === selectedStationId);
+  const stationNamesById = useMemo(
+    () => new Map((allStations ?? []).map(station => [station.id, station.name])),
+    [allStations],
+  );
+
+  const {
+    data: customerTransactions,
+    isLoading: customerHistoryLoading,
+    isError: customerHistoryError,
+  } = useGetAdminCustomerTransactions(activeCustomer?.id ?? 0, {
+    query: {
+      queryKey: getGetAdminCustomerTransactionsQueryKey(activeCustomer?.id ?? 0),
+      enabled: modalMode === "history" && activeCustomer !== null,
+      staleTime: 15_000,
+    },
+  });
+
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: getListAdminCustomersQueryKey() });
   };
 
   // Open helpers
+  const openHistory = (c: AdminCustomerRow) => {
+    setActiveCustomer(c);
+    setModalMode("history");
+  };
   const openEdit = (c: AdminCustomerRow) => {
     setActiveCustomer(c);
     setEditName(c.fullName);
@@ -558,37 +498,11 @@ export default function Customers() {
   };
 
   const allVisibleSelected = !!customers?.length && customers.every(c => selectedIds.has(c.id));
-  const hasSelectionColumn = canEditCustomers && selectedIds.size > 0;
-  const customerTableColumnCount = (canEditCustomers ? 8 : 7) + (hasSelectionColumn ? 1 : 0);
   const toggleSelectAll = () => {
     if (allVisibleSelected) {
       setSelectedIds(new Set());
     } else {
       setSelectedIds(new Set((customers ?? []).map(c => c.id)));
-    }
-  };
-
-  const startCustomerLongPress = (id: number, event: ReactPointerEvent<HTMLElement>) => {
-    const canSelect = canEditCustomers;
-    if (!canSelect) return;
-
-    const target = event.target instanceof Element ? event.target : null;
-    const isInteractiveControl = !!target?.closest('button, input, [role="checkbox"], a');
-    if (isInteractiveControl) return;
-
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current);
-    }
-    longPressTimerRef.current = window.setTimeout(() => {
-      longPressTimerRef.current = null;
-      setSelectedIds(current => current.has(id) ? current : new Set(current).add(id));
-    }, 500);
-  };
-
-  const finishCustomerLongPress = () => {
-    if (longPressTimerRef.current !== null) {
-      window.clearTimeout(longPressTimerRef.current);
-      longPressTimerRef.current = null;
     }
   };
 
@@ -613,7 +527,7 @@ export default function Customers() {
   const handleBatchPasswordSubmit = async () => {
     setBatchError("");
     if (!batchPassword.trim()) {
-      setBatchError("Enter your admin account password.");
+      setBatchError("Enter the HQ admin password.");
       return;
     }
     try {
@@ -682,103 +596,16 @@ export default function Customers() {
       : <ArrowUpZA className="ml-1 w-3.5 h-3.5 inline text-primary" />;
   };
 
-  const thClass = "px-3 py-3 text-xs font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap";
-  const tdClass = "px-3 py-4 whitespace-nowrap";
-  const nameChangeThClass = "px-4 py-3 text-xs font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap";
-  const nameChangeTdClass = "px-4 py-4 whitespace-nowrap";
+  const thClass = "px-4 py-3 text-xs font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap";
+  const tdClass = "px-4 py-4 whitespace-nowrap";
   const isBusy = updateMutation.isPending || deleteMutation.isPending || adjustMutation.isPending;
 
   return (
     <Layout>
-      <Modal
-        open={historyCustomer !== null}
-        onClose={() => setHistoryCustomer(null)}
-        title="Customer Transaction History"
-        maxWidthClass="max-w-3xl"
-      >
-        {historyCustomer && (
-          <div className="space-y-4">
-            <div className="neumorphic-inset rounded-2xl px-4 py-3 flex flex-wrap items-center justify-between gap-2">
-              <div>
-                <p className="font-bold text-foreground">{historyCustomer.fullName}</p>
-                <p className="text-sm text-muted-foreground">{historyCustomer.phone}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-xs text-muted-foreground">Current balance</p>
-                <p className="font-black text-primary">{Number(historyCustomer.points).toFixed(3)} pts</p>
-              </div>
-            </div>
-            <div className="max-h-[62vh] overflow-y-auto pr-1 space-y-3">
-              {historyQuery.isLoading ? (
-                <div className="flex items-center justify-center gap-2 py-12 text-muted-foreground">
-                  <Loader2 className="h-5 w-5 animate-spin" /> Loading transactions…
-                </div>
-              ) : historyQuery.isError ? (
-                <div className="rounded-2xl border border-destructive/30 bg-destructive/5 p-5 text-center">
-                  <p className="font-semibold text-destructive">Could not load this customer’s transaction history.</p>
-                  <Button variant="outline" className="mt-3 rounded-xl" onClick={() => historyQuery.refetch()}>Try again</Button>
-                </div>
-              ) : !historyQuery.data?.length ? (
-                <div className="neumorphic-inset rounded-2xl py-12 text-center text-muted-foreground">
-                  <History className="mx-auto mb-2 h-7 w-7 opacity-50" />
-                  No transaction history yet.
-                </div>
-              ) : historyQuery.data.map(transaction => {
-                const isEarn = transaction.type === "earn";
-                const movedPoints = Math.abs(Number(transaction.pointsEarned));
-                const nearestReward = !isEarn && rewardCatalog.length
-                  ? rewardCatalog.reduce((nearest, reward) =>
-                      Math.abs(Number(reward.pointsRequired) - movedPoints) < Math.abs(Number(nearest.pointsRequired) - movedPoints)
-                        ? reward
-                        : nearest,
-                    )
-                  : null;
-                const imageSrc = resolveRewardImage(nearestReward?.imageUrl);
-                return (
-                  <article key={transaction.id} className="rounded-2xl border border-border/60 bg-card/70 p-3 sm:p-4">
-                    <div className="flex items-start gap-3">
-                      {!isEarn && (
-                        <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl neumorphic-inset bg-background flex items-center justify-center">
-                          {imageSrc ? (
-                            <img src={imageSrc} alt={nearestReward?.name ?? "Redeemed reward"} className="h-full w-full object-cover" loading="lazy" />
-                          ) : <Gift className="h-5 w-5 text-primary/70" aria-hidden="true" />}
-                        </div>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                          <p className="font-semibold text-foreground">{isEarn ? "Points earned" : nearestReward?.name ?? "Points redeemed"}</p>
-                          <p className={`font-mono font-bold ${isEarn ? "text-emerald-600" : "text-red-600"}`}>
-                            {isEarn ? "+" : "−"}{movedPoints.toLocaleString(undefined, { maximumFractionDigits: 3 })} pts
-                          </p>
-                        </div>
-                        {!isEarn && nearestReward && (
-                          <p className="mt-0.5 text-xs text-muted-foreground">
-                            Closest reward · {Number(nearestReward.pointsRequired).toLocaleString(undefined, { maximumFractionDigits: 3 })} pts
-                          </p>
-                        )}
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          {new Date(transaction.createdAt).toLocaleString("en-PH", {
-                            timeZone: "Asia/Manila", year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
-                          })}
-                        </p>
-                        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
-                          <span className="inline-flex items-center gap-1"><MapPin className="h-3.5 w-3.5" />{transaction.stationName || `Station ${transaction.stationId}`}</span>
-                          <span>Staff: {transaction.staffName || "—"}</span>
-                          <span>Balance after: <strong className="text-foreground">{Number(transaction.balanceAfter).toLocaleString(undefined, { maximumFractionDigits: 3 })} pts</strong></span>
-                        </div>
-                      </div>
-                    </div>
-                  </article>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </Modal>
       <div className="flex flex-col gap-6">
         <div>
-          <h1 className="font-bold text-foreground text-[12px]">Customers</h1>
-          <p className="text-muted-foreground mt-1 text-[12px]">Network-wide member directory</p>
+          <h1 className="text-3xl font-bold text-foreground">Customers</h1>
+          <p className="text-muted-foreground mt-1">Network-wide member directory</p>
         </div>
 
         {/* Filters */}
@@ -912,15 +739,13 @@ export default function Customers() {
           </div>
 
           {/* Search */}
-          <div className="relative w-[300px] max-w-full flex-1 sm:w-auto sm:max-w-md">
+          <div className="relative flex-1 max-w-md">
             <Search className="absolute left-4 top-1/2 -translate-y-1/2 text-muted-foreground w-4 h-4" />
             <Input
-              placeholder={viewMode === "nameChanges"
-                ? "Search name, phone, or customer ID..."
-                : "Search name, phone, QR ID..."}
+              placeholder="Search name, phone, QR ID..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="neumorphic-inset border-none h-12 rounded-2xl bg-background text-sm sm:pl-11 pl-[10px]"
+              className="neumorphic-inset border-none h-12 pl-11 rounded-2xl bg-background text-sm"
             />
           </div>
 
@@ -932,82 +757,47 @@ export default function Customers() {
         </div>
 
         {/* Batch toolbar — desktop only, customers view, with edit permission */}
-        {canEditCustomers && !isMobile && viewMode === "customers" && (
-          <div className={`neumorphic p-4 flex flex-wrap items-center gap-3 ${batchMenuOpen ? "customer-batch-toolbar--menu-open" : ""}`}>
+        {isMaster && !isMobile && viewMode === "customers" && (
+          <div className="neumorphic p-4 flex flex-wrap items-center gap-3">
             <button
               onClick={toggleSelectAll}
               disabled={!customers?.length}
-              className="flex items-center gap-2 h-11 px-4 rounded-2xl neumorphic font-semibold text-foreground disabled:opacity-40 disabled:cursor-not-allowed text-[10px]"
+              className="flex items-center gap-2 h-11 px-4 rounded-2xl neumorphic text-sm font-semibold text-foreground disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <CheckSquare className={`w-4 h-4 ${allVisibleSelected ? "text-primary" : "text-muted-foreground"}`} />
               {allVisibleSelected ? "Uncheck All" : "Check All"}
             </button>
 
-            <span className="font-semibold text-muted-foreground text-[1px]">
+            <span className="text-sm font-semibold text-muted-foreground">
               {selectedIds.size} selected
             </span>
 
-            <div className="relative sm:ml-auto" ref={batchMenuRef}>
-              <button
-                ref={batchMenuTriggerRef}
-                type="button"
-                aria-label="Bulk customer actions"
-                aria-expanded={batchMenuOpen}
-                aria-controls="customer-batch-actions-menu"
+            <div className="flex items-center gap-2 sm:ml-auto flex-wrap">
+              <Button
+                variant="outline"
                 disabled={selectedIds.size === 0}
-                onClick={() => setBatchMenuOpen(open => !open)}
-                className="inline-flex h-11 items-center gap-2 rounded-2xl neumorphic px-4 font-semibold text-foreground transition-colors hover:text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary disabled:cursor-not-allowed disabled:opacity-40 text-[12px]"
-                data-testid="customer-batch-actions-trigger"
+                onClick={() => openBatchAction("delete")}
+                className="h-11 rounded-2xl border-destructive/40 text-destructive hover:bg-destructive/10 font-semibold"
               >
-                <Menu className="h-4 w-4" aria-hidden="true" />
-                Bulk Actions
-                <ChevronDown className={`h-4 w-4 transition-transform ${batchMenuOpen ? "rotate-180" : ""}`} aria-hidden="true" />
-              </button>
-              {batchMenuOpen && (
-                <div
-                  id="customer-batch-actions-menu"
-                  role="group"
-                  aria-label="Selected customer actions"
-                  className="absolute right-0 top-full z-50 mt-2 w-56 overflow-hidden rounded-2xl neumorphic bg-background py-1.5 shadow-xl"
-                >
-                  <button
-                    type="button"
-                    disabled={selectedIds.size === 0}
-                    onClick={() => {
-                      setBatchMenuOpen(false);
-                      openBatchAction("delete");
-                    }}
-                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    Delete Selected
-                  </button>
-                  <button
-                    type="button"
-                    disabled={selectedIds.size === 0}
-                    onClick={() => {
-                      setBatchMenuOpen(false);
-                      openBatchAction("add");
-                    }}
-                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <PlusCircle className="h-4 w-4 text-emerald-600" aria-hidden="true" />
-                    Add Points
-                  </button>
-                  <button
-                    type="button"
-                    disabled={selectedIds.size === 0}
-                    onClick={() => {
-                      setBatchMenuOpen(false);
-                      openBatchAction("minus");
-                    }}
-                    className="flex w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm font-medium text-foreground transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-40"
-                  >
-                    <MinusCircle className="h-4 w-4 text-amber-600" aria-hidden="true" />
-                    Minus Points
-                  </button>
-                </div>
-              )}
+                <Trash2 className="w-4 h-4 mr-2" />
+                Delete Selected
+              </Button>
+              <Button
+                disabled={selectedIds.size === 0}
+                onClick={() => openBatchAction("add")}
+                className="h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+              >
+                <PlusCircle className="w-4 h-4 mr-2" />
+                Add Points
+              </Button>
+              <Button
+                disabled={selectedIds.size === 0}
+                onClick={() => openBatchAction("minus")}
+                className="h-11 rounded-2xl bg-amber-500 hover:bg-amber-600 text-white font-semibold"
+              >
+                <MinusCircle className="w-4 h-4 mr-2" />
+                Minus Points
+              </Button>
             </div>
           </div>
         )}
@@ -1047,20 +837,11 @@ export default function Customers() {
             customers?.map((customer) => (
               <div
                 key={customer.id}
-                className={`neumorphic rounded-2xl p-4 ${selectedIds.has(customer.id) ? "ring-2 ring-primary" : "cursor-pointer hover:shadow-md"}`}
-                onClick={event => {
-                  const target = event.target;
-                  if (target instanceof Element && target.closest("button, input, [role='checkbox']")) return;
-                  if (selectedIds.size === 0) setHistoryCustomer(customer as AdminCustomerRow);
-                }}
-                onPointerDown={event => startCustomerLongPress(customer.id, event)}
-                onPointerUp={finishCustomerLongPress}
-                onPointerCancel={finishCustomerLongPress}
-                onPointerLeave={finishCustomerLongPress}
+                className={`neumorphic rounded-2xl p-4 ${selectedIds.has(customer.id) ? "ring-2 ring-primary" : ""}`}
               >
                 {/* Header: avatar + name/phone + checkbox + kebab */}
                 <div className="flex items-center gap-2.5">
-                  {canEditCustomers && selectedIds.size > 0 && (
+                  {canEditCustomers && (
                     <Checkbox
                       checked={selectedIds.has(customer.id)}
                       onCheckedChange={() => toggleSelectOne(customer.id)}
@@ -1068,19 +849,19 @@ export default function Customers() {
                   )}
                   <button
                     type="button"
-                    onPointerDown={event => event.stopPropagation()}
-                    onClick={() => setHistoryCustomer(customer as AdminCustomerRow)}
+                    onClick={() => openHistory(customer as AdminCustomerRow)}
+                    className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                     aria-label={`View transaction history for ${customer.fullName}`}
-                    data-testid={`button-mobile-customer-history-${customer.id}`}
-                    className="flex min-w-0 flex-1 items-center gap-2.5 rounded-xl text-left"
+                    title="Tap to view customer history"
                   >
                     <div className="w-9 h-9 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
                       {customer.fullName.charAt(0).toUpperCase()}
                     </div>
                     <div className="min-w-0 flex-1">
-                      <p className="truncate text-sm font-semibold text-foreground">{customer.fullName}</p>
+                      <p className="truncate text-sm font-semibold text-foreground group-hover:text-primary">{customer.fullName}</p>
                       <p className="font-mono text-xs text-muted-foreground">{customer.phone}</p>
                     </div>
+                    <History className="h-4 w-4 shrink-0 text-muted-foreground" />
                   </button>
                   {canEditCustomers && (
                     <KebabMenu
@@ -1122,18 +903,21 @@ export default function Customers() {
         </div>
 
         {/* Desktop table (md and up) */}
-        <div className="hidden md:block w-full min-w-0 neumorphic p-0 overflow-hidden rounded-3xl">
+        <div className="hidden md:block neumorphic p-0 overflow-hidden rounded-3xl">
           <div className="overflow-x-auto">
-            <table className="w-max min-w-full text-sm text-left">
+            <table className="w-full text-sm text-left">
               <thead className="border-b border-border/50">
                 <tr className="bg-background/40">
-                  {hasSelectionColumn && (
-                    <th
-                      className={`${thClass} rounded-tl-3xl w-10`}
-                      aria-label="Customer selection"
-                    />
+                  {isMaster && (
+                    <th className={`${thClass} rounded-tl-3xl w-10`}>
+                      <Checkbox
+                        checked={allVisibleSelected}
+                        onCheckedChange={toggleSelectAll}
+                        disabled={!customers?.length}
+                      />
+                    </th>
                   )}
-                  <th className={`${thClass} ${hasSelectionColumn ? "" : "rounded-tl-3xl"}`}>QR ID</th>
+                  <th className={thClass}>QR ID</th>
                   <th className={thClass}>
                     <button onClick={() => toggleSort("phone")} className="flex items-center gap-1 hover:text-foreground transition-colors">
                       Phone Number <SortIcon col="phone" />
@@ -1149,7 +933,7 @@ export default function Customers() {
                       Total Points <SortIcon col="points" />
                     </button>
                   </th>
-                  <th className="px-3 py-3 font-bold text-muted-foreground uppercase tracking-wider whitespace-nowrap text-[8px]">Pts Added Today</th>
+                  <th className={thClass}>Points Added Today</th>
                   <th className={thClass}>Staff (Today)</th>
                   <th className={thClass}>Station</th>
                   {canEditCustomers && (
@@ -1161,7 +945,7 @@ export default function Customers() {
                 {isLoading ? (
                   Array(6).fill(0).map((_, i) => (
                     <tr key={i} className="border-b border-border/30">
-                      {Array(customerTableColumnCount).fill(0).map((_, j) => (
+                      {Array(isMaster ? 9 : canEditCustomers ? 8 : 7).fill(0).map((_, j) => (
                         <td key={j} className={tdClass}>
                           <Skeleton className="h-5 w-full max-w-[120px]" />
                         </td>
@@ -1170,7 +954,7 @@ export default function Customers() {
                   ))
                 ) : customers?.length === 0 ? (
                   <tr>
-                    <td colSpan={customerTableColumnCount} className="py-20 text-center">
+                    <td colSpan={isMaster ? 9 : canEditCustomers ? 8 : 7} className="py-20 text-center">
                       <Users className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
                       <p className="text-muted-foreground font-semibold">No customers found</p>
                       {(searchTerm || selectedStationId !== undefined) && (
@@ -1183,13 +967,9 @@ export default function Customers() {
                     <tr
                       key={customer.id}
                       className={`border-b border-border/30 last:border-0 hover:bg-primary/5 transition-colors ${idx % 2 === 0 ? "" : "bg-background/20"} ${selectedIds.has(customer.id) ? "bg-primary/5" : ""}`}
-                      onPointerDown={event => startCustomerLongPress(customer.id, event)}
-                      onPointerUp={finishCustomerLongPress}
-                      onPointerCancel={finishCustomerLongPress}
-                      onPointerLeave={finishCustomerLongPress}
                     >
                       {/* Checkbox */}
-                      {hasSelectionColumn && (
+                      {isMaster && (
                         <td className={tdClass}>
                           <Checkbox
                             checked={selectedIds.has(customer.id)}
@@ -1200,47 +980,52 @@ export default function Customers() {
 
                       {/* QR ID */}
                       <td className={tdClass}>
-                        <span className="font-mono bg-background px-2 py-1 rounded-lg text-muted-foreground border border-border/50 text-[8px]">
+                        <span className="font-mono text-xs bg-background px-2 py-1 rounded-lg text-muted-foreground border border-border/50">
                           {customer.qrCode}
                         </span>
                       </td>
 
                       {/* Phone */}
                       <td className={tdClass}>
-                        <span className="font-mono text-foreground text-[14px]">{customer.phone}</span>
+                        <span className="font-mono text-sm text-foreground">{customer.phone}</span>
                       </td>
 
                       {/* Customer Name */}
                       <td className={tdClass}>
-                        <div
-                          className="flex items-center gap-2.5 text-left rounded-xl"
+                        <button
+                          type="button"
+                          onClick={isMobile ? () => openHistory(customer as AdminCustomerRow) : undefined}
+                          onDoubleClick={() => openHistory(customer as AdminCustomerRow)}
+                          onKeyDown={event => {
+                            if (event.key === "Enter" || event.key === " ") {
+                              event.preventDefault();
+                              openHistory(customer as AdminCustomerRow);
+                            }
+                          }}
+                          className="group flex items-center gap-2.5 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                          aria-label={`View transaction history for ${customer.fullName}`}
+                          title={isMobile ? "Tap to view customer history" : "Double-click to view customer history"}
                         >
                           <div className="w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
                             {customer.fullName.charAt(0).toUpperCase()}
                           </div>
-                          <button
-                            type="button"
-                            className="font-semibold text-foreground text-left hover:text-primary hover:underline underline-offset-4 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary rounded"
-                            title={`View ${customer.fullName}'s transaction history`}
-                            onPointerDown={event => event.stopPropagation()}
-                            onClick={() => setHistoryCustomer(customer)}
-                            data-testid={`button-customer-history-${customer.id}`}
-                          >
+                          <span className="font-semibold text-foreground group-hover:text-primary group-hover:underline decoration-primary/40 underline-offset-4 transition-colors">
                             {customer.fullName}
-                          </button>
-                        </div>
+                          </span>
+                          <History className="w-3.5 h-3.5 text-muted-foreground opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity" />
+                        </button>
                       </td>
 
                       {/* Total Points */}
                       <td className={tdClass}>
                         <div className="flex items-baseline gap-1">
-                          <span className="font-black text-primary text-[12px]">{Number(customer.points).toFixed(3)}</span>
+                          <span className="text-lg font-black text-primary">{Number(customer.points).toFixed(3)}</span>
                           <span className="text-xs text-muted-foreground font-semibold">pts</span>
                         </div>
                       </td>
 
                       {/* Points Added Today */}
-                      <td className="px-4 py-4 whitespace-nowrap text-[10px]">
+                      <td className={tdClass}>
                         {customer.pointsAddedToday > 0 ? (
                           <span className="inline-flex items-center gap-1 text-sm font-bold text-emerald-600 bg-emerald-50 border border-emerald-200 px-2.5 py-1 rounded-lg">
                             +{Number(customer.pointsAddedToday).toFixed(3)}
@@ -1302,12 +1087,12 @@ export default function Customers() {
             <table className="w-full text-sm text-left">
               <thead className="border-b border-border/50">
                 <tr className="bg-background/40">
-                  <th className={nameChangeThClass}>Date &amp; Time</th>
-                  <th className={nameChangeThClass}>Customer</th>
-                  <th className={nameChangeThClass}>Old Name</th>
-                  <th className={nameChangeThClass}>New Name</th>
-                  <th className={nameChangeThClass}>Staff / Editor</th>
-                  <th className={nameChangeThClass}>Station</th>
+                  <th className={thClass}>Date &amp; Time</th>
+                  <th className={thClass}>Customer</th>
+                  <th className={thClass}>Old Name</th>
+                  <th className={thClass}>New Name</th>
+                  <th className={thClass}>Staff / Editor</th>
+                  <th className={thClass}>Station</th>
                 </tr>
               </thead>
               <tbody>
@@ -1320,22 +1105,22 @@ export default function Customers() {
                 ) : nameEdits?.length ? (
                   nameEdits.map((edit) => (
                     <tr key={edit.id} className="border-b border-border/30 last:border-0">
-                      <td className={nameChangeTdClass}>
+                      <td className={tdClass}>
                         <span className="text-xs text-muted-foreground">
                           {new Date(edit.createdAt).toLocaleString()}
                         </span>
                       </td>
-                      <td className={nameChangeTdClass}>
+                      <td className={tdClass}>
                         <span className="font-semibold text-foreground">#{edit.customerId}</span>
                       </td>
-                      <td className={nameChangeTdClass}>
+                      <td className={tdClass}>
                         <span className="text-muted-foreground">{edit.previousName}</span>
                       </td>
-                      <td className={nameChangeTdClass}>
+                      <td className={tdClass}>
                         <span className="font-semibold text-foreground">{edit.newName}</span>
                       </td>
-                      <td className={nameChangeTdClass}>{edit.staffName}</td>
-                      <td className={nameChangeTdClass}>
+                      <td className={tdClass}>{edit.staffName}</td>
+                      <td className={tdClass}>
                         <Badge variant="outline" className="border-border bg-background text-xs font-semibold">
                           {edit.stationName}
                         </Badge>
@@ -1345,9 +1130,7 @@ export default function Customers() {
                 ) : (
                   <tr>
                     <td colSpan={6} className="px-5 py-8 text-center text-muted-foreground">
-                      {searchTerm.trim()
-                        ? "No name change reports match your search."
-                        : "No station name changes recorded yet."}
+                      No station name changes recorded yet.
                     </td>
                   </tr>
                 )}
@@ -1358,6 +1141,121 @@ export default function Customers() {
         )}
 
       </div>
+
+      {/* ── Customer History Modal ──────────────────────────────────────── */}
+      <Modal
+        open={modalMode === "history"}
+        onClose={closeModal}
+        title="Customer Point History"
+        maxWidthClass="max-w-5xl"
+      >
+        {activeCustomer && (
+          <div className="flex max-h-[calc(90vh-6.5rem)] flex-col gap-5">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <div className="neumorphic-inset rounded-2xl p-4 sm:col-span-2">
+                <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">Customer</p>
+                <p className="mt-1 text-lg font-black text-foreground">{activeCustomer.fullName}</p>
+              </div>
+              <div className="neumorphic-inset rounded-2xl p-4">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <QrCode className="h-3.5 w-3.5" /> QR ID
+                </div>
+                <p className="mt-1 break-all font-mono text-sm font-semibold text-foreground">{activeCustomer.qrCode}</p>
+              </div>
+              <div className="neumorphic-inset rounded-2xl p-4">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                  <Phone className="h-3.5 w-3.5" /> Phone
+                </div>
+                <p className="mt-1 font-mono text-sm font-semibold text-foreground">{activeCustomer.phone}</p>
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between gap-3 px-1">
+              <div>
+                <p className="text-sm font-bold text-foreground">Transaction History</p>
+                <p className="text-xs text-muted-foreground">Newest activity appears first</p>
+              </div>
+              <Badge variant="outline" className="shrink-0 border-primary/30 bg-primary/5 px-3 py-1 font-bold text-primary">
+                {Number(activeCustomer.points).toFixed(3)} pts current
+              </Badge>
+            </div>
+
+            <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-border/50">
+              {customerHistoryLoading ? (
+                <div className="space-y-3 p-5">
+                  {Array.from({ length: 4 }).map((_, index) => (
+                    <Skeleton key={index} className="h-12 w-full rounded-xl" />
+                  ))}
+                </div>
+              ) : customerHistoryError ? (
+                <div className="flex min-h-48 flex-col items-center justify-center p-8 text-center">
+                  <History className="mb-3 h-9 w-9 text-destructive/50" />
+                  <p className="font-semibold text-foreground">Could not load customer history</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Close this window and try again.</p>
+                </div>
+              ) : !customerTransactions?.length ? (
+                <div className="flex min-h-48 flex-col items-center justify-center p-8 text-center">
+                  <History className="mb-3 h-9 w-9 text-muted-foreground/40" />
+                  <p className="font-semibold text-foreground">No transaction history yet</p>
+                  <p className="mt-1 text-sm text-muted-foreground">Point activity for this customer will appear here.</p>
+                </div>
+              ) : (
+                <table className="w-full min-w-[760px] text-left">
+                  <thead className="sticky top-0 z-10 bg-background">
+                    <tr className="border-b border-border/60">
+                      {["Activity", "Station", "Points", "Date & Time", "Staff"].map(label => (
+                        <th key={label} className="px-4 py-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                          {label}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {customerTransactions.map(transaction => {
+                      const isEarn = transaction.type === "earn";
+                      const points = Math.abs(Number(transaction.pointsEarned));
+                      return (
+                        <tr key={transaction.id} className="border-b border-border/30 last:border-0 hover:bg-primary/5">
+                          <td className="px-4 py-3">
+                            <Badge
+                              variant="outline"
+                              className={isEarn
+                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                : "border-amber-200 bg-amber-50 text-amber-700"}
+                            >
+                              {isEarn ? "Earned" : "Redeemed"}
+                            </Badge>
+                          </td>
+                          <td className="px-4 py-3 text-sm font-semibold text-foreground">
+                            {stationNamesById.get(transaction.stationId) ?? `Station #${transaction.stationId}`}
+                          </td>
+                          <td className={`px-4 py-3 font-mono text-sm font-black ${isEarn ? "text-emerald-600" : "text-amber-600"}`}>
+                            {isEarn ? "+" : "−"}{points.toFixed(3)}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap text-sm text-foreground">
+                            {new Date(transaction.createdAt).toLocaleString("en-PH", {
+                              timeZone: "Asia/Manila",
+                              year: "numeric",
+                              month: "short",
+                              day: "numeric",
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}
+                          </td>
+                          <td className="px-4 py-3 text-sm text-foreground">
+                            {transaction.staffName || `Staff #${transaction.staffId}`}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        )}
+      </Modal>
+
       {/* ── Edit Modal ──────────────────────────────────────────────────── */}
       <Modal open={modalMode === "edit"} onClose={closeModal} title="Edit Customer">
         {activeCustomer && (
@@ -1395,6 +1293,7 @@ export default function Customers() {
           </div>
         )}
       </Modal>
+
       {/* ── Add Points Modal ─────────────────────────────────────────────── */}
       <Modal open={modalMode === "add"} onClose={closeModal} title="Add Points">
         {activeCustomer && (
@@ -1435,6 +1334,7 @@ export default function Customers() {
           </div>
         )}
       </Modal>
+
       {/* ── Minus Points Modal ───────────────────────────────────────────── */}
       <Modal open={modalMode === "minus"} onClose={closeModal} title="Deduct Points">
         {activeCustomer && (
@@ -1476,6 +1376,7 @@ export default function Customers() {
           </div>
         )}
       </Modal>
+
       {/* ── Delete Confirmation ──────────────────────────────────────────── */}
       <Modal open={modalMode === "delete"} onClose={closeModal} title="Delete Customer">
         {activeCustomer && (
@@ -1510,6 +1411,7 @@ export default function Customers() {
           </div>
         )}
       </Modal>
+
       {/* ── Batch Action Modal (password gate → action input) ─────────────── */}
       <Modal
         open={batchAction !== null}
@@ -1537,7 +1439,7 @@ export default function Customers() {
                       : `Deduct points from ${selectedIds.size} customer${selectedIds.size !== 1 ? "s" : ""}`}
                 </p>
                 <p className="text-sm text-muted-foreground mt-0.5">
-                  Enter your admin account password to continue.
+                  Enter the HQ admin password to continue.
                 </p>
               </div>
             </div>

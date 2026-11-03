@@ -1,37 +1,66 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useState, useEffect, useCallback, useRef } from "react";
-import { X } from "lucide-react";
-import { useLocation } from "wouter";
+import { Bell, X, CheckCheck } from "lucide-react";
 import { initFCM, listenForegroundMessages, type FCMMessage } from "@/lib/fcm";
-import { supportsWebPush } from "@/lib/browser-support";
 import { useAuth, getAdminToken } from "@/lib/auth";
-import {
-  ADMIN_NOTIFICATION_READ_EVENT,
-  getStoredNotificationId,
-  isAdminNotificationSoundEnabled,
-  NOTIFICATION_CLEARED_THROUGH_KEY,
-  NOTIFICATION_LAST_SEEN_KEY,
-  NOTIFICATION_POLL_INTERVAL_MS,
-  notificationEmoji,
-  playAdminNotificationSound,
-  publishUnreadNotificationCount,
-  unlockAdminNotificationSound,
-  type NotificationFeedItem,
-} from "@/lib/notifications";
+import { useLocation } from "wouter";
+
+function eventEmoji(type: string) {
+  switch (type) {
+    case "new_customer":  return "👤";
+    case "new_station":   return "⛽";
+    case "fuel_low":      return "⚠️";
+    case "new_device":    return "📱";
+    case "redemption":    return "🎁";
+    default:              return "🔔";
+  }
+}
+
+interface FeedItem {
+  id: number;
+  title: string;
+  body: string;
+  type: string;
+  timestamp: number;
+}
+
+const LAST_SEEN_KEY = "notif_last_seen_id";     // read (badge) watermark
+const CLEARED_KEY   = "notif_cleared_id";       // "Clear all" watermark
+const POLL_MS = 20_000;
+
+function getStoredId(key: string): number {
+  const v = Number(localStorage.getItem(key));
+  return Number.isFinite(v) && v > 0 ? v : 0;
+}
+
+function NotificationItem({ msg }: { msg: FeedItem }) {
+  return (
+    <div className="neumorphic-inset rounded-2xl px-3 py-2.5 space-y-0.5">
+      <div className="flex items-center gap-1.5">
+        <span className="text-base leading-none">{eventEmoji(msg.type)}</span>
+        <p className="font-semibold text-sm text-foreground leading-tight">{msg.title}</p>
+      </div>
+      <p className="text-xs text-muted-foreground leading-relaxed">{msg.body}</p>
+      <p className="text-[10px] text-muted-foreground/50">
+        {new Date(msg.timestamp).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })}
+      </p>
+    </div>
+  );
+}
 
 export function NotificationCenter() {
-  const { isAuthenticated } = useAuth();
-  const [, setLocation] = useLocation();
-  const [notifications, setNotifications] = useState<NotificationFeedItem[]>([]);
-  const [popup, setPopup] = useState<NotificationFeedItem | null>(null);
-  const [lastSeenId, setLastSeenId] = useState<number>(() =>
-    getStoredNotificationId(NOTIFICATION_LAST_SEEN_KEY),
-  );
+  const { isMaster } = useAuth();
+  const [location] = useLocation();
+  const [notifications, setNotifications] = useState<FeedItem[]>([]);
+  const [open, setOpen] = useState(false);
+  const [popup, setPopup] = useState<FeedItem | null>(null);
+  const [lastSeenId, setLastSeenId] = useState<number>(() => getStoredId(LAST_SEEN_KEY));
   const popupTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
   const maxDeliveredId = useRef<number>(0); // newest id already toasted/desktop-notified
   const firstLoad = useRef(true);
 
-  const showToast = useCallback((msg: NotificationFeedItem) => {
+  const showToast = useCallback((msg: FeedItem) => {
     setPopup(msg);
     if (popupTimer.current) clearTimeout(popupTimer.current);
     popupTimer.current = setTimeout(() => setPopup(null), 6000);
@@ -46,8 +75,8 @@ export function NotificationCenter() {
         headers: { Authorization: `Bearer ${token}` },
       });
       if (!r.ok) return;
-      const { items } = (await r.json()) as { items: NotificationFeedItem[] };
-      const clearedId = getStoredNotificationId(NOTIFICATION_CLEARED_THROUGH_KEY);
+      const { items } = (await r.json()) as { items: FeedItem[] };
+      const clearedId = getStoredId(CLEARED_KEY);
       const visible = (items ?? []).filter(n => n.id > clearedId);
       setNotifications(visible);
 
@@ -65,22 +94,11 @@ export function NotificationCenter() {
       if (fresh.length > 0) {
         maxDeliveredId.current = newest.id;
         showToast(fresh[0]);
-        void playAdminNotificationSound();
         // Desktop notification (if the user granted permission)
-        if (supportsWebPush() && Notification.permission === "granted") {
+        if ("Notification" in window && Notification.permission === "granted") {
           for (const n of fresh.slice(0, 3)) {
             try {
-              const desktopNotification = new Notification(n.title, {
-                body: n.body,
-                icon: "/admin/admin-icon-192.png",
-                tag: `r1-notif-${n.id}`,
-              });
-              if (n.type === "approval_needed") {
-                desktopNotification.onclick = () => {
-                  window.focus();
-                  setLocation("/approvals");
-                };
-              }
+              new Notification(n.title, { body: n.body, icon: "/admin/admin-icon-192.png", tag: `r1-notif-${n.id}` });
             } catch { /* ignore */ }
           }
         }
@@ -89,87 +107,129 @@ export function NotificationCenter() {
   }, [showToast]);
 
   useEffect(() => {
-    if (!isAuthenticated) return;
+    if (!isMaster || location !== "/dashboard") return;
 
-    // Keep the foreground FCM listener alive for browsers that already have
-    // permission. Permission requests happen on the Notifications page, where
-    // the browser setup and blocked-permission guidance are shown.
-    let unsub: (() => void) | undefined;
-    const unlockSoundAfterGesture = () => {
-      if (isAdminNotificationSoundEnabled()) void unlockAdminNotificationSound();
-    };
-    document.addEventListener("pointerdown", unlockSoundAfterGesture);
-    document.addEventListener("keydown", unlockSoundAfterGesture);
-    if (supportsWebPush() && Notification.permission === "granted") {
-      try {
-        unsub = listenForegroundMessages((msg: FCMMessage) => {
-          // FCM messages also land in the server feed; polling will pick them up.
-          // Show the toast immediately for snappier UX.
-          showToast({ id: 0, title: msg.title, body: msg.body, type: msg.type, timestamp: msg.timestamp });
-        });
-      } catch { /* Firebase not configured */ }
-
-      // Reconnect an already-authorized browser after reload without showing
-      // another permission prompt.
-      initFCM()
-        .catch(() => {});
+    // Ask for browser notification permission so desktop alerts can be shown
+    if ("Notification" in window && Notification.permission === "default") {
+      Notification.requestPermission().catch(() => {});
     }
 
+    // Keep FCM push path alive for installs where Firebase keys are configured
+    try {
+      initFCM();
+    } catch { /* Firebase not configured — polling still works */ }
+    let unsub: (() => void) | undefined;
+    try {
+      unsub = listenForegroundMessages((msg: FCMMessage) => {
+        // FCM messages also land in the server feed; polling will pick them up.
+        // Show the toast immediately for snappier UX.
+        showToast({ id: 0, title: msg.title, body: msg.body, type: msg.type, timestamp: msg.timestamp });
+      });
+    } catch { /* Firebase not configured */ }
+
     poll();
-    const interval = setInterval(poll, NOTIFICATION_POLL_INTERVAL_MS);
+    const interval = setInterval(poll, POLL_MS);
     return () => {
       clearInterval(interval);
       if (unsub) unsub();
-      document.removeEventListener("pointerdown", unlockSoundAfterGesture);
-      document.removeEventListener("keydown", unlockSoundAfterGesture);
     };
-  }, [isAuthenticated, poll, showToast]);
+  }, [isMaster, location, poll, showToast]);
+
+  // Close panel on outside click
+  useEffect(() => {
+    if (!open) return;
+    const handler = (e: MouseEvent) => {
+      if (panelRef.current && !panelRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [open]);
+
+  if (!isMaster || location !== "/dashboard") return null;
 
   const unread = notifications.filter(n => n.id > lastSeenId).length;
-  useEffect(() => {
-    publishUnreadNotificationCount(unread);
-  }, [unread]);
 
-  useEffect(() => {
-    const handleRead = (event: Event) => {
-      const readThrough = Number((event as CustomEvent<number>).detail);
-      if (!Number.isFinite(readThrough) || readThrough < 0) return;
-      try {
-        localStorage.setItem(NOTIFICATION_LAST_SEEN_KEY, String(readThrough));
-      } catch {
-        // Keep the in-memory read watermark updated even if storage is unavailable.
+  const openPanel = () => {
+    setOpen(v => {
+      const next = !v;
+      if (next && notifications.length > 0) {
+        // Opening the panel marks everything as read
+        const newest = notifications[0].id;
+        localStorage.setItem(LAST_SEEN_KEY, String(newest));
+        setLastSeenId(newest);
       }
-      setLastSeenId(current => Math.max(current, readThrough));
-    };
-    window.addEventListener(ADMIN_NOTIFICATION_READ_EVENT, handleRead);
-    return () => window.removeEventListener(ADMIN_NOTIFICATION_READ_EVENT, handleRead);
-  }, []);
+      return next;
+    });
+  };
 
-  if (!isAuthenticated) return null;
+  const clearAll = () => {
+    if (notifications.length > 0) {
+      const newest = notifications[0].id;
+      localStorage.setItem(CLEARED_KEY, String(newest));
+      localStorage.setItem(LAST_SEEN_KEY, String(newest));
+      setLastSeenId(newest);
+    }
+    setNotifications([]);
+    setOpen(false);
+  };
 
   return (
     <>
+      {/* ── Bell button ─────────────────────────────────────────────────────── */}
+      <div ref={panelRef} className="fixed top-4 right-4 z-50 flex flex-col items-end gap-2">
+        <button
+          onClick={openPanel}
+          className="relative w-11 h-11 rounded-2xl neumorphic flex items-center justify-center text-foreground hover:text-primary transition-colors"
+          aria-label="Notifications"
+        >
+          <Bell className="w-5 h-5" />
+          {unread > 0 && (
+            <span className="absolute -top-1 -right-1 w-5 h-5 bg-primary text-primary-foreground text-[10px] font-black rounded-full flex items-center justify-center">
+              {unread > 9 ? "9+" : unread}
+            </span>
+          )}
+        </button>
+
+        {/* ── Dropdown panel ─────────────────────────────────────────────── */}
+        {open && (
+          <div className="w-80 neumorphic rounded-3xl p-4 space-y-2 shadow-2xl max-h-[70vh] overflow-y-auto">
+            <div className="flex justify-between items-center">
+              <h3 className="font-bold text-foreground text-sm">Notifications</h3>
+              <button
+                onClick={clearAll}
+                className="text-muted-foreground hover:text-foreground text-xs flex items-center gap-1 transition-colors"
+              >
+                <CheckCheck className="w-3.5 h-3.5" /> Clear all
+              </button>
+            </div>
+            {notifications.length === 0 ? (
+              <div className="text-center py-6">
+                <Bell className="w-8 h-8 text-muted-foreground/30 mx-auto mb-2" />
+                <p className="text-muted-foreground text-sm">No notifications yet</p>
+                <p className="text-muted-foreground/60 text-xs mt-1">Events will appear here in real time</p>
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {notifications.map(n => (
+                  <NotificationItem key={n.id} msg={n} />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
       {/* ── Foreground popup toast ─────────────────────────────────────────── */}
       {popup && (
         <div className="fixed top-16 right-4 z-50 w-72 neumorphic rounded-2xl p-4 shadow-2xl">
           <div className="flex items-start gap-2.5">
-            <span className="text-xl leading-none mt-0.5">{notificationEmoji(popup.type)}</span>
-            {popup.type === "approval_needed" ? (
-              <button
-                type="button"
-                className="min-w-0 flex-1 text-left"
-                onClick={() => { setPopup(null); setLocation("/approvals"); }}
-                aria-label="Open earn approvals"
-              >
-                <p className="font-bold text-sm text-foreground leading-tight">{popup.title}</p>
-                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{popup.body}</p>
-              </button>
-            ) : (
-              <div className="min-w-0 flex-1">
-                <p className="font-bold text-sm text-foreground leading-tight">{popup.title}</p>
-                <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{popup.body}</p>
-              </div>
-            )}
+            <span className="text-xl leading-none mt-0.5">{eventEmoji(popup.type)}</span>
+            <div className="flex-1 min-w-0">
+              <p className="font-bold text-sm text-foreground leading-tight">{popup.title}</p>
+              <p className="text-xs text-muted-foreground mt-0.5 leading-relaxed">{popup.body}</p>
+            </div>
             <button
               onClick={() => setPopup(null)}
               className="text-muted-foreground hover:text-foreground shrink-0 transition-colors"

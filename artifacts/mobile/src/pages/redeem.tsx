@@ -1,17 +1,13 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useRoute, useLocation } from 'wouter';
-import { useQuery } from '@tanstack/react-query';
 import { getStationSession, getStaffSession } from '@/lib/session';
 import { useGetCustomer, getGetCustomerQueryKey } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { RewardCarousel, type RewardCarouselItem } from '@/components/RewardCarousel';
 import { useToast } from '@/hooks/use-toast';
 import { ArrowLeft, Loader2, MessageSquare, ShieldCheck, Clock, RefreshCw } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
-import { formatPoints, truncatePoints } from '@/lib/points';
-import { cacheCustomers, getCachedCustomer, type CachedCustomer } from '@/lib/offline-store';
 
 type SmsStep = 'idle' | 'sending' | 'awaiting_code' | 'verifying' | 'done' | 'expired';
 
@@ -42,8 +38,7 @@ async function confirmRedeem(params: {
   stationId: number;
   staffId: number;
   pointsToRedeem: number;
-  idempotencyKey: string;
-}): Promise<{ newBalance: number; deduplicated?: boolean }> {
+}): Promise<{ newBalance: number }> {
   const res = await fetch(`${API_ROOT}/confirm-redeem`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -64,7 +59,6 @@ function formatCountdown(secs: number): string {
 
 const SS_KEY = (id: number) => `r1_redeem_expires_${id}`;
 
-const REDEEM_INTENT_KEY = (id: number) => `r1_redeem_intent_${id}`;
 export default function RedeemPoints() {
   const [, params] = useRoute('/redeem/:customerId');
   const [, setLocation] = useLocation();
@@ -72,15 +66,11 @@ export default function RedeemPoints() {
   const { toast } = useToast();
 
   const station = getStationSession();
-  const [showPin, setShowPin] = useState(!getStaffSession(station?.stationId));
+  const [showPin, setShowPin] = useState(!getStaffSession());
 
   const [points, setPoints] = useState('');
-  const [selectedRewardIds, setSelectedRewardIds] = useState<number[]>([]);
   const [smsStep, setSmsStep] = useState<SmsStep>('idle');
   const [smsCode, setSmsCode] = useState('');
-  const [redeemError, setRedeemError] = useState('');
-  const [redemptionPending, setRedemptionPending] = useState(false);
-  const redeemIntentRef = useRef<SavedRedeemIntent | null>(null);
 
   // Countdown timer state
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
@@ -92,70 +82,9 @@ export default function RedeemPoints() {
   const isSendingRef = useRef(false);
   const isVerifyingRef = useRef(false);
 
-  const { data: onlineCustomer } = useGetCustomer(customerId, {
+  const { data: customer } = useGetCustomer(customerId, {
     query: { enabled: !!customerId, queryKey: getGetCustomerQueryKey(customerId) },
   });
-  const [cachedCustomer, setCachedCustomer] = useState<CachedCustomer | undefined>();
-  const customer = onlineCustomer ?? cachedCustomer;
-
-  useEffect(() => {
-    if (!station || !customerId) return;
-    void getCachedCustomer(customerId, station.stationId).then(setCachedCustomer).catch(() => {});
-  }, [customerId, station?.stationId]);
-  useEffect(() => {
-    if (!onlineCustomer || !station) return;
-    void cacheCustomers([onlineCustomer as CachedCustomer], station.stationId)
-      .then(() => setCachedCustomer({ ...(onlineCustomer as CachedCustomer), stationId: station.stationId }))
-      .catch(() => {});
-  }, [onlineCustomer, station?.stationId]);
-
-  const {
-    data: activeRewards = [],
-    isLoading: rewardsLoading,
-    isError: rewardsFailed,
-    error: rewardsError,
-    refetch: refetchRewards,
-  } = useQuery<RewardCarouselItem[]>({
-    queryKey: ['mobile-active-rewards'],
-    queryFn: async ({ signal }) => {
-      const response = await fetch(`${API_ROOT}/rewards/active`, { signal });
-      if (!response.ok) throw new Error(`Request failed (${response.status})`);
-      const result: unknown = await response.json();
-      if (!Array.isArray(result)) throw new Error('The rewards response was not a list.');
-      return result as RewardCarouselItem[];
-    },
-    staleTime: 0,
-    refetchOnMount: true,
-    refetchOnWindowFocus: true,
-    retry: 1,
-  });
-
-  useEffect(() => {
-    if (selectedRewardIds.length === 0) return;
-
-    const validIds = selectedRewardIds.filter((id) => activeRewards.some((reward) => reward.id === id));
-    const total = activeRewards
-      .filter((reward) => validIds.includes(reward.id))
-      .reduce((sum, reward) => sum + Number(reward.pointsRequired), 0);
-
-    if (validIds.length !== selectedRewardIds.length) setSelectedRewardIds(validIds);
-    setPoints((current) => {
-      const next = formatPoints(truncatePoints(total));
-      return current === next ? current : next;
-    });
-  }, [activeRewards, selectedRewardIds]);
-
-  const handleRewardToggle = (reward: RewardCarouselItem) => {
-    if (codeActive || isPending) return;
-    const nextIds = selectedRewardIds.includes(reward.id)
-      ? selectedRewardIds.filter((id) => id !== reward.id)
-      : [...selectedRewardIds, reward.id];
-    setSelectedRewardIds(nextIds);
-    const total = activeRewards
-      .filter((item) => nextIds.includes(item.id))
-      .reduce((sum, item) => sum + Number(item.pointsRequired), 0);
-    setPoints(formatPoints(truncatePoints(total)));
-  };
 
   // ── Restore active session from sessionStorage on mount ─────────────────────
   useEffect(() => {
@@ -170,55 +99,6 @@ export default function RedeemPoints() {
       }
     }
   }, [customerId]);
-
-  // Keep the pending redemption intent with the SMS session so a page reload or
-  // a lost response can retry with the same server idempotency key.
-  useEffect(() => {
-    const staff = getStaffSession();
-    const rawIntent = sessionStorage.getItem(REDEEM_INTENT_KEY(customerId));
-    if (!rawIntent || !station || !staff) return;
-    try {
-      const saved = JSON.parse(rawIntent) as SavedRedeemIntent;
-      if (
-        typeof saved.key === 'string' &&
-        /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(saved.key) &&
-        Number.isFinite(saved.points) &&
-        saved.points > 0 &&
-        saved.stationId === station.stationId &&
-        saved.staffId === staff.staffId
-      ) {
-        redeemIntentRef.current = saved;
-        setPoints(formatPoints(saved.points));
-        setRedemptionPending(true);
-      } else {
-        sessionStorage.removeItem(REDEEM_INTENT_KEY(customerId));
-      }
-    } catch {
-      sessionStorage.removeItem(REDEEM_INTENT_KEY(customerId));
-    }
-  }, [customerId, station?.stationId]);
-
-  const getOrCreateRedeemIntent = (pointsToRedeem: number, staffId: number): SavedRedeemIntent => {
-    const current = redeemIntentRef.current;
-    if (
-      current &&
-      current.points === pointsToRedeem &&
-      current.stationId === station?.stationId &&
-      current.staffId === staffId
-    ) return current;
-
-    const intent: SavedRedeemIntent = {
-      key: crypto.randomUUID(),
-      points: pointsToRedeem,
-      stationId: station!.stationId,
-      staffId,
-      verificationAttempted: false,
-    };
-    redeemIntentRef.current = intent;
-    sessionStorage.setItem(REDEEM_INTENT_KEY(customerId), JSON.stringify(intent));
-    setRedemptionPending(true);
-    return intent;
-  };
 
   // ── Tick the countdown whenever expiresAt changes ───────────────────────────
   const startTimer = useCallback((ts: number) => {
@@ -251,7 +131,7 @@ export default function RedeemPoints() {
     if (isSendingRef.current) return;
     isSendingRef.current = true;
 
-    const staff = getStaffSession(station?.stationId);
+    const staff = getStaffSession();
     if (!station || !staff) { isSendingRef.current = false; setShowPin(true); return; }
 
     if (!points || isNaN(Number(points)) || Number(points) <= 0) {
@@ -259,24 +139,13 @@ export default function RedeemPoints() {
       toast({ title: 'Invalid amount', description: 'Please enter a valid points amount.', variant: 'destructive' });
       return;
     }
-    let intent: SavedRedeemIntent;
-    try {
-      intent = getOrCreateRedeemIntent(Number(points), staff.staffId);
-    } catch {
+    if (customer && Number(points) > customer.points) {
       isSendingRef.current = false;
-      setRedeemError('This redemption could not be saved on this device. No points were changed; try again after freeing browser storage.');
-      return;
-    }
-    if (!navigator.onLine) {
-      isSendingRef.current = false;
-      setRedemptionPending(true);
-      setRedeemError('This redemption is still pending. Connect to the internet to send an SMS code and verify the current server balance.');
-      toast({ title: 'Internet required', description: 'Redemptions stay pending until the SMS code is verified online.', variant: 'destructive' });
+      toast({ title: 'Insufficient points', description: `Customer only has ${customer.points} points.`, variant: 'destructive' });
       return;
     }
 
     setSmsStep('sending');
-    setRedeemError('');
     try {
       const result = await requestSmsCode(customerId);
       // Use the exact expiresAt from the server — it knows the actual expiry time.
@@ -290,9 +159,7 @@ export default function RedeemPoints() {
       });
     } catch (e) {
       setSmsStep('idle');
-      const message = e instanceof Error ? e.message : 'Could not send verification code.';
-      setRedeemError(`Redemption is still pending. ${message} No points change until the code is verified and the server accepts the current balance.`);
-      toast({ title: 'SMS Failed', description: message, variant: 'destructive' });
+      toast({ title: 'SMS Failed', description: e instanceof Error ? e.message : 'Could not send verification code.', variant: 'destructive' });
     } finally {
       isSendingRef.current = false;
     }
@@ -304,7 +171,7 @@ export default function RedeemPoints() {
     if (isVerifyingRef.current) return;
     isVerifyingRef.current = true;
 
-    const staff = getStaffSession(station?.stationId);
+    const staff = getStaffSession();
     if (!station || !staff) { isVerifyingRef.current = false; setShowPin(true); return; }
 
     if (!smsCode || smsCode.trim().length !== 4) {
@@ -314,47 +181,22 @@ export default function RedeemPoints() {
     }
 
     setSmsStep('verifying');
-    setRedeemError('');
     try {
-      const intent = getOrCreateRedeemIntent(Number(points), staff.staffId);
-      intent.verificationAttempted = true;
-      redeemIntentRef.current = intent;
-      sessionStorage.setItem(REDEEM_INTENT_KEY(customerId), JSON.stringify(intent));
       const result = await confirmRedeem({
         customerId,
         pin: smsCode.trim(),
         stationId: station.stationId,
         staffId: staff.staffId,
         pointsToRedeem: Number(points),
-        idempotencyKey: intent.key,
       });
       setSmsStep('done');
       sessionStorage.removeItem(SS_KEY(customerId));
-      sessionStorage.removeItem(REDEEM_INTENT_KEY(customerId));
-      redeemIntentRef.current = null;
-      setRedemptionPending(false);
-      setRedeemError('');
       if (timerRef.current) clearInterval(timerRef.current);
-      toast({ title: '✅ Verification Successful', description: `Points redeemed. New balance: ${formatPoints(Number(result.newBalance))} points.` });
+      toast({ title: '✅ Verification Successful', description: `Points redeemed. New balance: ${result.newBalance} points.` });
       setLocation(`/customers/${customerId}`);
     } catch (e) {
+      setSmsStep('awaiting_code');
       const raw = e instanceof Error ? e.message : 'Verification failed.';
-      const insufficient = raw.toLowerCase().includes('insufficient points');
-      if (insufficient) {
-        // The server consumed the OTP while validating the live balance.
-        // Let staff correct the amount and start a fresh SMS session.
-        setSmsStep('idle');
-        setSmsCode('');
-        setExpiresAt(null);
-        setSecsLeft(0);
-        sessionStorage.removeItem(SS_KEY(customerId));
-        if (timerRef.current) clearInterval(timerRef.current);
-      } else {
-        setSmsStep('awaiting_code');
-      }
-      setRedeemError(insufficient
-        ? 'No points were deducted. The customer’s current server balance is too low for this amount; adjust it and request a new code.'
-        : `Redemption is not confirmed yet. ${raw} Retry verification; this request will reuse its original key, and points change only after server confirmation.`);
       // Map server reason codes → user-friendly messages
       const friendlyMsg =
         raw.includes('mismatch') || raw.includes('Invalid verification')
@@ -380,14 +222,6 @@ export default function RedeemPoints() {
     setExpiresAt(null);
     setSecsLeft(0);
     sessionStorage.removeItem(SS_KEY(customerId));
-    if (redeemIntentRef.current?.verificationAttempted) {
-      setRedeemError('The previous verification may have reached the server. Keep this amount and retry with the same saved request before starting another redemption.');
-    } else {
-      sessionStorage.removeItem(REDEEM_INTENT_KEY(customerId));
-      redeemIntentRef.current = null;
-      setRedemptionPending(false);
-      setRedeemError('');
-    }
   };
 
   const isPending = smsStep === 'sending' || smsStep === 'verifying';
@@ -406,10 +240,11 @@ export default function RedeemPoints() {
         </Button>
         <h1 className="text-2xl font-bold text-foreground">Redeem Points</h1>
       </div>
+
       <div className="space-y-8 flex-1">
         <div className="neumorphic p-6 text-center rounded-3xl">
           <p className="text-sm font-semibold text-muted-foreground uppercase mb-1">Available Points</p>
-          <p className="text-4xl font-bold text-primary">{customer ? formatPoints(Number(customer.points)) : '...'}</p>
+          <p className="text-4xl font-bold text-primary">{customer?.points ?? '...'}</p>
         </div>
 
         {/* Step 1 — Points input */}
@@ -421,39 +256,15 @@ export default function RedeemPoints() {
               value={points}
               onChange={(e) => {
                 setPoints(e.target.value);
-                setSelectedRewardIds([]);
-                setRedeemError('');
                 // Only reset to idle if no active/expired code session
-                if (smsStep === 'idle') {
-                  setSmsCode('');
-                }
+                if (smsStep === 'idle') { setSmsCode(''); }
               }}
               disabled={codeActive || isPending}
-              step="any"
               className="h-20 rounded-3xl neumorphic-inset border-none bg-background px-8 text-3xl font-bold placeholder:text-muted-foreground/30 focus-visible:ring-primary text-center"
               placeholder="0"
             />
           </div>
-          <RewardCarousel
-            rewards={activeRewards}
-            selectedIds={selectedRewardIds}
-            onToggle={handleRewardToggle}
-            disabled={codeActive || isPending}
-            loading={rewardsLoading}
-            error={rewardsFailed ? (rewardsError instanceof Error ? rewardsError.message : 'Please try again.') : null}
-            onRetry={() => { void refetchRewards(); }}
-          />
         </div>
-        {redemptionPending && (
-          <p role="status" className="rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            Redemption pending. No points have been deducted. Finish SMS verification online; the server will check the current balance before confirming.
-          </p>
-        )}
-        {redeemError && (
-          <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 px-4 py-3 text-sm text-destructive">
-            {redeemError}
-          </p>
-        )}
 
         {/* Step 2 — SMS code input */}
         {(codeActive || codeExpired) && (
@@ -578,19 +389,11 @@ export default function RedeemPoints() {
       <PinPad
         open={showPin}
         onOpenChange={(open) => {
-          if (!open && !getStaffSession(station?.stationId)) setLocation(`/customers/${customerId}`);
+          if (!open && !getStaffSession()) setLocation(`/customers/${customerId}`);
           setShowPin(open);
         }}
         onSuccess={() => setShowPin(false)}
       />
     </div>
   );
-}
-
-interface SavedRedeemIntent {
-  key: string;
-  points: number;
-  stationId: number;
-  staffId: number;
-  verificationAttempted: boolean;
 }

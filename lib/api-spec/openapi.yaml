@@ -23,8 +23,6 @@ tags:
     description: Loyalty transactions
   - name: admin
     description: Admin reports and dashboard
-  - name: posts
-    description: Customer social posts, media, likes, and comments
 
 paths:
   /healthz:
@@ -39,89 +37,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
-
-  /notifications/feed:
-    get:
-      operationId: getNotificationFeed
-      tags: [admin]
-      summary: List active or archived admin notifications
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: sinceId
-          in: query
-          required: false
-          schema:
-            type: integer
-            minimum: 1
-        - name: view
-          in: query
-          required: false
-          schema:
-            type: string
-            enum: [active, deleted]
-            default: active
-      responses:
-        "200":
-          description: Notifications in the requested view
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/NotificationFeedResponse"
-        "400":
-          description: Invalid view or notification cursor
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /notifications/{notificationId}:
-    delete:
-      operationId: archiveNotification
-      tags: [admin]
-      summary: Move a notification to the deleted view
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: notificationId
-          in: path
-          required: true
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        "204":
-          description: Notification moved to deleted
-        "400":
-          description: Invalid notification ID
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "403":
-          description: Master admin access required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: Notification not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
 
   # ── Auth ────────────────────────────────────────────────────────────
   /auth/station-login:
@@ -144,37 +59,6 @@ paths:
                 $ref: "#/components/schemas/StationLoginResult"
         "401":
           description: Invalid credentials
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /auth/station-refresh:
-    post:
-      operationId: stationRefresh
-      tags: [auth]
-      summary: Rotate a station session refresh token
-      parameters:
-        - name: x-station-session-id
-          in: header
-          required: false
-          schema:
-            type: string
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/StationRefreshInput"
-      responses:
-        "200":
-          description: Refreshed station session
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/StationRefreshResult"
-        "401":
-          description: Station session expired or revoked
           content:
             application/json:
               schema:
@@ -204,50 +88,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-
-  /auth/admin-refresh:
-    post:
-      operationId: adminRefresh
-      tags: [auth]
-      summary: Rotate an admin remembered session
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AdminSessionInput"
-      responses:
-        "200":
-          description: Refreshed admin session
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminLoginResult"
-        "401":
-          description: Admin session expired or revoked
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /auth/admin-logout:
-    post:
-      operationId: adminLogout
-      tags: [auth]
-      summary: Revoke the current admin remembered session
-      requestBody:
-        required: false
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AdminSessionInput"
-      responses:
-        "200":
-          description: Session revoked
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SuccessResult"
 
   /auth/verify-pin:
     post:
@@ -719,38 +559,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/EarnPointsResponse"
-
-  /customers/{customerId}/earn/attachment-upload-ticket:
-    post:
-      operationId: requestEarnAttachmentUploadTicket
-      tags: [transactions]
-      summary: Request an upload URL for an earn-note image
-      parameters:
-        - name: customerId
-          in: path
-          required: true
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/EarnAttachmentUploadInput"
-      responses:
-        "201":
-          description: Image upload URL generated
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/EarnAttachmentUploadTicket"
-        "400":
-          description: Invalid upload details
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
+                $ref: "#/components/schemas/TransactionResult"
 
   /customers/{customerId}/redeem:
     post:
@@ -892,249 +701,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/DashboardSummary"
 
-  /admin/earn-approvals:
-    get:
-      operationId: listAdminEarnApprovals
-      tags: [admin, transactions]
-      summary: List duplicate earn approvals visible to the current admin
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: status
-          in: query
-          schema:
-            type: string
-            enum: [pending, approved, rejected, all]
-            default: pending
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 100
-      responses:
-        "200":
-          description: Approval queue and visible pending count
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminEarnApprovalListResponse"
-        "401":
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /admin/earn-approvals/{approvalId}/approve:
-    post:
-      operationId: approveAdminEarnApproval
-      tags: [admin, transactions]
-      summary: Approve a pending duplicate earn and award its points
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: approvalId
-          in: path
-          required: true
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        "200":
-          description: Earn approved and points credited
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminEarnApprovalActionResponse"
-        "401":
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "403":
-          description: Station is outside the current admin's access
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: Approval is no longer pending
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /admin/earn-approvals/{approvalId}/reject:
-    post:
-      operationId: rejectAdminEarnApproval
-      tags: [admin, transactions]
-      summary: Reject a pending duplicate earn without awarding points
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: approvalId
-          in: path
-          required: true
-          schema:
-            type: integer
-            minimum: 1
-      responses:
-        "200":
-          description: Earn rejected and retained in approval history
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminEarnApprovalActionResponse"
-        "401":
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "403":
-          description: Station is outside the current admin's access
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: Approval is no longer pending
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /admin/transactions/search:
-    get:
-      operationId: listAdminTransactions
-      tags: [admin, transactions]
-      summary: Search admin transaction history
-      description: Returns transaction details filtered by selected business dates and optional station, with pagination.
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: stationId
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-        - name: dates
-          in: query
-          description: Comma-separated Philippines business dates (YYYY-MM-DD); discontiguous dates are supported. Omit or leave empty to include all dates.
-          schema:
-            type: string
-            minLength: 0
-            maxLength: 4026
-        - name: calendarDate
-          in: query
-          description: One Philippines calendar date (YYYY-MM-DD), using midnight-to-midnight Asia/Manila time. Mutually exclusive with dates.
-          schema:
-            type: string
-            pattern: "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-        - name: type
-          in: query
-          description: Filter transactions by movement type.
-          schema:
-            type: string
-            enum: [earn, redeem]
-        - name: limit
-          in: query
-          schema:
-            type: integer
-            minimum: 1
-            maximum: 100
-            default: 50
-        - name: offset
-          in: query
-          schema:
-            type: integer
-            minimum: 0
-            default: 0
-      responses:
-        "200":
-          description: Matching transaction page and total count
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminTransactionSearchResponse"
-        "400":
-          description: Invalid search filters
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /admin/transactions/{id}:
-    patch:
-      operationId: correctAdminTransaction
-      tags: [admin, transactions]
-      summary: Correct a historical transaction and reconcile customer points
-      parameters:
-        - name: id
-          in: path
-          required: true
-          schema:
-            type: integer
-            minimum: 1
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/AdminTransactionCorrection"
-      responses:
-        "200":
-          description: Corrected transaction and reconciled customer balance
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminTransactionCorrectionResult"
-        "400":
-          description: Invalid correction
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: Authentication required
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "403":
-          description: Admin cannot access the transaction's current or destination station
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "404":
-          description: Transaction or destination station not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: The transaction's customer no longer exists
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "500":
-          description: Correction failed and all changes were rolled back
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
   /admin/stations/summary:
     get:
       operationId: getStationsSummary
@@ -1202,55 +768,6 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AnalyticsResponse"
-
-  /admin/stations/{stationId}/points-price:
-    put:
-      operationId: updateStationPointsPrice
-      tags: [admin]
-      summary: Update the station's editable points price
-      parameters:
-        - name: stationId
-          in: path
-          required: true
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PointsPriceUpdate"
-      responses:
-        "200":
-          description: Updated station points price
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/PointsPrice"
-
-  /admin/analytics/fuel-points-calendar:
-    get:
-      operationId: getAdminFuelPointsCalendar
-      tags: [admin]
-      summary: Monthly fuel-point totals and redemptions by transaction date
-      parameters:
-        - name: stationId
-          in: query
-          schema:
-            type: integer
-        - name: month
-          in: query
-          required: true
-          schema:
-            type: string
-            pattern: "^[0-9]{4}-(0[1-9]|1[0-2])$"
-      responses:
-        "200":
-          description: Per-day and monthly fuel-point totals for the selected month
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AdminFuelPointsCalendarResponse"
 
   /admin/customers/{id}/points:
     post:
@@ -1423,10 +940,6 @@ paths:
             type: integer
             minimum: 1
             maximum: 200
-        - name: search
-          in: query
-          schema:
-            type: string
       responses:
         "200":
           description: Customer name change audit records
@@ -1443,292 +956,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
-  /admin/posts:
-    get:
-      operationId: adminListPosts
-      tags: [posts]
-      summary: List customer posts for administration
-      security:
-        - bearerAuth: []
-      responses:
-        "200":
-          description: Customer posts
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SocialPost"
-    post:
-      operationId: adminCreatePost
-      tags: [posts]
-      summary: Publish a customer post or reminder
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SocialPostInput"
-      responses:
-        "201":
-          description: Published post
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SocialPost"
-        "400":
-          description: Invalid post
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /admin/posts/media:
-    post:
-      operationId: adminUploadPostMedia
-      tags: [posts]
-      summary: Request a direct upload URL for post media
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SocialPostMediaUploadInput"
-      responses:
-        "201":
-          description: Signed upload URL and media reference
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SocialPostMediaUploadResult"
-        "400":
-          description: Invalid media metadata
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "413":
-          description: Media exceeds the upload size limit
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "503":
-          description: App Storage is unavailable
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-    delete:
-      operationId: adminDeleteUnusedPostMedia
-      tags: [posts]
-      summary: Delete an uploaded file that is not attached to a post
-      security:
-        - bearerAuth: []
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SocialPostMediaDeleteInput"
-      responses:
-        "200":
-          description: Media removed
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SuccessResult"
-
-  /admin/posts/{postId}:
-    patch:
-      operationId: adminUpdatePost
-      tags: [posts]
-      summary: Update a published customer post
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: postId
-          in: path
-          required: true
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SocialPostInput"
-      responses:
-        "200":
-          description: Updated post
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SocialPost"
-        "404":
-          description: Post not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-    delete:
-      operationId: adminDeletePost
-      tags: [posts]
-      summary: Delete a post and its likes and comments
-      security:
-        - bearerAuth: []
-      parameters:
-        - name: postId
-          in: path
-          required: true
-          schema:
-            type: integer
-      responses:
-        "200":
-          description: Deleted post
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SuccessResult"
-        "404":
-          description: Post not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /public/posts:
-    get:
-      operationId: publicListPosts
-      tags: [posts]
-      summary: List recent published posts for the customer feed
-      parameters:
-        - name: visitorId
-          in: query
-          schema:
-            type: string
-            format: uuid
-      responses:
-        "200":
-          description: Customer feed
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SocialPostFeedItem"
-
-  /public/posts/{postId}/media:
-    get:
-      operationId: publicGetPostMedia
-      tags: [posts]
-      summary: Stream media attached to a published post
-      parameters:
-        - name: postId
-          in: path
-          required: true
-          schema:
-            type: integer
-      responses:
-        "200":
-          description: Post image or video
-          content:
-            application/octet-stream:
-              schema:
-                type: string
-                format: binary
-        "404":
-          description: Media not found
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /public/posts/{postId}/comments:
-    get:
-      operationId: publicListPostComments
-      tags: [posts]
-      summary: List comments on a post
-      parameters:
-        - name: postId
-          in: path
-          required: true
-          schema:
-            type: integer
-      responses:
-        "200":
-          description: Post comments
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SocialPostComment"
-    post:
-      operationId: publicCreatePostComment
-      tags: [posts]
-      summary: Add a public comment as Guest
-      parameters:
-        - name: postId
-          in: path
-          required: true
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SocialPostCommentInput"
-      responses:
-        "201":
-          description: Created comment
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SocialPostComment"
-        "429":
-          description: Comment rate limit reached
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-
-  /public/posts/{postId}/like:
-    put:
-      operationId: publicSetPostLike
-      tags: [posts]
-      summary: Set whether this browser likes a post
-      parameters:
-        - name: postId
-          in: path
-          required: true
-          schema:
-            type: integer
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SocialPostLikeInput"
-      responses:
-        "200":
-          description: Updated like state
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SocialPostLikeResult"
-
 components:
-  securitySchemes:
-    bearerAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
   schemas:
     HealthStatus:
       type: object
@@ -1736,40 +964,6 @@ components:
       properties:
         status:
           type: string
-
-    NotificationHistoryItem:
-      type: object
-      required: [id, title, body, type, timestamp]
-      properties:
-        id: { type: integer }
-        title: { type: string }
-        body: { type: string }
-        type: { type: string }
-        timestamp: { type: integer }
-        deletedAt: { type: integer }
-        approvalId: { type: integer }
-        stationId: { type: integer }
-        customerId: { type: integer }
-        transactionId: { type: integer }
-        stationName: { type: string }
-        message: { type: string }
-        imageMediaKey: { type: string }
-        customerName: { type: string }
-        pointsAdded: { type: number }
-        currentPoints: { type: number }
-        staffName: { type: string }
-        pointsState:
-          type: string
-          enum: [added, pending]
-
-    NotificationFeedResponse:
-      type: object
-      required: [items]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/NotificationHistoryItem"
 
     ErrorResponse:
       type: object
@@ -1790,34 +984,11 @@ components:
 
     StationLoginResult:
       type: object
-      required: [station, accessToken, refreshToken, sessionId]
+      required: [station, token]
       properties:
         station:
           $ref: "#/components/schemas/Station"
-        accessToken:
-          type: string
-        refreshToken:
-          type: string
-        sessionId:
-          type: integer
-        firebaseToken:
-          type: string
-
-    StationRefreshInput:
-      type: object
-      properties:
-        refreshToken:
-          type: string
-        deviceId:
-          type: string
-
-    StationRefreshResult:
-      type: object
-      required: [accessToken, refreshToken]
-      properties:
-        accessToken:
-          type: string
-        refreshToken:
+        token:
           type: string
 
     AdminLoginInput:
@@ -1831,40 +1002,10 @@ components:
 
     AdminLoginResult:
       type: object
-      required: [token, refreshToken, sessionId, isMaster, fullName, allowedStations, permissions]
+      required: [token]
       properties:
         token:
           type: string
-        refreshToken:
-          type: string
-        sessionId:
-          type: integer
-        isMaster:
-          type: boolean
-        fullName:
-          type: string
-        allowedStations:
-          type: array
-          items:
-            type: integer
-        permissions:
-          type: object
-          additionalProperties:
-            type: boolean
-
-    AdminSessionInput:
-      type: object
-      required: [refreshToken]
-      properties:
-        refreshToken:
-          type: string
-
-    SuccessResult:
-      type: object
-      required: [ok]
-      properties:
-        ok:
-          type: boolean
 
     PinVerifyInput:
       type: object
@@ -2043,101 +1184,15 @@ components:
         delta:
           type: number
 
-    AdminTransactionSearchResponse:
-      type: object
-      required: [transactions, total]
-      properties:
-        transactions:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdminTransactionSearchItem"
-        total:
-          type: integer
-          minimum: 0
-
-    AdminTransactionSearchItem:
-      type: object
-      required: [id, stationId, stationName, customerId, staffId, type, fuelType, amount, pointsEarned, balanceAfter, customerTotalPoints, createdAt, staffName, customerName, customerPhone]
-      properties:
-        id:
-          type: integer
-        stationId:
-          type: integer
-        stationName:
-          type: ["string", "null"]
-        customerId:
-          type: integer
-        staffId:
-          type: integer
-        type:
-          type: string
-          enum: [earn, redeem]
-        fuelType:
-          type: ["string", "null"]
-        amount:
-          type: ["number", "null"]
-        pointsEarned:
-          type: number
-        balanceAfter:
-          type: number
-        customerTotalPoints:
-          type: ["number", "null"]
-        createdAt:
-          type: string
-          format: date-time
-        staffName:
-          type: ["string", "null"]
-        customerName:
-          type: ["string", "null"]
-        customerPhone:
-          type: ["string", "null"]
-
-    AdminTransactionCorrection:
-      type: object
-      required: [stationId, transactionDate, fuelType, amount, pointsEarned]
-      properties:
-        stationId:
-          type: integer
-          minimum: 1
-        transactionDate:
-          type: string
-          format: date
-          description: Philippines calendar date; the server stores the transaction at noon in that timezone.
-        fuelType:
-          type: ["string", "null"]
-          enum: [unleaded, diesel, premium, null]
-        amount:
-          type: ["number", "null"]
-          minimum: 0
-        pointsEarned:
-          type: number
-          description: Signed ledger points; earn values are non-negative and redemption values are non-positive. Values are truncated to three decimal places.
-
-    AdminTransactionCorrectionResult:
-      type: object
-      required: [transactionId, customerId, pointsAdjustment, newBalance]
-      properties:
-        transactionId:
-          type: integer
-        customerId:
-          type: integer
-        pointsAdjustment:
-          type: number
-        newBalance:
-          type: number
-
     AnalyticsSummary:
       type: object
-      required: [totalSales, totalPointsIssued, totalPointsEarned, totalPointsRedeemed, newCustomers]
+      required: [totalSales, totalPointsIssued, totalPointsRedeemed, newCustomers]
       properties:
         totalSales:
           type: number
         totalPointsIssued:
           type: number
           description: Net points for the selected scope and period (earned minus all redemptions plus signed admin adjustments)
-        totalPointsEarned:
-          type: number
-          description: Gross earned points for the selected scope and period, before redemptions or admin adjustments
         totalPointsRedeemed:
           type: number
         newCustomers:
@@ -2145,7 +1200,7 @@ components:
 
     AnalyticsDataPoint:
       type: object
-      required: [period, totalSales, totalPointsIssued, totalPointsGiven, totalPointsRedeemed, newCustomers]
+      required: [period, totalSales, totalPointsIssued, totalPointsRedeemed, newCustomers]
       properties:
         period:
           type: string
@@ -2154,9 +1209,6 @@ components:
         totalPointsIssued:
           type: number
           description: Net points in the period (earned minus all redemptions plus signed admin adjustments)
-        totalPointsGiven:
-          type: number
-          description: Gross points given in the period, including earn transactions and recorded imports or positive admin adjustments, without subtracting redemptions
         totalPointsRedeemed:
           type: number
         newCustomers:
@@ -2164,42 +1216,16 @@ components:
 
     AnalyticsStationSeries:
       type: object
-      required: [stationId, stationName, data, lifetimePointsIssued, lifetimePointsRedeemed, pointsPrice]
+      required: [stationId, stationName, data]
       properties:
         stationId:
           type: integer
         stationName:
           type: string
-        lifetimePointsIssued:
-          type: number
-          description: Gross points credited to this station across all time, including recorded imports and positive admin adjustments
-        lifetimePointsRedeemed:
-          type: number
-          description: All points redeemed at this station across all time
-        pointsPrice:
-          type: number
-          description: Editable non-negative points price configured for this station
         data:
           type: array
           items:
             $ref: "#/components/schemas/AnalyticsDataPoint"
-
-    PointsPriceUpdate:
-      type: object
-      required: [pointsPrice]
-      properties:
-        pointsPrice:
-          type: number
-          minimum: 0
-
-    PointsPrice:
-      type: object
-      required: [stationId, pointsPrice]
-      properties:
-        stationId:
-          type: integer
-        pointsPrice:
-          type: number
 
     AnalyticsStationMeta:
       type: object
@@ -2229,52 +1255,6 @@ components:
           items:
             $ref: "#/components/schemas/AnalyticsStationSeries"
 
-    AdminFuelPointsCalendarDay:
-      type: object
-      required: [date, premiumPointsEarned, unleadedPointsEarned, dieselPointsEarned, pointsRedeemed, dailyTotalPoints]
-      properties:
-        date:
-          type: string
-          format: date
-        premiumPointsEarned:
-          type: number
-        unleadedPointsEarned:
-          type: number
-        dieselPointsEarned:
-          type: number
-        pointsRedeemed:
-          type: number
-        dailyTotalPoints:
-          type: number
-
-    AdminFuelPointsCalendarTotals:
-      type: object
-      required: [premiumPointsEarned, unleadedPointsEarned, dieselPointsEarned, pointsRedeemed, monthlyTotalPoints]
-      properties:
-        premiumPointsEarned:
-          type: number
-        unleadedPointsEarned:
-          type: number
-        dieselPointsEarned:
-          type: number
-        pointsRedeemed:
-          type: number
-        monthlyTotalPoints:
-          type: number
-
-    AdminFuelPointsCalendarResponse:
-      type: object
-      required: [month, days, monthlyTotals]
-      properties:
-        month:
-          type: string
-        days:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdminFuelPointsCalendarDay"
-        monthlyTotals:
-          $ref: "#/components/schemas/AdminFuelPointsCalendarTotals"
-
     # ── Transaction schemas ───────────────────────────────────────────
     EarnInput:
       type: object
@@ -2289,41 +1269,6 @@ components:
           enum: [unleaded, diesel, premium]
         amount:
           type: number
-        idempotencyKey:
-          type: string
-          format: uuid
-        message:
-          type: string
-          maxLength: 1000
-        imageMediaKey:
-          type: string
-          maxLength: 256
-
-    EarnAttachmentUploadInput:
-      type: object
-      required: [name, size, contentType]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 200
-        size:
-          type: integer
-          minimum: 1
-          maximum: 10485760
-        contentType:
-          type: string
-          enum: [image/jpeg, image/png, image/webp]
-
-    EarnAttachmentUploadTicket:
-      type: object
-      required: [mediaKey, uploadUrl]
-      properties:
-        mediaKey:
-          type: string
-        uploadUrl:
-          type: string
-          format: uri
 
     RedeemInput:
       type: object
@@ -2344,8 +1289,6 @@ components:
           type: integer
         stationId:
           type: integer
-        stationName:
-          type: ["string", "null"]
         customerId:
           type: integer
         customerName:
@@ -2382,126 +1325,10 @@ components:
         newBalance:
           type: integer
 
-    EarnPointsResponse:
-      type: object
-      required: [transaction, newBalance, pendingApproval, approvalId, pointsPending]
-      properties:
-        transaction:
-          anyOf:
-            - $ref: "#/components/schemas/Transaction"
-            - type: "null"
-        newBalance:
-          type: number
-        pendingApproval:
-          type: boolean
-        approvalId:
-          type: ["integer", "null"]
-        pointsPending:
-          type: ["number", "null"]
-
-    AdminEarnApproval:
-      type: object
-      required:
-        - id
-        - stationId
-        - stationName
-        - customerId
-        - customerName
-        - customerPhone
-        - staffId
-        - staffName
-        - fuelType
-        - amount
-        - pointsEarned
-        - status
-        - createdAt
-        - matchedTransactionId
-        - matchedApprovalId
-        - transactionId
-        - decidedAt
-        - decidedById
-        - decidedByUsername
-        - decidedByName
-        - decidedByType
-      properties:
-        id:
-          type: integer
-        stationId:
-          type: integer
-        stationName:
-          type: string
-        customerId:
-          type: integer
-        customerName:
-          type: string
-        customerPhone:
-          type: string
-        staffId:
-          type: integer
-        staffName:
-          type: string
-        fuelType:
-          type: string
-          enum: [unleaded, diesel, premium]
-        amount:
-          type: number
-        pointsEarned:
-          type: number
-        status:
-          type: string
-          enum: [pending, approved, rejected]
-        createdAt:
-          type: string
-          format: date-time
-        matchedTransactionId:
-          type: ["integer", "null"]
-        matchedApprovalId:
-          type: ["integer", "null"]
-        transactionId:
-          type: ["integer", "null"]
-        decidedAt:
-          type: ["string", "null"]
-          format: date-time
-        decidedById:
-          type: ["integer", "null"]
-        decidedByUsername:
-          type: ["string", "null"]
-        decidedByName:
-          type: ["string", "null"]
-        decidedByType:
-          type: ["string", "null"]
-          enum: [master, sub, null]
-
-    AdminEarnApprovalListResponse:
-      type: object
-      required: [items, pendingCount, total]
-      properties:
-        items:
-          type: array
-          items:
-            $ref: "#/components/schemas/AdminEarnApproval"
-        pendingCount:
-          type: integer
-        total:
-          type: integer
-
-    AdminEarnApprovalActionResponse:
-      type: object
-      required: [approval, transaction, newBalance]
-      properties:
-        approval:
-          $ref: "#/components/schemas/AdminEarnApproval"
-        transaction:
-          anyOf:
-            - $ref: "#/components/schemas/Transaction"
-            - type: "null"
-        newBalance:
-          type: number
-
     # ── Admin schemas ─────────────────────────────────────────────────
     DashboardSummary:
       type: object
-      required: [currentMonth, totalStations, totalCustomers, totalTransactionsToday, totalPointsIssued, totalPointsRedeemed, pendingEarnApprovals, transactionsByFuel, monthlySalesHistory]
+      required: [currentMonth, totalStations, totalCustomers, totalTransactionsToday, totalPointsIssued, totalPointsRedeemed, transactionsByFuel, monthlySalesHistory]
       properties:
         currentMonth:
           type: string
@@ -2514,8 +1341,6 @@ components:
         totalPointsIssued:
           type: integer
         totalPointsRedeemed:
-          type: integer
-        pendingEarnApprovals:
           type: integer
         transactionsByFuel:
           type: array
@@ -2744,166 +1569,3 @@ components:
         createdAt:
           type: string
           format: date-time
-
-    SocialPost:
-      type: object
-      required: [id, postType, content, mediaKey, mediaType, createdBy, likeCount, commentCount, createdAt, updatedAt]
-      properties:
-        id:
-          type: integer
-        postType:
-          type: string
-          enum: [post, reminder]
-        content:
-          type: string
-        mediaKey:
-          type: [string, "null"]
-        mediaType:
-          type: [string, "null"]
-          enum: [image, video, null]
-        mediaUrl:
-          type: [string, "null"]
-        createdBy:
-          type: string
-        likeCount:
-          type: integer
-        commentCount:
-          type: integer
-        createdAt:
-          type: string
-          format: date-time
-        updatedAt:
-          type: string
-          format: date-time
-
-    SocialPostFeedItem:
-      type: object
-      required: [id, postType, content, mediaType, mediaUrl, likeCount, commentCount, likedByViewer, createdAt]
-      properties:
-        id:
-          type: integer
-        postType:
-          type: string
-          enum: [post, reminder]
-        content:
-          type: string
-        mediaType:
-          type: [string, "null"]
-          enum: [image, video, null]
-        mediaUrl:
-          type: [string, "null"]
-        likeCount:
-          type: integer
-        commentCount:
-          type: integer
-        likedByViewer:
-          type: boolean
-        createdAt:
-          type: string
-          format: date-time
-
-    SocialPostInput:
-      type: object
-      required: [postType, content, mediaKey, mediaType]
-      properties:
-        postType:
-          type: string
-          enum: [post, reminder]
-        content:
-          type: string
-          maxLength: 5000
-        mediaKey:
-          type: [string, "null"]
-        mediaType:
-          type: [string, "null"]
-          enum: [image, video, null]
-
-    SocialPostMediaUploadInput:
-      type: object
-      required: [name, size, contentType]
-      properties:
-        name:
-          type: string
-          minLength: 1
-          maxLength: 255
-        size:
-          type: integer
-          minimum: 1
-          maximum: 104857600
-        contentType:
-          type: string
-          enum:
-            - image/jpeg
-            - image/png
-            - image/webp
-            - image/gif
-            - video/mp4
-            - video/webm
-            - video/quicktime
-
-    SocialPostMediaUploadResult:
-      type: object
-      required: [mediaKey, mediaType, uploadUrl]
-      properties:
-        mediaKey:
-          type: string
-        mediaType:
-          type: string
-          enum: [image, video]
-        uploadUrl:
-          type: string
-          format: uri
-
-    SocialPostMediaDeleteInput:
-      type: object
-      required: [mediaKey]
-      properties:
-        mediaKey:
-          type: string
-
-    SocialPostComment:
-      type: object
-      required: [id, postId, authorName, content, createdAt]
-      properties:
-        id:
-          type: integer
-        postId:
-          type: integer
-        authorName:
-          type: string
-        content:
-          type: string
-        createdAt:
-          type: string
-          format: date-time
-
-    SocialPostCommentInput:
-      type: object
-      required: [visitorId, content]
-      properties:
-        visitorId:
-          type: string
-          format: uuid
-        content:
-          type: string
-          minLength: 1
-          maxLength: 1000
-
-    SocialPostLikeInput:
-      type: object
-      required: [visitorId, liked]
-      properties:
-        visitorId:
-          type: string
-          format: uuid
-        liked:
-          type: boolean
-
-    SocialPostLikeResult:
-      type: object
-      required: [liked, likeCount]
-      properties:
-        liked:
-          type: boolean
-        likeCount:
-          type: integer

@@ -1,7 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Request, Response, NextFunction } from "express";
-import { and, eq, gt } from "drizzle-orm";
-import { db, stationSessionsTable } from "@workspace/db";
 import { verifyStationToken, StationTokenPayload } from "../lib/jwt";
 
 // Augment Express Request so TypeScript knows about the verified fields
@@ -24,7 +22,7 @@ declare global {
  * the station that logged in. Handlers MUST use this value for all writes and
  * MUST NOT trust any stationId supplied in the request body.
  */
-export async function requireStation(req: Request, res: Response, next: NextFunction): Promise<void> {
+export function requireStation(req: Request, res: Response, next: NextFunction): void {
   const authHeader = req.headers["authorization"];
   if (!authHeader || !authHeader.startsWith("Bearer ")) {
     res.status(401).json({ error: "Missing or malformed Authorization header" });
@@ -36,26 +34,6 @@ export async function requireStation(req: Request, res: Response, next: NextFunc
 
   if (!payload) {
     res.status(401).json({ error: "Invalid or expired station token" });
-    return;
-  }
-
-  try {
-    const [session] = await db
-      .select({ id: stationSessionsTable.id })
-      .from(stationSessionsTable)
-      .where(and(
-        eq(stationSessionsTable.id, payload.sessionId),
-        eq(stationSessionsTable.stationId, payload.stationId),
-        eq(stationSessionsTable.isRevoked, false),
-        gt(stationSessionsTable.expiresAt, new Date()),
-      ))
-      .limit(1);
-    if (!session) {
-      res.status(401).json({ error: "Station session expired or revoked" });
-      return;
-    }
-  } catch (err) {
-    next(err);
     return;
   }
 

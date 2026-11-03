@@ -8,7 +8,6 @@ import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
 import { ArrowLeft, Search, Loader2, Camera, CameraOff } from 'lucide-react';
 import { Html5Qrcode } from 'html5-qrcode';
-import { findCachedCustomerByPhone, findCachedCustomerByQr } from '@/lib/offline-store';
 
 const SCANNER_DIV_ID = 'qr-scanner-region';
 
@@ -76,49 +75,14 @@ export default function Scan() {
     if (!isMountedRef.current) return;
     setIsLoading(true);
     try {
-      const data = navigator.onLine
-        ? await findCustomerByQr(code)
-        : await findCachedCustomerByQr(code.trim(), station?.stationId ?? 0);
+      const data = await findCustomerByQr(code);
       if (data && data.id) {
-        if (!navigator.onLine) {
-          toast({
-            title: 'Cached customer',
-            description: 'This station’s saved customer record may be out of date.',
-          });
-        }
         setLocation(`/customers/${data.id}`);
-      } else if (!navigator.onLine) {
-        toast({
-          title: 'Unavailable offline',
-          description: 'This customer is not in this station’s offline cache. Connect to the internet to check.',
-          variant: 'destructive',
-        });
       } else {
         toast({ title: 'Not Found', description: 'Customer not found.', variant: 'destructive' });
       }
     } catch {
-      if (!navigator.onLine) {
-        const cached = await findCachedCustomerByQr(code.trim(), station?.stationId ?? 0).catch(() => undefined);
-        if (cached) {
-          toast({
-            title: 'Cached customer',
-            description: 'This station’s saved customer record may be out of date.',
-          });
-          setLocation(`/customers/${cached.id}`);
-        } else {
-          toast({
-            title: 'Unavailable offline',
-            description: 'This customer is not in this station’s offline cache. Connect to the internet to check.',
-            variant: 'destructive',
-          });
-        }
-      } else {
-        toast({
-          title: 'Search unavailable',
-          description: 'The customer could not be checked. Please try again.',
-          variant: 'destructive',
-        });
-      }
+      toast({ title: 'Not Found', description: 'Customer not found.', variant: 'destructive' });
     } finally {
       if (isMountedRef.current) setIsLoading(false);
     }
@@ -309,49 +273,14 @@ export default function Scan() {
     if (!phone) return;
     setIsLoading(true);
     try {
-      const data = navigator.onLine
-        ? await findCustomerByPhone(phone, { stationId: station?.stationId ?? 0 })
-        : await findCachedCustomerByPhone(phone, station?.stationId ?? 0);
+      const data = await findCustomerByPhone(phone, { stationId: station?.stationId ?? 0 });
       if (data && data.id) {
-        if (!navigator.onLine) {
-          toast({
-            title: 'Cached customer',
-            description: 'This station’s saved customer record may be out of date.',
-          });
-        }
         setLocation(`/customers/${data.id}`);
-      } else if (!navigator.onLine) {
-        toast({
-          title: 'Unavailable offline',
-          description: 'This customer is not in this station’s offline cache. Connect to the internet to check.',
-          variant: 'destructive',
-        });
       } else {
         toast({ title: 'Not Found', description: 'Customer not found.', variant: 'destructive' });
       }
     } catch {
-      if (!navigator.onLine) {
-        const cached = await findCachedCustomerByPhone(phone, station?.stationId ?? 0).catch(() => undefined);
-        if (cached) {
-          toast({
-            title: 'Cached customer',
-            description: 'This station’s saved customer record may be out of date.',
-          });
-          setLocation(`/customers/${cached.id}`);
-        } else {
-          toast({
-            title: 'Unavailable offline',
-            description: 'This customer is not in this station’s offline cache. Connect to the internet to check.',
-            variant: 'destructive',
-          });
-        }
-      } else {
-        toast({
-          title: 'Search unavailable',
-          description: 'The customer could not be checked. Please try again.',
-          variant: 'destructive',
-        });
-      }
+      toast({ title: 'Not Found', description: 'Customer not found.', variant: 'destructive' });
     } finally {
       if (isMountedRef.current) setIsLoading(false);
     }
@@ -378,12 +307,6 @@ export default function Scan() {
         </Button>
         <h1 className="text-2xl font-bold text-foreground">Find Customer</h1>
       </div>
-
-      {!navigator.onLine && (
-        <p className="mb-5 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
-          Offline searches use only customers saved on this station. Cached records may be out of date; uncached customers are unavailable until you reconnect.
-        </p>
-      )}
 
       <div className="space-y-8">
         <div className="space-y-4">

@@ -1,6 +1,6 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { eq, gte, lte, lt, sql, desc, asc, and, or, ilike, inArray, exists } from "drizzle-orm";
+import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray, exists } from "drizzle-orm";
 import {
   SHIFT_HOURS,
   businessDateRange,
@@ -9,7 +9,7 @@ import {
 } from "../lib/cutoff";
 import fs from "fs";
 import path from "path";
-import { db, stationsTable, customersTable, transactionsTable, earnApprovalsTable, staffTable, customerNameEditsTable, auditLogTable, deletedCustomersTable, stationSettingsTable } from "@workspace/db";
+import { db, stationsTable, customersTable, transactionsTable, staffTable, customerNameEditsTable, auditLogTable, deletedCustomersTable } from "@workspace/db";
 import { verifyAdminToken } from "../lib/jwt";
 import {
   AdminVerifyPasswordBody,
@@ -19,18 +19,11 @@ import {
   AdminExportCustomersQueryParams,
   ListAdminCustomerNameEditsQueryParams,
   ListAdminCustomerNameEditsResponse,
-  GetAdminFuelPointsCalendarQueryParams,
-  GetAdminFuelPointsCalendarResponse,
-  ListAdminTransactionsQueryParams,
-  ListAdminTransactionsResponse,
-  CorrectAdminTransactionBody,
-  CorrectAdminTransactionParams,
 } from "@workspace/api-zod";
 import { logger } from "../lib/logger";
-import { verifyAdminAccountPassword } from "../lib/admin-sessions";
+import { verifyMasterPassword } from "../lib/seed-admin";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import { calculateNetPoints } from "../lib/analytics-points";
-import { truncatePoints } from "../lib/points";
 
 const router = Router();
 
@@ -138,41 +131,11 @@ router.get("/admin/analytics", async (req, res) => {
   const manualAdjustmentTotal = manualAdjustments.reduce((sum, row) => sum + row.delta, 0);
   const manualByPeriod = new Map<string, number>();
   const manualByStationPeriod = new Map<string, number>();
-  const pointsGivenByPeriod = new Map<string, number>();
-  const pointsGivenByStationPeriod = new Map<string, number>();
   for (const row of manualAdjustments) {
     const period = analyticsPeriodKey(row.createdAt, gran);
     manualByPeriod.set(period, (manualByPeriod.get(period) ?? 0) + row.delta);
     const stationPeriod = `${row.stationId}:${period}`;
     manualByStationPeriod.set(stationPeriod, (manualByStationPeriod.get(stationPeriod) ?? 0) + row.delta);
-    if (row.delta > 0) {
-      pointsGivenByPeriod.set(period, (pointsGivenByPeriod.get(period) ?? 0) + row.delta);
-      pointsGivenByStationPeriod.set(stationPeriod, (pointsGivenByStationPeriod.get(stationPeriod) ?? 0) + row.delta);
-    }
-  }
-
-  const importRows = await db
-    .select({ details: auditLogTable.details, createdAt: auditLogTable.createdAt })
-    .from(auditLogTable)
-    .where(and(
-      eq(auditLogTable.action, "import_customer_points"),
-      gte(auditLogTable.createdAt, fromDate),
-      lte(auditLogTable.createdAt, toDate),
-    ));
-  for (const row of importRows) {
-    try {
-      const details = JSON.parse(row.details ?? "{}") as { stationId?: unknown; pointsAdded?: unknown };
-      const importStationId = Number(details.stationId);
-      const pointsAdded = Number(details.pointsAdded);
-      if (!Number.isInteger(importStationId) || !Number.isFinite(pointsAdded) || pointsAdded <= 0) continue;
-      if (stationId && importStationId !== stationId) continue;
-      const period = analyticsPeriodKey(row.createdAt, gran);
-      const stationPeriod = `${importStationId}:${period}`;
-      pointsGivenByPeriod.set(period, (pointsGivenByPeriod.get(period) ?? 0) + pointsAdded);
-      pointsGivenByStationPeriod.set(stationPeriod, (pointsGivenByStationPeriod.get(stationPeriod) ?? 0) + pointsAdded);
-    } catch {
-      // Ignore malformed historical import audit details.
-    }
   }
 
   // Shift timestamps into their business date before truncating so each period
@@ -190,13 +153,12 @@ router.get("/admin/analytics", async (req, res) => {
     .groupBy(periodExpr)
     .orderBy(periodExpr);
 
-  const seriesMap = new Map<string, { period: string; totalSales: number; totalPointsIssued: number; totalPointsGiven: number; totalPointsRedeemed: number; newCustomers: number }>();
+  const seriesMap = new Map<string, { period: string; totalSales: number; totalPointsIssued: number; totalPointsRedeemed: number; newCustomers: number }>();
   for (const r of txnSeries) {
     const key = normPeriod(r.period);
     seriesMap.set(key, {
       period: key,
       totalSales: Number(r.totalSales),
-      totalPointsGiven: truncatePoints(Number(r.totalPointsEarned) + (pointsGivenByPeriod.get(key) ?? 0)),
       totalPointsIssued: calculateNetPoints(
         Number(r.totalPointsEarned),
         Number(r.allPointsRedeemed),
@@ -206,14 +168,9 @@ router.get("/admin/analytics", async (req, res) => {
       newCustomers: 0,
     });
   }
-  for (const [key, pointsGiven] of pointsGivenByPeriod) {
-    if (!seriesMap.has(key)) {
-      seriesMap.set(key, { period: key, totalSales: 0, totalPointsIssued: 0, totalPointsGiven: truncatePoints(pointsGiven), totalPointsRedeemed: 0, newCustomers: 0 });
-    }
-  }
   for (const [key, delta] of manualByPeriod) {
     if (!seriesMap.has(key)) {
-      seriesMap.set(key, { period: key, totalSales: 0, totalPointsIssued: delta, totalPointsGiven: truncatePoints(pointsGivenByPeriod.get(key) ?? 0), totalPointsRedeemed: 0, newCustomers: 0 });
+      seriesMap.set(key, { period: key, totalSales: 0, totalPointsIssued: delta, totalPointsRedeemed: 0, newCustomers: 0 });
     }
   }
   const customerAnchor = seriesMap.keys().next().value ?? analyticsPeriodKey(fromDate, gran);
@@ -221,7 +178,6 @@ router.get("/admin/analytics", async (req, res) => {
     period: customerAnchor,
     totalSales: 0,
     totalPointsIssued: 0,
-    totalPointsGiven: 0,
     totalPointsRedeemed: 0,
     newCustomers: 0,
   };
@@ -231,71 +187,8 @@ router.get("/admin/analytics", async (req, res) => {
 
   const stationList = await db.select({ id: stationsTable.id, name: stationsTable.name }).from(stationsTable).orderBy(asc(stationsTable.name));
 
-  let stationSeries: {
-    stationId: number;
-    stationName: string;
-    lifetimePointsIssued: number;
-    lifetimePointsRedeemed: number;
-    pointsPrice: number;
-    data: typeof series;
-  }[] = [];
+  let stationSeries: { stationId: number; stationName: string; data: typeof series }[] = [];
   if (!stationId) {
-    const pointsPrices = await db.select({
-      stationId: stationSettingsTable.stationId,
-      pointsPrice: stationSettingsTable.pointsPrice,
-    }).from(stationSettingsTable);
-    const pointsPriceByStation = new Map(pointsPrices.map(setting => [setting.stationId, Number(setting.pointsPrice)]));
-
-    const lifetimeEarnRows = await db
-      .select({
-        stationId: transactionsTable.stationId,
-        points: sql<number>`COALESCE(SUM(${transactionsTable.pointsEarned}), 0)`,
-      })
-      .from(transactionsTable)
-      .where(eq(transactionsTable.type, "earn"))
-      .groupBy(transactionsTable.stationId);
-    const lifetimePointsByStation = new Map<number, number>();
-    for (const row of lifetimeEarnRows) {
-      lifetimePointsByStation.set(row.stationId, Number(row.points) || 0);
-    }
-
-    const lifetimeRedeemRows = await db
-      .select({
-        stationId: transactionsTable.stationId,
-        points: sql<number>`COALESCE(SUM(ABS(${transactionsTable.pointsEarned})), 0)`,
-      })
-      .from(transactionsTable)
-      .where(eq(transactionsTable.type, "redeem"))
-      .groupBy(transactionsTable.stationId);
-    const lifetimePointsRedeemedByStation = new Map(
-      lifetimeRedeemRows.map(row => [row.stationId, Number(row.points) || 0]),
-    );
-
-    const lifetimePointEvents = await db
-      .select({ action: auditLogTable.action, details: auditLogTable.details })
-      .from(auditLogTable)
-      .where(inArray(auditLogTable.action, ["import_customer_points", "adjust_customer_points"]));
-    for (const event of lifetimePointEvents) {
-      try {
-        const details = JSON.parse(event.details ?? "{}") as {
-          stationId?: unknown;
-          pointsAdded?: unknown;
-          delta?: unknown;
-        };
-        const eventStationId = Number(details.stationId);
-        const amount = event.action === "import_customer_points"
-          ? Number(details.pointsAdded)
-          : Math.max(0, Number(details.delta));
-        if (!Number.isInteger(eventStationId) || !Number.isFinite(amount) || amount <= 0) continue;
-        lifetimePointsByStation.set(
-          eventStationId,
-          (lifetimePointsByStation.get(eventStationId) ?? 0) + amount,
-        );
-      } catch {
-        // Ignore malformed historical audit details.
-      }
-    }
-
     const stTxnPeriod = sql`DATE_TRUNC(${granLiteral}, ${transactionsTable.createdAt} + ${shiftInterval})`;
     const stTxn = await db.select({
       stationId: transactionsTable.stationId,
@@ -316,7 +209,7 @@ router.get("/admin/analytics", async (req, res) => {
       .groupBy(customersTable.stationId)
       .orderBy(customersTable.stationId);
 
-    const stDataMap = new Map<number, Map<string, { period: string; totalSales: number; totalPointsIssued: number; totalPointsGiven: number; totalPointsRedeemed: number; newCustomers: number }>>();
+    const stDataMap = new Map<number, Map<string, { period: string; totalSales: number; totalPointsIssued: number; totalPointsRedeemed: number; newCustomers: number }>>();
     for (const r of stTxn) {
       const key = normPeriod(r.period);
       if (!stDataMap.has(r.stationId)) stDataMap.set(r.stationId, new Map());
@@ -324,7 +217,6 @@ router.get("/admin/analytics", async (req, res) => {
         period: key,
         totalSales: Number(r.totalSales),
         totalPointsIssued: calculateNetPoints(Number(r.totalPointsEarned), Number(r.allPointsRedeemed)),
-        totalPointsGiven: truncatePoints(Number(r.totalPointsEarned)),
         totalPointsRedeemed: Number(r.totalPointsRedeemed),
         newCustomers: 0,
       });
@@ -336,27 +228,8 @@ router.get("/admin/analytics", async (req, res) => {
       const adjustmentStationId = Number(adjustmentStationIdText);
       if (!stDataMap.has(adjustmentStationId)) stDataMap.set(adjustmentStationId, new Map());
       const existing = stDataMap.get(adjustmentStationId)!.get(period);
-      if (existing) {
-        existing.totalPointsIssued = truncatePoints(existing.totalPointsIssued + delta);
-        if (delta > 0) existing.totalPointsGiven = truncatePoints(existing.totalPointsGiven + delta);
-      } else {
-        stDataMap.get(adjustmentStationId)!.set(period, { period, totalSales: 0, totalPointsIssued: truncatePoints(delta), totalPointsGiven: Math.max(0, truncatePoints(delta)), totalPointsRedeemed: 0, newCustomers: 0 });
-      }
-    }
-    for (const [stationPeriod, pointsGiven] of pointsGivenByStationPeriod) {
-      const separatorIndex = stationPeriod.indexOf(":");
-      const importStationId = Number(stationPeriod.slice(0, separatorIndex));
-      const period = stationPeriod.slice(separatorIndex + 1);
-      if (!stDataMap.has(importStationId)) stDataMap.set(importStationId, new Map());
-      const existing = stDataMap.get(importStationId)!.get(period);
-      if (existing) {
-        // Positive admin adjustments were already included above; add imports only.
-        const positiveAdjustment = manualByStationPeriod.get(stationPeriod) ?? 0;
-        const importedPoints = Math.max(0, pointsGiven - Math.max(0, positiveAdjustment));
-        existing.totalPointsGiven = truncatePoints(existing.totalPointsGiven + importedPoints);
-      } else {
-        stDataMap.get(importStationId)!.set(period, { period, totalSales: 0, totalPointsIssued: 0, totalPointsGiven: truncatePoints(pointsGiven), totalPointsRedeemed: 0, newCustomers: 0 });
-      }
+      if (existing) existing.totalPointsIssued += delta;
+      else stDataMap.get(adjustmentStationId)!.set(period, { period, totalSales: 0, totalPointsIssued: delta, totalPointsRedeemed: 0, newCustomers: 0 });
     }
     for (const r of stCust) {
       if (!stDataMap.has(r.stationId)) stDataMap.set(r.stationId, new Map());
@@ -364,15 +237,12 @@ router.get("/admin/analytics", async (req, res) => {
       const key = stationData.keys().next().value ?? analyticsPeriodKey(fromDate, gran);
       const existing = stationData.get(key);
       if (existing) existing.newCustomers = Number(r.newCustomers);
-      else stationData.set(key, { period: key, totalSales: 0, totalPointsIssued: 0, totalPointsGiven: 0, totalPointsRedeemed: 0, newCustomers: Number(r.newCustomers) });
+      else stationData.set(key, { period: key, totalSales: 0, totalPointsIssued: 0, totalPointsRedeemed: 0, newCustomers: Number(r.newCustomers) });
     }
 
     stationSeries = stationList.map(st => ({
       stationId: st.id,
       stationName: st.name,
-      lifetimePointsIssued: truncatePoints(lifetimePointsByStation.get(st.id) ?? 0),
-      lifetimePointsRedeemed: truncatePoints(lifetimePointsRedeemedByStation.get(st.id) ?? 0),
-      pointsPrice: pointsPriceByStation.get(st.id) ?? 0,
       data: [...(stDataMap.get(st.id)?.values() ?? [])].sort((a, b) => a.period.localeCompare(b.period)),
     }));
   }
@@ -385,7 +255,6 @@ router.get("/admin/analytics", async (req, res) => {
         Number(txnSum?.allPointsRedeemed ?? 0),
         manualAdjustmentTotal,
       ),
-      totalPointsEarned: truncatePoints(Number(txnSum?.totalPointsEarned ?? 0)),
       totalPointsRedeemed: Number(txnSum?.totalPointsRedeemed ?? 0),
       newCustomers: Number(custSum?.newCustomers ?? 0),
     },
@@ -393,110 +262,6 @@ router.get("/admin/analytics", async (req, res) => {
     stationList,
     stationSeries,
   });
-});
-
-router.get("/admin/analytics/fuel-points-calendar", requireAdminAuth, async (req, res): Promise<void> => {
-  const parsedQuery = GetAdminFuelPointsCalendarQueryParams.safeParse(req.query);
-  if (!parsedQuery.success) {
-    res.status(400).json({ error: "Provide a valid month in YYYY-MM format and an optional stationId" });
-    return;
-  }
-
-  const { month: monthValue, stationId } = parsedQuery.data;
-  const monthMatch = /^(\d{4})-(0[1-9]|1[0-2])$/.exec(monthValue);
-  if (!monthMatch) {
-    res.status(400).json({ error: "month must use YYYY-MM format" });
-    return;
-  }
-  const year = Number(monthMatch[1]);
-  const monthNumber = Number(monthMatch[2]);
-  if (year < 1900 || year > 9998) {
-    res.status(400).json({ error: "month year is outside the supported range" });
-    return;
-  }
-
-  if (stationId !== undefined && (!Number.isInteger(stationId) || stationId <= 0)) {
-    res.status(400).json({ error: "stationId must be a positive integer" });
-    return;
-  }
-
-  const allowedStations = req.admin?.allowedStations ?? [];
-  const isScopedAdmin = req.admin?.accountType !== "master" && allowedStations.length > 0;
-  if (isScopedAdmin && stationId !== undefined && !allowedStations.includes(stationId)) {
-    res.status(403).json({ error: "This admin account cannot access the selected station" });
-    return;
-  }
-
-  // These reports use the actual Philippines calendar month, not the 1 PM
-  // business-day cutoff used by the other Analytics filters.
-  const monthStart = new Date(Date.UTC(year, monthNumber - 1, 1) - 8 * 3_600_000);
-  const nextMonthStart = new Date(Date.UTC(year, monthNumber, 1) - 8 * 3_600_000);
-  const localCalendarDate = sql<string>`to_char(${transactionsTable.createdAt} + interval '8 hours', 'YYYY-MM-DD')`;
-  const conditions = [
-    gte(transactionsTable.createdAt, monthStart),
-    lt(transactionsTable.createdAt, nextMonthStart),
-    ...(stationId !== undefined ? [eq(transactionsTable.stationId, stationId)] : []),
-    ...(isScopedAdmin ? [inArray(transactionsTable.stationId, allowedStations)] : []),
-  ];
-
-  const rows = await db
-    .select({
-      date: localCalendarDate,
-      premiumPointsEarned: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'earn' AND ${transactionsTable.fuelType} = 'premium' THEN TRUNC(${transactionsTable.pointsEarned}::numeric, 3) ELSE 0 END), 0)`,
-      unleadedPointsEarned: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'earn' AND ${transactionsTable.fuelType} = 'unleaded' THEN TRUNC(${transactionsTable.pointsEarned}::numeric, 3) ELSE 0 END), 0)`,
-      dieselPointsEarned: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'earn' AND ${transactionsTable.fuelType} = 'diesel' THEN TRUNC(${transactionsTable.pointsEarned}::numeric, 3) ELSE 0 END), 0)`,
-      pointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'redeem' THEN ABS(TRUNC(${transactionsTable.pointsEarned}::numeric, 3)) ELSE 0 END), 0)`,
-    })
-    .from(transactionsTable)
-    .where(and(...conditions))
-    .groupBy(localCalendarDate)
-    .orderBy(localCalendarDate);
-
-  const byDate = new Map(rows.map(row => [row.date, row]));
-  const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
-  const monthlyTotals = {
-    premiumPointsEarned: 0,
-    unleadedPointsEarned: 0,
-    dieselPointsEarned: 0,
-    pointsRedeemed: 0,
-    monthlyTotalPoints: 0,
-  };
-
-  const days = Array.from({ length: daysInMonth }, (_, index) => {
-    const date = `${monthValue}-${String(index + 1).padStart(2, "0")}`;
-    const row = byDate.get(date);
-    const premiumPointsEarned = truncatePoints(Number(row?.premiumPointsEarned ?? 0));
-    const unleadedPointsEarned = truncatePoints(Number(row?.unleadedPointsEarned ?? 0));
-    const dieselPointsEarned = truncatePoints(Number(row?.dieselPointsEarned ?? 0));
-    const pointsRedeemed = truncatePoints(Number(row?.pointsRedeemed ?? 0));
-    const dailyTotalPoints = truncatePoints(
-      premiumPointsEarned + unleadedPointsEarned + dieselPointsEarned,
-    );
-
-    monthlyTotals.premiumPointsEarned = truncatePoints(monthlyTotals.premiumPointsEarned + premiumPointsEarned);
-    monthlyTotals.unleadedPointsEarned = truncatePoints(monthlyTotals.unleadedPointsEarned + unleadedPointsEarned);
-    monthlyTotals.dieselPointsEarned = truncatePoints(monthlyTotals.dieselPointsEarned + dieselPointsEarned);
-    monthlyTotals.pointsRedeemed = truncatePoints(monthlyTotals.pointsRedeemed + pointsRedeemed);
-    monthlyTotals.monthlyTotalPoints = truncatePoints(
-      monthlyTotals.monthlyTotalPoints + dailyTotalPoints,
-    );
-
-    return {
-      date,
-      premiumPointsEarned,
-      unleadedPointsEarned,
-      dieselPointsEarned,
-      pointsRedeemed,
-      dailyTotalPoints,
-    };
-  });
-
-  const responseBody = { month: monthValue, days, monthlyTotals };
-  const parsedResponse = GetAdminFuelPointsCalendarResponse.safeParse(responseBody);
-  if (!parsedResponse.success) {
-    throw new Error("Fuel points calendar response did not match the API schema");
-  }
-  res.json(responseBody);
 });
 
 // ── Mobile-web redemption drill-down ──────────────────────────────────────────
@@ -598,30 +363,13 @@ router.get("/admin/redemptions", requireAdminAuth, async (req, res) => {
   }
 });
 
-router.get("/admin/dashboard", requireAdminAuth, async (req, res) => {
+router.get("/admin/dashboard", requireAdminAuth, async (_req, res) => {
   // "Today" = current PH business day (starts at 13:00 PST yesterday)
   const todayStart = currentBusinessDayStart();
 
   const [totalStationsRow] = await db.select({ count: sql<number>`count(*)::int` }).from(stationsTable);
   const [totalCustomersRow] = await db.select({ count: sql<number>`count(*)::int` }).from(customersTable);
   const [txTodayRow] = await db.select({ count: sql<number>`count(*)::int` }).from(transactionsTable).where(gte(transactionsTable.createdAt, todayStart));
-  let pendingEarnApprovals = 0;
-  if (req.admin?.accountType === "master") {
-    const [row] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(earnApprovalsTable)
-      .where(eq(earnApprovalsTable.status, "pending"));
-    pendingEarnApprovals = row?.count ?? 0;
-  } else if (req.admin?.allowedStations.length) {
-    const [row] = await db
-      .select({ count: sql<number>`count(*)::int` })
-      .from(earnApprovalsTable)
-      .where(and(
-        eq(earnApprovalsTable.status, "pending"),
-        inArray(earnApprovalsTable.stationId, req.admin.allowedStations),
-      ));
-    pendingEarnApprovals = row?.count ?? 0;
-  }
 
   const pointsRows = await db.select({
     type: transactionsTable.type,
@@ -759,7 +507,6 @@ router.get("/admin/dashboard", requireAdminAuth, async (req, res) => {
     totalTransactionsToday: txTodayRow?.count ?? 0,
     totalPointsIssued,
     totalPointsRedeemed,
-    pendingEarnApprovals,
     transactionsByFuel: fuelStats.map(r => ({
       fuelType: r.fuelType ?? "unknown",
       count: r.count,
@@ -839,112 +586,7 @@ router.get("/admin/fuel-stats", async (req, res) => {
   return res.json(result);
 });
 
-// ── Paginated transaction search ─────────────────────────────────────────────
-router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Promise<void> => {
-  const parsedQuery = ListAdminTransactionsQueryParams.safeParse(req.query);
-  if (!parsedQuery.success) {
-    res.status(400).json({ error: "Invalid transaction search filters" });
-    return;
-  }
-
-  const { stationId, dates: datesParam, calendarDate, type, limit, offset } = parsedQuery.data;
-  const requestedDates = datesParam?.trim()
-    ? [...new Set(datesParam.split(",").map(date => date.trim()))].sort()
-    : [];
-  const validDate = (date: string) => {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
-    const parsed = new Date(`${date}T00:00:00.000Z`);
-    return Number.isFinite(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
-  };
-  if (
-    requestedDates.length > 366 ||
-    requestedDates.some(date => !validDate(date))
-  ) {
-    res.status(400).json({ error: "Choose up to 366 valid business dates" });
-    return;
-  }
-  if (calendarDate && requestedDates.length > 0) {
-    res.status(400).json({ error: "Use either calendarDate or dates, not both" });
-    return;
-  }
-  if (calendarDate && !validDate(calendarDate)) {
-    res.status(400).json({ error: "Choose a valid Philippines calendar date" });
-    return;
-  }
-
-  const allowedStations = req.admin?.allowedStations ?? [];
-  const conditions = [];
-  if (calendarDate) {
-    const dayStart = new Date(`${calendarDate}T00:00:00+08:00`);
-    const nextDayStart = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-    conditions.push(
-      gte(transactionsTable.createdAt, dayStart),
-      lt(transactionsTable.createdAt, nextDayStart),
-    );
-  }
-  if (requestedDates.length > 0) {
-    const dateIntervals = requestedDates.map(date => businessDayBounds(date));
-    const mergedIntervals: { start: Date; end: Date }[] = [];
-    for (const interval of dateIntervals) {
-      const previous = mergedIntervals[mergedIntervals.length - 1];
-      if (previous && previous.end.getTime() + 1 === interval.start.getTime()) {
-        previous.end = interval.end;
-      } else {
-        mergedIntervals.push({ ...interval });
-      }
-    }
-    const dateConditions = mergedIntervals.map(({ start, end }) =>
-      and(gte(transactionsTable.createdAt, start), lte(transactionsTable.createdAt, end))
-    );
-    conditions.push(or(...dateConditions)!);
-  }
-  if (stationId !== undefined) conditions.push(eq(transactionsTable.stationId, stationId));
-  if (type !== undefined) conditions.push(eq(transactionsTable.type, type));
-  const where = and(...conditions);
-  const transactionOrder = calendarDate
-    ? [desc(sql`ABS(${transactionsTable.pointsEarned})`), desc(transactionsTable.createdAt)]
-    : [desc(transactionsTable.createdAt)];
-
-  const [rows, countRows] = await Promise.all([
-    db
-      .select({
-        id: transactionsTable.id,
-        stationId: transactionsTable.stationId,
-        stationName: stationsTable.name,
-        customerId: transactionsTable.customerId,
-        staffId: transactionsTable.staffId,
-        type: transactionsTable.type,
-        fuelType: transactionsTable.fuelType,
-        amount: transactionsTable.amount,
-        pointsEarned: transactionsTable.pointsEarned,
-        balanceAfter: transactionsTable.balanceAfter,
-        createdAt: transactionsTable.createdAt,
-        staffName: staffTable.fullName,
-        customerName: customersTable.fullName,
-        customerPhone: customersTable.phone,
-        customerTotalPoints: customersTable.points,
-      })
-      .from(transactionsTable)
-      .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))
-      .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
-      .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
-      .where(where)
-      .orderBy(...transactionOrder)
-      .limit(limit)
-      .offset(offset),
-    db
-      .select({ total: sql<number>`count(*)::int` })
-      .from(transactionsTable)
-      .where(where),
-  ]);
-
-  res.json(ListAdminTransactionsResponse.parse({
-    transactions: rows,
-    total: Number(countRows[0]?.total ?? 0),
-  }));
-});
-
-// ── Filterable transaction feed (legacy dashboard data helper) ────────────────
+// ── Filterable transaction feed (dashboard Live Feed) ────────────────────────
 // GET /admin/transactions?stationId=&dateFrom=YYYY-MM-DD&dateTo=YYYY-MM-DD&limit=50
 router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
   const { stationId: stationIdStr, dateFrom, dateTo, limit: limitStr } = req.query as {
@@ -959,10 +601,6 @@ router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
 
   const conditions: ReturnType<typeof eq>[] = [];
   if (stationId && !isNaN(stationId)) conditions.push(eq(transactionsTable.stationId, stationId));
-  const allowedStations = req.admin?.allowedStations ?? [];
-  if (req.admin?.accountType !== "master" && allowedStations.length > 0) {
-    conditions.push(inArray(transactionsTable.stationId, allowedStations));
-  }
   // Date strings are treated as PH business-day calendar dates, not midnight UTC.
   if (dateFrom) {
     conditions.push(gte(transactionsTable.createdAt, businessDayBounds(dateFrom).start) as any);
@@ -999,213 +637,6 @@ router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
   return res.json(rows);
 });
 
-// ── Audited historical transaction correction ────────────────────────────────
-router.patch("/admin/transactions/:id", requireAdminAuth, async (req, res): Promise<void> => {
-  const parsedParams = CorrectAdminTransactionParams.safeParse(req.params);
-  if (!parsedParams.success) {
-    res.status(400).json({ error: "A valid transaction ID is required" });
-    return;
-  }
-  const parsedBody = CorrectAdminTransactionBody.safeParse(req.body);
-  if (!parsedBody.success) {
-    res.status(400).json({ error: parsedBody.error.message });
-    return;
-  }
-
-  const { id: transactionId } = parsedParams.data;
-  const { stationId, fuelType, amount } = parsedBody.data;
-  const normalizedPoints = truncatePoints(parsedBody.data.pointsEarned);
-  const requestedDate = typeof req.body?.transactionDate === "string"
-    ? req.body.transactionDate
-    : parsedBody.data.transactionDate.toISOString().slice(0, 10);
-  const dateMatch = /^(\d{4})-(\d{2})-(\d{2})$/.exec(requestedDate);
-  if (!dateMatch) {
-    res.status(400).json({ error: "Transaction date must use YYYY-MM-DD" });
-    return;
-  }
-  const year = Number(dateMatch[1]);
-  const month = Number(dateMatch[2]);
-  const day = Number(dateMatch[3]);
-  const dateCheck = new Date(Date.UTC(year, month - 1, day));
-  if (
-    year < 1900 ||
-    dateCheck.getUTCFullYear() !== year ||
-    dateCheck.getUTCMonth() !== month - 1 ||
-    dateCheck.getUTCDate() !== day
-  ) {
-    res.status(400).json({ error: "Transaction date is not a valid calendar date" });
-    return;
-  }
-  // Analytics calendar dates are Philippines calendar dates; store edits at noon
-  // in that timezone so timezone conversions cannot move them to an adjacent day.
-  const correctedDate = new Date(`${requestedDate}T12:00:00+08:00`);
-  if (!Number.isFinite(correctedDate.getTime())) {
-    res.status(400).json({ error: "Transaction date is invalid" });
-    return;
-  }
-  if (!Number.isFinite(normalizedPoints)) {
-    res.status(400).json({ error: "Points must be finite after three-decimal truncation" });
-    return;
-  }
-
-  const allowedStations = req.admin?.allowedStations ?? [];
-  const isScopedAdmin = req.admin?.accountType !== "master" && allowedStations.length > 0;
-  if (isScopedAdmin && !allowedStations.includes(stationId)) {
-    res.status(403).json({ error: "This admin account cannot access the destination station" });
-    return;
-  }
-
-  try {
-    const result = await db.transaction(async (tx) => {
-      // Lock the ledger row first, matching the delete flow's lock order so a
-      // simultaneous correction and deletion cannot apply a stale point delta.
-      const [transactionRow] = await tx
-        .select()
-        .from(transactionsTable)
-        .where(eq(transactionsTable.id, transactionId))
-        .for("update")
-        .limit(1);
-
-      if (!transactionRow) return { kind: "not_found" as const };
-      if (
-        isScopedAdmin &&
-        (!allowedStations.includes(transactionRow.stationId) ||
-          !allowedStations.includes(stationId))
-      ) {
-        return { kind: "forbidden" as const };
-      }
-
-      const [destinationStation] = await tx
-        .select({ id: stationsTable.id })
-        .from(stationsTable)
-        .where(eq(stationsTable.id, stationId))
-        .limit(1);
-      if (!destinationStation) return { kind: "station_not_found" as const };
-
-      if (transactionRow.type === "earn") {
-        if ((amount !== null && amount < 0) || normalizedPoints < 0) {
-          return { kind: "invalid_earn" as const };
-        }
-      } else if (normalizedPoints > 0) {
-        return { kind: "invalid_redeem" as const };
-      }
-      const correctedFuelType = transactionRow.type === "earn" ? fuelType : transactionRow.fuelType;
-      const correctedAmount = transactionRow.type === "earn" ? amount : transactionRow.amount;
-
-      const [customer] = await tx
-        .select({
-          id: customersTable.id,
-          fullName: customersTable.fullName,
-          points: customersTable.points,
-        })
-        .from(customersTable)
-        .where(eq(customersTable.id, transactionRow.customerId))
-        .for("update")
-        .limit(1);
-      if (!customer) return { kind: "customer_not_found" as const };
-
-      const oldPoints = truncatePoints(Number(transactionRow.pointsEarned));
-      const pointsAdjustment =
-        (Math.trunc(normalizedPoints * 1000) - Math.trunc(oldPoints * 1000)) / 1000;
-      const [updatedCustomer] = await tx
-        .update(customersTable)
-        .set({
-          points: sql`trunc((${customersTable.points} + ${pointsAdjustment})::numeric, 3)::real`,
-          lastUpdatedDate: new Date(),
-        })
-        .where(eq(customersTable.id, customer.id))
-        .returning({ points: customersTable.points });
-      if (!updatedCustomer) throw new Error("Customer point balance could not be updated");
-
-      const [correctedTransaction] = await tx
-        .update(transactionsTable)
-        .set({
-          stationId,
-          createdAt: correctedDate,
-          fuelType: correctedFuelType,
-          amount: correctedAmount,
-          pointsEarned: normalizedPoints,
-        })
-        .where(eq(transactionsTable.id, transactionRow.id))
-        .returning();
-      if (!correctedTransaction) throw new Error("Transaction could not be updated");
-
-      await tx.insert(auditLogTable).values({
-        accountId: req.admin!.adminId,
-        accountUsername: req.admin!.username,
-        action: "correct_transaction",
-        entityType: "transaction",
-        entityIds: JSON.stringify([transactionRow.id]),
-        details: JSON.stringify({
-          customerId: customer.id,
-          customerName: customer.fullName,
-          before: {
-            stationId: transactionRow.stationId,
-            fuelType: transactionRow.fuelType,
-            amount: transactionRow.amount,
-            pointsEarned: transactionRow.pointsEarned,
-            createdAt: transactionRow.createdAt,
-            balanceAfter: transactionRow.balanceAfter,
-          },
-          after: {
-            stationId: correctedTransaction.stationId,
-            fuelType: correctedTransaction.fuelType,
-            amount: correctedTransaction.amount,
-            pointsEarned: correctedTransaction.pointsEarned,
-            createdAt: correctedTransaction.createdAt,
-            balanceAfter: correctedTransaction.balanceAfter,
-          },
-          pointsAdjustment,
-          previousBalance: customer.points,
-          newBalance: updatedCustomer.points,
-        }),
-      });
-
-      return {
-        kind: "corrected" as const,
-        customerId: customer.id,
-        pointsAdjustment,
-        newBalance: updatedCustomer.points,
-      };
-    });
-
-    if (result.kind === "not_found") {
-      res.status(404).json({ error: "Transaction not found" });
-      return;
-    }
-    if (result.kind === "forbidden") {
-      res.status(403).json({ error: "This admin account cannot access the transaction's current or destination station" });
-      return;
-    }
-    if (result.kind === "station_not_found") {
-      res.status(404).json({ error: "Destination station not found" });
-      return;
-    }
-    if (result.kind === "customer_not_found") {
-      res.status(409).json({ error: "The transaction's customer no longer exists" });
-      return;
-    }
-    if (result.kind === "invalid_earn") {
-      res.status(400).json({ error: "Earn transaction amount and points cannot be negative" });
-      return;
-    }
-    if (result.kind === "invalid_redeem") {
-      res.status(400).json({ error: "Redemption points cannot be positive" });
-      return;
-    }
-
-    res.json({
-      transactionId,
-      customerId: result.customerId,
-      pointsAdjustment: result.pointsAdjustment,
-      newBalance: result.newBalance,
-    });
-  } catch (error) {
-    logger.error({ err: error, transactionId }, "Failed to correct transaction");
-    res.status(500).json({ error: "Transaction could not be corrected. No changes were made." });
-  }
-});
-
 // ── Authenticated customer transaction history ──────────────────────────────
 router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async (req, res) => {
   const customerId = Number(req.params.customerId);
@@ -1214,12 +645,18 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
   }
 
   const conditions = [eq(transactionsTable.customerId, customerId)];
+  if (req.admin?.accountType !== "master") {
+    const allowedStations = req.admin?.allowedStations ?? [];
+    if (allowedStations.length === 0) {
+      return res.json([]);
+    }
+    conditions.push(inArray(transactionsTable.stationId, allowedStations));
+  }
 
   const rows = await db
     .select({
       id: transactionsTable.id,
       stationId: transactionsTable.stationId,
-      stationName: stationsTable.name,
       customerId: transactionsTable.customerId,
       staffId: transactionsTable.staffId,
       type: transactionsTable.type,
@@ -1232,7 +669,6 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
     })
     .from(transactionsTable)
     .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
-    .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))
     .where(and(...conditions))
     .orderBy(desc(transactionsTable.createdAt));
 
@@ -1242,7 +678,7 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
 // ── Master-only transaction reversal (dashboard Live Feed) ──────────────────
 // Deletes one ledger row and applies its exact inverse to the customer's current
 // points. Historical balanceAfter values are intentionally left untouched.
-router.delete("/admin/transactions/:id", requireAdminAuth, async (req, res) => {
+router.delete("/admin/transactions/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
   const transactionId = Number(req.params.id);
   if (!Number.isInteger(transactionId) || transactionId <= 0) {
     return res.status(400).json({ error: "A valid transaction ID is required" });
@@ -1261,7 +697,6 @@ router.delete("/admin/transactions/:id", requireAdminAuth, async (req, res) => {
         })
         .from(transactionsTable)
         .where(eq(transactionsTable.id, transactionId))
-        .for("update")
         .limit(1);
 
       if (!transactionRow) return { kind: "not_found" as const };
@@ -1370,10 +805,7 @@ router.get("/admin/stations/summary", async (_req, res) => {
       const [txTodayRow] = await db
         .select({ count: sql<number>`count(*)::int` })
         .from(transactionsTable)
-        .where(and(
-          eq(transactionsTable.stationId, station.id),
-          gte(transactionsTable.createdAt, todayStart),
-        ));
+        .where(gte(transactionsTable.createdAt, todayStart));
 
       const topCustomers = await db
         .select()
@@ -1595,18 +1027,18 @@ router.get("/admin/alerts", async (req, res) => {
 });
 
 // ── HQ admin password gate ──────────────────────────────────────────────
-router.post("/admin/verify-password", requireAdminAuth, async (req, res) => {
+router.post("/admin/verify-password", async (req, res) => {
   const parsed = AdminVerifyPasswordBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
-  return res.json({ valid: await verifyAdminAccountPassword(req.admin!.adminId, parsed.data.password) });
+  return res.json({ valid: await verifyMasterPassword(parsed.data.password) });
 });
 
 // ── Batch delete customers (soft-delete → deleted_customers archive) ────────
-router.post("/admin/customers/batch-delete", requireAdminAuth, async (req, res) => {
+router.post("/admin/customers/batch-delete", async (req, res) => {
   const parsed = AdminBatchDeleteCustomersBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
   const { ids, password } = parsed.data;
-  if (!await verifyAdminAccountPassword(req.admin!.adminId, password)) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (ids.length === 0) return res.json({ deleted: 0 });
 
   // Identify who is performing the deletion (optional JWT — doesn't block the request).
@@ -1671,11 +1103,11 @@ router.post("/admin/customers/batch-delete", requireAdminAuth, async (req, res) 
 });
 
 // ── Batch add/minus points ──────────────────────────────────────────────
-router.post("/admin/customers/batch-points", requireAdminAuth, async (req, res) => {
+router.post("/admin/customers/batch-points", async (req, res) => {
   const parsed = AdminBatchAdjustPointsBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
   const { ids, delta, password } = parsed.data;
-  if (!await verifyAdminAccountPassword(req.admin!.adminId, password)) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
   if (ids.length === 0) return res.json({ updated: 0 });
 
   const customersToAdjust = await db
@@ -1713,11 +1145,11 @@ router.post("/admin/customers/batch-points", requireAdminAuth, async (req, res) 
 });
 
 // ── CSV / Excel import (client-parsed, sent in batches of <=100 rows) ────────
-router.post("/admin/customers/import", requireAdminAuth, async (req, res) => {
+router.post("/admin/customers/import", async (req, res) => {
   const parsed = AdminImportCustomersBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
   const { stationId, rows, password } = parsed.data;
-  if (!await verifyAdminAccountPassword(req.admin!.adminId, password)) return res.status(401).json({ error: "Invalid admin password" });
+  if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
 
   const station = await db.select().from(stationsTable).where(eq(stationsTable.id, stationId)).limit(1);
   if (!station[0]) return res.status(404).json({ error: "Station not found" });
@@ -1753,7 +1185,6 @@ router.post("/admin/customers/import", requireAdminAuth, async (req, res) => {
   let imported = 0;
   let updated = 0;
   let skipped = 0;
-  let importedPointsTotal = 0;
 
   for (let i = 0; i < rows.length; i++) {
     const rowNum = i + 1;
@@ -1787,7 +1218,6 @@ router.post("/admin/customers/import", requireAdminAuth, async (req, res) => {
         .set({ points: newPoints, lastUpdatedDate: new Date() })
         .where(eq(customersTable.id, existing.id));
       existingCustomers.set(normalizedPhone, { ...existing, points: newPoints });
-      importedPointsTotal += points;
       updated++;
     } else {
       try {
@@ -1799,24 +1229,12 @@ router.post("/admin/customers/import", requireAdminAuth, async (req, res) => {
           qrCode: generateQrCode(),
         });
         existingCustomers.set(normalizedPhone, { phone: normalizedPhone, id: -1, points });
-        importedPointsTotal += points;
         imported++;
       } catch (err) {
         errors.push(`Row ${rowNum}: failed to insert (${(err as Error).message})`);
         skipped++;
       }
     }
-  }
-
-  if (importedPointsTotal > 0) {
-    await db.insert(auditLogTable).values({
-      accountId: req.admin!.adminId,
-      accountUsername: req.admin!.username,
-      action: "import_customer_points",
-      entityType: "station",
-      entityIds: JSON.stringify([stationId]),
-      details: JSON.stringify({ stationId, pointsAdded: importedPointsTotal, imported, updated }),
-    });
   }
 
   return res.json({ imported, updated, skipped, errors });
@@ -1860,28 +1278,11 @@ router.get("/admin/customer-name-edits", requireAdminAuth, async (req, res) => {
         ? requestedStationId
         : undefined)
       : requestedStationId;
-  const search = parsed.data.search?.trim();
 
   const conditions = [
     ...(stationId !== undefined ? [eq(customerNameEditsTable.stationId, stationId)] : []),
     ...(req.admin?.accountType !== "master" && allowedStations.length > 0
       ? [inArray(customerNameEditsTable.stationId, allowedStations)]
-      : []),
-    ...(search
-      ? [or(
-          ilike(customerNameEditsTable.previousName, `%${search}%`),
-          ilike(customerNameEditsTable.newName, `%${search}%`),
-          sql`${customerNameEditsTable.customerId}::text ILIKE ${`%${search}%`}`,
-          exists(
-            db
-              .select({ id: customersTable.id })
-              .from(customersTable)
-              .where(and(
-                eq(customersTable.id, customerNameEditsTable.customerId),
-                ilike(customersTable.phone, `%${search}%`),
-              )),
-          ),
-        )!]
       : []),
   ];
 

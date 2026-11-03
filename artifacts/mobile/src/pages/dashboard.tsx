@@ -41,7 +41,7 @@ function useCountUp(target: number, duration = 1100) {
 
 function AnimatedPoints({ pts }: { pts: number }) {
   const v = useCountUp(pts);
-  return <>{formatPoints(v)}</>;
+  return <>{v.toFixed(3)}</>;
 }
 
 // ── Customer card skeleton (shown while loading) ───────────────────────────────
@@ -67,28 +67,19 @@ function CustomerSkeleton() {
 }
 
 // ── Network status hook ──────────────────────────────────────────────────────
-type NetStatus = 'bad' | 'good' | 'veryGood';
+type NetStatus = 'online' | 'poor' | 'offline';
 
 function useNetworkStatus(): NetStatus {
   const getStatus = (): NetStatus => {
-    if (!navigator.onLine) return 'bad';
+    if (!navigator.onLine) return 'offline';
     // Network Information API (Chrome/Android; graceful no-op on Safari)
     const conn = (navigator as any).connection ?? (navigator as any).mozConnection ?? (navigator as any).webkitConnection;
     if (conn) {
-      const rtt = typeof conn.rtt === 'number' ? conn.rtt : undefined;
-      const downlink = typeof conn.downlink === 'number' ? conn.downlink : undefined;
-      const poorNetworkType = conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g';
-      const highLatency = rtt !== undefined && rtt >= 400;
-      const veryLowBandwidth = downlink !== undefined && downlink < 0.5;
-      if (poorNetworkType || highLatency || veryLowBandwidth) return 'bad';
-
-      const fastNetworkType = conn.effectiveType === '4g';
-      const lowLatency = rtt === undefined || rtt <= 150;
-      const highBandwidth = downlink === undefined || downlink >= 5;
-      if (fastNetworkType && lowLatency && highBandwidth) return 'veryGood';
+      const poor2g = conn.effectiveType === 'slow-2g' || conn.effectiveType === '2g';
+      const highRtt = typeof conn.rtt === 'number' && conn.rtt > 400;
+      if (poor2g || highRtt) return 'poor';
     }
-    // Online browsers without speed information are shown as good, not assumed very good.
-    return 'good';
+    return 'online';
   };
 
   const [status, setStatus] = useState<NetStatus>(getStatus);
@@ -110,12 +101,10 @@ function useNetworkStatus(): NetStatus {
 }
 import { Link, useLocation } from 'wouter';
 import { getStationSession } from '@/lib/session';
-import { formatPoints } from '@/lib/points';
 import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCustomersQueryKey } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, Gauge, BarChart3, Wifi } from 'lucide-react';
-import { cacheCustomers, getCachedCustomers, getOfflineActions, type OfflineAction } from '@/lib/offline-store';
+import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, Gauge, BarChart3, Zap } from 'lucide-react';
 
 export default function Dashboard() {
   const station = getStationSession();
@@ -126,8 +115,6 @@ export default function Dashboard() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [sortBy, setSortBy] = useState<ListCustomersSortBy>('points');
   const [sortDir, setSortDir] = useState<ListCustomersSortDir>('desc');
-  const [cachedCustomers, setCachedCustomers] = useState<any[]>([]);
-  const [offlineActions, setOfflineActions] = useState<OfflineAction[]>([]);
 
   // Triple-tap logo → Settings
   const tapCountRef = useRef(0);
@@ -154,146 +141,138 @@ export default function Dashboard() {
     { query: { enabled: !!station?.stationId, queryKey: getListCustomersQueryKey ? getListCustomersQueryKey(station?.stationId ?? 0, { search: debouncedSearch, sortBy, sortDir } as any) : undefined } as any }
   );
 
-  useEffect(() => {
-    if (!station?.stationId) return;
-    void getCachedCustomers(station.stationId).then(setCachedCustomers).catch(() => {});
-    const refreshOfflineActions = () => {
-      void getOfflineActions(station.stationId).then(setOfflineActions).catch(() => {});
-    };
-    refreshOfflineActions();
-    window.addEventListener('offline-queue-updated', refreshOfflineActions);
-    return () => window.removeEventListener('offline-queue-updated', refreshOfflineActions);
-  }, [station?.stationId]);
-
-  useEffect(() => {
-    if (!station?.stationId || !customers?.length) return;
-    void cacheCustomers(customers as any, station.stationId).then(() => getCachedCustomers(station.stationId)).then(setCachedCustomers).catch(() => {});
-  }, [customers, station?.stationId]);
-
-  const offlineMatches = cachedCustomers
-    .filter((customer) => {
-      const term = debouncedSearch.trim().toLowerCase();
-      return !term || customer.fullName.toLowerCase().includes(term) || customer.phone.includes(term);
-    })
-    .sort((a, b) => sortBy === 'name'
-      ? (a.fullName.localeCompare(b.fullName) * (sortDir === 'asc' ? 1 : -1))
-      : sortBy === 'phone'
-        ? (a.phone.localeCompare(b.phone) * (sortDir === 'asc' ? 1 : -1))
-        : ((Number(a.points) - Number(b.points)) * (sortDir === 'asc' ? 1 : -1)));
-  const visibleCustomers = navigator.onLine ? (customers ?? offlineMatches) : offlineMatches;
-
   return (
-    <div className="dashboard-page min-h-[100dvh] flex flex-col bg-background">
+    <div className="min-h-[100dvh] flex flex-col bg-background">
+
       {/* ── Sticky top bar (Facebook-style) ── */}
-      <div className="dashboard-topbar sticky top-0 z-10 px-4 pt-4 pb-3 flex items-center justify-between bg-background rounded-b-[26px]">
+      <div className="sticky top-0 z-10 px-4 pt-4 pb-3 flex items-center justify-between bg-background neumorphic rounded-none" style={{ borderRadius: 0 }}>
         <div>
-          <p className="dashboard-section-label text-[10px] font-extrabold uppercase tracking-[0.2em] text-primary">R1 Station</p>
-          <p className="text-[21px] font-black text-foreground leading-tight mt-0.5">{station?.stationName || 'Loading...'}</p>
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Station</p>
+          <p className="text-xl font-black text-foreground leading-tight">{station?.stationName || 'Loading...'}</p>
         </div>
         <div className="flex items-center gap-2">
           <div
-            className="dashboard-network-indicator w-10 h-10 rounded-2xl flex items-center justify-center border border-white/40 bg-card transition-colors duration-500 shadow-xs"
-            role="status"
-            aria-label={
-              netStatus === 'bad'
-                ? navigator.onLine ? 'Bad internet connection' : 'No internet connection'
-                : netStatus === 'good' ? 'Good internet connection' : 'Very good internet connection'
-            }
-            title={
-              netStatus === 'bad'
-                ? navigator.onLine ? 'Bad internet connection' : 'No internet connection'
-                : netStatus === 'good' ? 'Good internet connection' : 'Very good internet connection'
-            }
+            className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors duration-500 ${
+              netStatus === 'offline' ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]'
+              : netStatus === 'poor'  ? 'bg-yellow-400 shadow-[0_0_8px_rgba(250,204,21,0.6)]'
+              :                         'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.6)]'
+            }`}
+            title={netStatus === 'offline' ? 'No internet connection' : netStatus === 'poor' ? 'Poor connection' : 'Connected'}
           >
-            <Wifi
-              className={`w-5 h-5 ${
-                netStatus === 'bad'
-                  ? 'text-red-600'
-                  : netStatus === 'good'
-                    ? 'text-yellow-600'
-                    : 'text-emerald-600'
-              }`}
-              aria-hidden="true"
-            />
+            <Zap className="w-4 h-4 text-white" />
           </div>
           <div
-            className="neumorphic w-12 h-12 rounded-full flex items-center justify-center overflow-hidden cursor-pointer select-none border border-white/80"
+            className="neumorphic w-10 h-10 rounded-full flex items-center justify-center overflow-hidden cursor-pointer select-none"
             onClick={handleLogoTap}
-            role="button"
-            tabIndex={0}
-            onKeyDown={(event) => {
-              if (event.key === 'Enter' || event.key === ' ') {
-                event.preventDefault();
-                handleLogoTap();
-              }
-            }}
           >
-              <img src={`${import.meta.env.BASE_URL}r1-mobile-header-logo.png`} alt="R1 Loyalty" className="soft-icon-shadow w-9 h-9 object-contain" />
+            <img src="/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
           </div>
         </div>
       </div>
+
       {/* ── Hero: Find / Scan card ── */}
-      <div className="px-4 pt-5 pb-4">
-        <div className="dashboard-main-action rounded-[28px] p-5 flex flex-col items-center gap-3.5">
-          <p className="dashboard-section-label text-[10px] font-extrabold uppercase tracking-[0.18em] text-muted-foreground">Main Action</p>
-          <Link href="/scan" className="dashboard-scan-link focus-visible:outline-primary">
+      <div className="px-4 pt-4 pb-3">
+        <div className="neumorphic rounded-3xl p-5 flex flex-col items-center gap-3">
+          <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-muted-foreground">Main Action</p>
+          <Link href="/scan">
+            {/* Raised neumorphic circle — same surface as background, lifted by dual shadows */}
             <div
-              className="dashboard-scan-orb rounded-full flex flex-col items-center justify-center gap-1.5 transition-transform cursor-pointer"
+              className="w-32 h-32 rounded-full flex flex-col items-center justify-center gap-1.5 active:scale-95 transition-transform cursor-pointer"
+              style={{
+                background: 'var(--background)',
+                boxShadow:
+                  '-6px -6px 14px rgba(255,255,255,0.9), 6px 6px 14px rgba(0,0,0,0.13)',
+              }}
             >
               <QrCode
-                className="dashboard-scan-icon w-12 h-12 text-primary"
+                className="w-12 h-12 text-primary"
+                style={{
+                  filter:
+                    'drop-shadow(-1.5px -1.5px 2px rgba(255,255,255,0.95)) drop-shadow(1.5px 2px 3px rgba(0,0,0,0.25))',
+                }}
               />
-              <span className="text-sm font-extrabold tracking-wide text-foreground">
+              <span
+                className="text-sm font-black tracking-wide"
+                style={{ color: 'var(--muted-foreground)', opacity: 0.45 }}
+              >
                 Find / Scan
               </span>
             </div>
           </Link>
         </div>
       </div>
+
       {/* ── Shortcuts card (4 actions) — pure neumorphic / soft UI icons ── */}
-      <div className="px-4 pb-4">
-        <div className="dashboard-shortcuts rounded-[26px] px-2 py-3 grid grid-cols-4 gap-1">
+      <div className="px-4 pb-3">
+        <div className="neumorphic rounded-3xl px-2 py-3 grid grid-cols-4">
           {([
             {
               href: '/customers/new',
               icon: <UserPlus
-                className="soft-icon-shadow w-5 h-5"
-                style={{ color: 'var(--muted-foreground)', opacity: 0.78 }}
+                className="w-5 h-5"
+                style={{
+                  color: 'var(--muted-foreground)',
+                  opacity: 0.45,
+                  filter:
+                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
+                }}
               />,
               label: 'Add\nCustomer',
             },
             {
               href: '/transactions',
               icon: <History
-                className="soft-icon-shadow w-5 h-5"
-                style={{ color: 'var(--muted-foreground)', opacity: 0.78 }}
+                className="w-5 h-5"
+                style={{
+                  color: 'var(--muted-foreground)',
+                  opacity: 0.45,
+                  filter:
+                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
+                }}
               />,
               label: 'History',
             },
             {
               href: '/fuel-level',
               icon: <Gauge
-                className="soft-icon-shadow w-5 h-5"
-                style={{ color: 'var(--muted-foreground)', opacity: 0.78 }}
+                className="w-5 h-5"
+                style={{
+                  color: 'var(--muted-foreground)',
+                  opacity: 0.45,
+                  filter:
+                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
+                }}
               />,
               label: 'Fuel\nLevel',
             },
             {
               href: '/performance',
               icon: <BarChart3
-                className="soft-icon-shadow w-5 h-5"
-                style={{ color: 'var(--muted-foreground)', opacity: 0.78 }}
+                className="w-5 h-5"
+                style={{
+                  color: 'var(--muted-foreground)',
+                  opacity: 0.45,
+                  filter:
+                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
+                }}
               />,
               label: 'Performance',
             },
           ]).map((item) => (
             <Link key={item.href} href={item.href}>
-              <div className="dashboard-shortcut flex flex-col items-center justify-center gap-1.5 py-2 px-1 active:opacity-80 transition-opacity cursor-pointer">
+              <div className="flex flex-col items-center gap-1.5 py-1.5 px-1 active:opacity-60 transition-opacity cursor-pointer">
                 {/* Raised neumorphic pad — same surface as background, lifted by dual shadows */}
-                <div className="dashboard-shortcut-pad rounded-[17px] flex items-center justify-center">
+                <div
+                  className="w-11 h-11 rounded-2xl flex items-center justify-center"
+                  style={{
+                    background: 'var(--background)',
+                    boxShadow:
+                      '-3px -3px 7px rgba(255,255,255,0.85), 3px 3px 7px rgba(0,0,0,0.12)',
+                  }}
+                >
                   {item.icon}
                 </div>
-                <span className="text-[10px] font-extrabold text-foreground text-center leading-tight whitespace-pre-line">
+                <span className="text-[10px] font-bold text-foreground text-center leading-tight whitespace-pre-line">
                   {item.label}
                 </span>
               </div>
@@ -301,48 +280,25 @@ export default function Dashboard() {
           ))}
         </div>
       </div>
+
       {/* ── Divider ── */}
       <div className="mx-4 mb-3 h-px bg-gradient-to-r from-transparent via-border to-transparent" />
+
       {/* ── Search bar ── */}
-      <div className="dashboard-search-wrap px-4 pb-3 relative">
-        <Search className="absolute left-8 top-1/2 -translate-y-1/2 w-5 h-5 text-primary z-[1]" />
+      <div className="px-4 pb-2 relative">
+        <Search className="absolute left-8 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          className="dashboard-search-input w-full h-[52px] pl-12 pr-4 rounded-full neumorphic-inset border-none bg-background text-sm font-semibold placeholder:text-muted-foreground/70"
+          className="w-full h-11 pl-10 pr-4 rounded-full neumorphic-inset border-none bg-background text-sm placeholder:text-muted-foreground/50"
           placeholder="Search name or phone..."
         />
       </div>
+
       {/* ── Customers section ── */}
       <div className="flex-1 flex flex-col px-4">
-        {!navigator.onLine && (
-          <p className="mb-2 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900">
-            Offline: showing only customers previously loaded on this device. Their displayed point balances may be out of date.
-          </p>
-        )}
-        {offlineActions.length > 0 && (
-          <div className="neumorphic mb-3 rounded-2xl p-4" role="status">
-            <p className="font-bold text-foreground">
-              {offlineActions.length} offline earn{offlineActions.length === 1 ? '' : 's'}
-              {offlineActions.some(action => action.kind === 'earn' && action.status === 'needs_attention') ? ' need attention' : ''}
-            </p>
-            <p className="text-xs text-muted-foreground mt-1">
-              Pending earns sync automatically when the connection returns. Points are not added until the server confirms them.
-            </p>
-            <ul className="mt-2 space-y-2">
-              {offlineActions.map(action => (
-                <li key={action.id} className="border-t border-border/60 pt-2 text-xs">
-                  <span className={action.status === 'needs_attention' ? 'font-semibold text-destructive' : 'font-semibold text-foreground'}>
-                    {action.status === 'needs_attention' ? 'Needs attention' : 'Waiting to sync'}
-                  </span>
-                  {action.lastError && <p className="mt-1 text-destructive">{action.lastError}</p>}
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-        <div className="flex justify-between items-center py-2.5">
-          <h3 className="font-black text-lg text-foreground">Customers</h3>
+        <div className="flex justify-between items-center py-2">
+          <h3 className="font-black text-base text-foreground">Customers</h3>
           <Button
             variant="ghost"
             size="sm"
@@ -355,21 +311,19 @@ export default function Dashboard() {
         </div>
 
         <div className="space-y-3 pb-8">
-          {isLoading && navigator.onLine && !cachedCustomers.length ? (
+          {isLoading ? (
             <>
               {Array.from({ length: 6 }).map((_, i) => <CustomerSkeleton key={i} />)}
             </>
-          ) : visibleCustomers.length === 0 ? (
-            <div className="text-center p-8 text-muted-foreground">
-              {navigator.onLine ? 'No customers found.' : 'No previously loaded customers are available offline.'}
-            </div>
+          ) : customers?.length === 0 ? (
+            <div className="text-center p-8 text-muted-foreground">No customers found.</div>
           ) : (
-            visibleCustomers.map((c: any) => (
+            customers?.map((c: any) => (
               <Link key={c.id} href={`/customers/${c.id}`}>
-                <div className="dashboard-customer-row rounded-[21px] px-4 py-3.5 flex items-center justify-between active:neumorphic-inset transition-all cursor-pointer">
+                <div className="neumorphic rounded-2xl px-4 py-3.5 flex items-center justify-between active:neumorphic-inset transition-all cursor-pointer">
                   <div className="flex items-center gap-3">
                     {/* Avatar with gradient circle */}
-                    <div className="dashboard-customer-avatar w-12 h-12 rounded-full bg-primary flex items-center justify-center shrink-0 primary-glow">
+                    <div className="w-11 h-11 rounded-full bg-primary flex items-center justify-center shrink-0 primary-glow">
                       <span className="text-primary-foreground font-black text-base">
                         {(c.fullName?.[0] ?? '?').toUpperCase()}
                       </span>
@@ -380,7 +334,7 @@ export default function Dashboard() {
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
-                      <div className="dashboard-points-well text-right">
+                    <div className="text-right">
                       <div className="font-black text-primary text-base leading-tight"><AnimatedPoints pts={Number(c.points)} /></div>
                       <div className="text-[9px] font-bold text-muted-foreground uppercase tracking-widest">pts</div>
                     </div>
@@ -392,6 +346,7 @@ export default function Dashboard() {
           )}
         </div>
       </div>
+
     </div>
   );
 }

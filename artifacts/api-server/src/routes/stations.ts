@@ -5,7 +5,6 @@ import { db, stationsTable } from "@workspace/db";
 import { CreateStationBody, UpdateStationBody } from "@workspace/api-zod";
 import { sendPushNotification } from "../lib/fcm";
 import { getFirebaseAuth } from "../lib/firebase-admin";
-import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 
 const router = Router();
 
@@ -20,7 +19,7 @@ router.get("/stations", async (_req, res) => {
   return res.json(stations);
 });
 
-router.post("/stations", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+router.post("/stations", async (req, res) => {
   const parsed = CreateStationBody.safeParse(req.body);
   if (!parsed.success) {
     return res.status(400).json({ error: "Invalid request body" });
@@ -76,8 +75,8 @@ router.get("/stations/:id", async (req, res) => {
   return res.json(stations[0]);
 });
 
-router.patch("/stations/:id", requireAdminAuth, async (req, res) => {
-  const id = parseInt(String(req.params.id));
+router.patch("/stations/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
   const parsed = UpdateStationBody.safeParse(req.body);
   if (!parsed.success) return res.status(400).json({ error: "Invalid request body" });
@@ -92,8 +91,8 @@ router.patch("/stations/:id", requireAdminAuth, async (req, res) => {
   return res.json(updated);
 });
 
-router.delete("/stations/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
-  const id = parseInt(String(req.params.id));
+router.delete("/stations/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
   await db.delete(stationsTable).where(eq(stationsTable.id, id));
   return res.status(204).send();

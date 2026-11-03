@@ -3,10 +3,7 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-    <meta http-equiv="Pragma" content="no-cache" />
-    <meta http-equiv="Expires" content="0" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1" />
     <title>R1 Loyalty — Mobile Web</title>
     <meta name="description" content="R1 Loyalty — Mobile Web — built on Replit. Update this description to reflect the app." />
     <meta name="robots" content="index, follow" />
@@ -35,200 +32,19 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script type="module">
-      if ('serviceWorker' in navigator) {
-        if (import.meta.env.DEV) {
-          // Vite dev modules reuse stable URLs, so the PWA cache must not serve them.
-          const resetKey = 'r1-mobile-dev-sw-reset';
-          void (async () => {
-            const registrations = await navigator.serviceWorker.getRegistrations();
-            const appRegistrations = registrations.filter((registration) =>
-              new URL(registration.scope).pathname.startsWith('/mobile/')
-            );
-            const appCaches = (await caches.keys()).filter((name) => name.startsWith('r1-loyalty-'));
-            const needsReset = appRegistrations.length > 0 || appCaches.length > 0;
-
-            await Promise.all(appRegistrations.map((registration) => registration.unregister()));
-            await Promise.all(appCaches.map((name) => caches.delete(name)));
-
-            if (needsReset && !sessionStorage.getItem(resetKey)) {
-              sessionStorage.setItem(resetKey, '1');
-              window.location.reload();
-            } else if (!needsReset) {
-              sessionStorage.removeItem(resetKey);
-            }
-          })().catch((error) => console.warn('Preview service worker cleanup failed:', error));
-        } else {
-          const hadController = Boolean(navigator.serviceWorker.controller);
-
-          function showUpdateBanner() {
-            if (document.getElementById('r1-sw-update-banner')) return;
-            const banner = document.createElement('div');
-            banner.id = 'r1-sw-update-banner';
-            banner.setAttribute('role', 'status');
-            banner.setAttribute('aria-live', 'polite');
-            banner.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:2147483647;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;border-radius:14px;background:#20242b;color:#fff;box-shadow:0 8px 24px rgba(0,0,0,.24);font:500 14px/1.4 Inter,system-ui,sans-serif';
-
-            const message = document.createElement('span');
-            message.textContent = 'New version available';
-            const button = document.createElement('button');
-            button.type = 'button';
-            button.textContent = 'Refresh';
-            button.style.cssText = 'border:0;border-radius:10px;padding:9px 14px;background:#e31837;color:#fff;font:700 14px Inter,system-ui,sans-serif;cursor:pointer';
-            button.addEventListener('click', function () {
-              window.dispatchEvent(new Event('r1-sw-update-refresh'));
-            });
-
-            banner.append(message, button);
-            document.body.appendChild(banner);
-          }
-
-          navigator.serviceWorker.addEventListener('controllerchange', function () {
-            if (hadController) showUpdateBanner();
-          });
-
-          window.addEventListener('load', function () {
-            navigator.serviceWorker.register('/mobile/sw.js', {
-              scope: '/mobile/',
-              updateViaCache: 'none',
-            })
-              .then(function (reg) {
-                // Check for a new deploy on every app open
-                reg.update().catch(function (err) {
-                  console.warn('SW update check failed:', err);
-                });
-              })
-              .catch(function (err) {
-                console.warn('SW registration failed:', err);
-              });
-          });
-        }
-      }
-    </script>
     <script>
-      (function () {
-        const reloadMarker = "r1-mobile-fresh-assets";
-        let checking = false;
-        let lastCheckAt = 0;
-        let deferredUpdate = false;
-        let deferredCheckTimer = 0;
-
-        function scheduleDeferredCheck() {
-          if (!deferredUpdate || deferredCheckTimer || document.hidden || !navigator.onLine) return;
-          deferredCheckTimer = window.setTimeout(function () {
-            deferredCheckTimer = 0;
-            void checkForFreshVersion();
-          }, 30000);
-        }
-
-        function assetSignature(doc) {
-          return Array.from(doc.querySelectorAll('script[type="module"][src], link[rel="stylesheet"][href]'))
-            .map(function (element) {
-              const attribute = element.tagName === "SCRIPT" ? "src" : "href";
-              const url = new URL(element.getAttribute(attribute), window.location.href);
-              return url.origin === window.location.origin ? url.pathname + url.search : "";
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          navigator.serviceWorker.register('/mobile/sw.js', { scope: '/mobile/' })
+            .then(function (reg) {
+              // Check for a new deploy on every app open
+              reg.update();
             })
-            .filter(Boolean)
-            .sort()
-            .join("|");
-        }
-
-        function hasUnsavedFormChanges() {
-          return Array.from(document.querySelectorAll("input, textarea, select")).some(function (field) {
-            if (field.disabled || field.type === "hidden" || field.type === "submit" || field.type === "button") {
-              return false;
-            }
-            if (field instanceof HTMLInputElement) {
-              return field.type === "checkbox" || field.type === "radio"
-                ? field.checked !== field.defaultChecked
-                : field.value !== field.defaultValue;
-            }
-            if (field instanceof HTMLTextAreaElement) return field.value !== field.defaultValue;
-            if (field instanceof HTMLSelectElement) {
-              return Array.from(field.options).some(function (option) {
-                return option.selected !== option.defaultSelected;
-              });
-            }
-            return false;
-          });
-        }
-
-        function hasPendingOfflineShifts() {
-          try {
-            const queue = JSON.parse(localStorage.getItem("fuelLevelOfflineQueue") || "[]");
-            return !Array.isArray(queue) || queue.length > 0;
-          } catch {
-            // Fail safely: do not refresh if the offline queue cannot be checked.
-            return true;
-          }
-        }
-
-        window.addEventListener("r1-sw-update-refresh", function () {
-          const hasPendingShifts = hasPendingOfflineShifts();
-          const hasUnsavedChanges = hasUnsavedFormChanges();
-          if (hasPendingShifts || hasUnsavedChanges) {
-            const message = document.querySelector("#r1-sw-update-banner span");
-            if (message) {
-              message.textContent = hasPendingShifts
-                ? "Sync pending shifts before refreshing"
-                : "Save form changes before refreshing";
-            }
-            return;
-          }
-          window.location.reload();
-        });
-
-        async function checkForFreshVersion() {
-          if (checking || document.hidden || !navigator.onLine || Date.now() - lastCheckAt < 5000) return;
-          checking = true;
-          lastCheckAt = Date.now();
-          try {
-            const url = new URL(window.location.pathname, window.location.origin);
-            url.searchParams.set("__r1_version_check", String(Date.now()));
-            const response = await fetch(url.href, {
-              cache: "no-store",
-              headers: { "Cache-Control": "no-cache" },
+            .catch(function (err) {
+              console.warn('SW registration failed:', err);
             });
-            if (!response.ok) return;
-
-            const latestDocument = new DOMParser().parseFromString(await response.text(), "text/html");
-            const latestAssets = assetSignature(latestDocument);
-            const currentAssets = assetSignature(document);
-            if (!latestAssets || latestAssets === currentAssets) {
-              deferredUpdate = false;
-              sessionStorage.removeItem(reloadMarker);
-              return;
-            }
-
-            if (hasPendingOfflineShifts() || hasUnsavedFormChanges()) {
-              deferredUpdate = true;
-              scheduleDeferredCheck();
-              return;
-            }
-            deferredUpdate = false;
-            if (sessionStorage.getItem(reloadMarker) === latestAssets) return;
-            sessionStorage.setItem(reloadMarker, latestAssets);
-            window.location.reload();
-          } catch {
-            // Keep the current app usable when the network is unavailable.
-            scheduleDeferredCheck();
-          } finally {
-            checking = false;
-          }
-        }
-
-        window.addEventListener("load", function () {
-          window.setTimeout(checkForFreshVersion, 1500);
-        }, { once: true });
-        window.addEventListener("pageshow", checkForFreshVersion);
-        window.addEventListener("online", checkForFreshVersion);
-        document.addEventListener("visibilitychange", function () {
-          if (!document.hidden) {
-            void checkForFreshVersion();
-            scheduleDeferredCheck();
-          }
         });
-      })();
+      }
     </script>
   </body>
 </html>

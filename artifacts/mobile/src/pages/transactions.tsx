@@ -6,7 +6,6 @@ import { useGetStationTransactions, getGetStationTransactionsQueryKey } from '@w
 import { Button } from '@/components/ui/button';
 import { ArrowLeft, Loader2, History, ChevronDown } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
-import { formatPoints } from '@/lib/points';
 
 type QuickRange = 'today' | 'yesterday' | '7days' | 'custom';
 
@@ -187,7 +186,7 @@ export default function TransactionHistory() {
                     <span
                       className={`shrink-0 text-sm font-black ${isEarn ? 'text-emerald-600' : 'text-destructive'}`}
                     >
-                      {isEarn ? `+${formatPoints(pts)}` : formatPoints(pts)}
+                      {isEarn ? `+${pts.toFixed(3)}` : `${pts.toFixed(3)}`}
                     </span>
                   </div>
 

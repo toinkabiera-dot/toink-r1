@@ -2,10 +2,7 @@
 import { useEffect, useState } from 'react';
 import { useLocation } from 'wouter';
 import { RefreshCw } from 'lucide-react';
-import { getStationAccessToken, getStationSession, tryRefreshSession, clearStationSession } from '@/lib/session';
-import { LegalFooter } from '@/components/LegalFooter';
-import { ApkUpdatePrompt } from '@/components/ApkUpdatePrompt';
-import { syncOfflineEarns } from '@/lib/offline-sync';
+import { getStationSession, tryRefreshSession, clearStationSession } from '@/lib/session';
 
 export function Layout({ children }: { children: React.ReactNode }) {
   const [location, setLocation] = useLocation();
@@ -32,7 +29,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
         return;
       }
 
-      if (session.sessionId) {
+      if (session.refreshToken) {
         const ok = await tryRefreshSession();
         if (!cancelled) {
           if (!ok && !getStationSession()) {
@@ -43,7 +40,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
           setInitializing(false);
         }
       } else {
-        // No usable server session identifier; leave the current route unchanged.
+        // Old-format session without a refreshToken (pre-upgrade) — trust as-is
         if (!cancelled) {
           setInitializing(false);
           if (location === '/login') setLocation('/dashboard');
@@ -54,39 +51,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     init();
     return () => { cancelled = true; };
   }, []); // Run once on mount
-
-  // Keep an open PWA session fresh as well as refreshing on app launch.
-  useEffect(() => {
-    const refreshIfDue = () => {
-      if (document.visibilityState === 'visible') {
-        void getStationAccessToken();
-      }
-    };
-    const timer = window.setInterval(refreshIfDue, 8 * 60 * 1000);
-    document.addEventListener('visibilitychange', refreshIfDue);
-    window.addEventListener('pageshow', refreshIfDue);
-    window.addEventListener('online', refreshIfDue);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener('visibilitychange', refreshIfDue);
-      window.removeEventListener('pageshow', refreshIfDue);
-      window.removeEventListener('online', refreshIfDue);
-    };
-  }, []);
-
-  useEffect(() => {
-    const sync = () => {
-      const session = getStationSession();
-      if (navigator.onLine && session) void syncOfflineEarns(session.stationId).catch(() => {});
-    };
-    window.addEventListener('online', sync);
-    window.addEventListener('pageshow', sync);
-    sync();
-    return () => {
-      window.removeEventListener('online', sync);
-      window.removeEventListener('pageshow', sync);
-    };
-  }, []);
 
   // After init, keep routing consistent when the user navigates
   useEffect(() => {
@@ -99,12 +63,6 @@ export function Layout({ children }: { children: React.ReactNode }) {
     }
   }, [location, initializing]);
 
-  useEffect(() => {
-    const handleSessionExpired = () => setLocation('/login');
-    window.addEventListener('station-session-expired', handleSessionExpired);
-    return () => window.removeEventListener('station-session-expired', handleSessionExpired);
-  }, [setLocation]);
-
   function handleRefresh() {
     setSpinning(true);
     setTimeout(() => window.location.reload(), 300);
@@ -115,7 +73,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-background gap-5">
         <div className="neumorphic w-24 h-24 rounded-full flex items-center justify-center">
-          <img src={`${import.meta.env.BASE_URL}r1-mobile-header-logo.png`} alt="R1 Loyalty" className="w-16 h-16 object-contain animate-pulse" />
+          <img src="/r1-logo.png" alt="R1 Loyalty" className="w-16 h-16 object-contain animate-pulse" />
         </div>
         <div className="text-center space-y-1">
           <p className="text-base font-black text-foreground">R1 Loyalty</p>
@@ -128,14 +86,12 @@ export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-[100dvh] w-full bg-background text-foreground pb-safe">
       {children}
-      <ApkUpdatePrompt />
-      {location !== '/login' && location !== '/' && <LegalFooter />}
 
       {/* Small refresh button — bottom-right corner */}
       <button
         onClick={handleRefresh}
         aria-label="Refresh app"
-        className="mobile-refresh-fab fixed bottom-24 right-4 z-50 w-12 h-12 flex items-center justify-center bg-card rounded-2xl shadow-neumorphic text-muted-foreground hover:text-primary transition-colors"
+        className="fixed bottom-24 right-4 z-50 w-10 h-10 flex items-center justify-center bg-card rounded-2xl shadow-neumorphic text-muted-foreground hover:text-primary transition-colors"
       >
         <RefreshCw className={`w-4 h-4 ${spinning ? 'animate-spin' : ''}`} />
       </button>

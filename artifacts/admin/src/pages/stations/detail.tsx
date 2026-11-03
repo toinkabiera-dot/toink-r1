@@ -12,6 +12,8 @@ import {
   useCreateStaff,
   useUpdateStaff,
   useDeleteStaff,
+  useGetStationTransactions,
+  getGetStationTransactionsQueryKey,
   Staff,
   StaffInput,
 } from "@workspace/api-client-react";
@@ -21,9 +23,9 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import {
-  Plus, ArrowLeft, UserSquare2, Trash2, Edit2,
+  Plus, ArrowLeft, UserSquare2, Trash2, Edit2, Activity,
   Droplets, UserMinus, Shuffle, TrendingUp, Loader2, Calendar,
-  Download, ChevronDown, ChevronUp, Menu,
+  Download, ChevronDown, ChevronUp,
 } from "lucide-react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -35,7 +37,6 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import * as XLSX from "xlsx";
 import {
   LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
@@ -70,13 +71,7 @@ interface EarnTx {
   createdAt: string | null;
 }
 
-const DATE_PRESETS = [
-  { key: "today", label: "Today" },
-  { key: "week", label: "7 Days" },
-  { key: "month", label: "This Month" },
-  { key: "30days", label: "30 Days" },
-] as const;
-type DatePreset = (typeof DATE_PRESETS)[number]["key"];
+type DatePreset = "today" | "week" | "month" | "30days" | "all";
 
 function todayStr() {
   const d = new Date();
@@ -87,7 +82,7 @@ function daysAgoStr(n: number) {
   d.setDate(d.getDate() - n);
   return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
 }
-function presetDates(preset: DatePreset): { start: string; end: string } {
+function presetDates(preset: DatePreset): { start: string; end: string } | null {
   const today = todayStr();
   if (preset === "today")  return { start: today, end: today };
   if (preset === "week")   return { start: daysAgoStr(6), end: today };
@@ -96,7 +91,7 @@ function presetDates(preset: DatePreset): { start: string; end: string } {
     const d = new Date();
     return { start: `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-01`, end: today };
   }
-  return { start: daysAgoStr(29), end: today };
+  return null; // "all" — no filter
 }
 function fuelLabel(id: string) {
   return FUEL_CFG.find(f => f.id === id)?.label ?? id;
@@ -120,7 +115,7 @@ export default function StationDetail() {
     if (stationId && !canViewStation(stationId)) setLocation("/stations");
   }, [stationId]);
 
-  const [activeTab, setActiveTab] = useState<"staff" | "fuel">("staff");
+  const [activeTab, setActiveTab] = useState<"staff" | "transactions" | "fuel">("staff");
 
   // ── Staff modal state ────────────────────────────────────────────────────────
   const [isStaffCreateOpen, setIsStaffCreateOpen] = useState(false);
@@ -131,7 +126,8 @@ export default function StationDetail() {
 
   // ── Fuel performance state ────────────────────────────────────────────────────
   const [datePreset, setDatePreset] = useState<DatePreset>("30days");
-  const [dateFilterOpen, setDateFilterOpen] = useState(false);
+  const [customStart, setCustomStart] = useState("");
+  const [customEnd, setCustomEnd] = useState(todayStr());
   const [fuelLogs, setFuelLogs] = useState<FuelLog[]>([]);
   const [earnTxLogs, setEarnTxLogs] = useState<EarnTx[]>([]);
   const [fuelLoading, setFuelLoading] = useState(false);
@@ -145,6 +141,11 @@ export default function StationDetail() {
   const { data: staffList, isLoading: loadingStaff } = useListStaff(stationId, {
     query: { enabled: !!stationId && allowedHere, queryKey: getListStaffQueryKey(stationId) }
   });
+  const { data: transactions, isLoading: loadingTx } = useGetStationTransactions(stationId, { limit: 50 }, {
+    query: { enabled: !!stationId && allowedHere, queryKey: getGetStationTransactionsQueryKey(stationId, { limit: 50 }) }
+  });
+  const stationTransactions = transactions || [];
+
   const createStaff = useCreateStaff();
   const updateStaff = useUpdateStaff();
   const deleteStaff = useDeleteStaff();
@@ -156,7 +157,9 @@ export default function StationDetail() {
     if (!stationId) return;
     setFuelLoading(true);
     try {
-      const { start, end } = presetDates(datePreset);
+      const dates = datePreset === "all" ? null : presetDates(datePreset);
+      const start = datePreset === "all" ? customStart : dates?.start ?? "";
+      const end   = datePreset === "all" ? customEnd   : dates?.end   ?? "";
 
       let fuelUrl = `/api/fuel-levels/station/${stationId}/history?limit=1000`;
       if (start) fuelUrl += `&startDate=${start}`;
@@ -171,7 +174,7 @@ export default function StationDetail() {
       if (txRes.ok)   setEarnTxLogs(await txRes.json());
     } catch { /* ignore */ }
     setFuelLoading(false);
-  }, [stationId, datePreset]);
+  }, [stationId, datePreset, customStart, customEnd]);
 
   // Fetch whenever tab is active or filters change
   useEffect(() => {
@@ -343,6 +346,7 @@ export default function StationDetail() {
             <div className="flex w-full md:w-auto bg-background/50 p-1 rounded-2xl border border-badge-outline z-10 relative self-stretch md:self-auto">
               {[
                 { key: "staff",        label: "Staff Directory" },
+                { key: "transactions", label: "Transactions" },
                 { key: "fuel",         label: "Fuel Performance" },
               ].map(tab => (
                 <Button
@@ -409,6 +413,67 @@ export default function StationDetail() {
           </div>
         )}
 
+        {/* ── Transactions tab ───────────────────────────────────────────────── */}
+        {activeTab === "transactions" && (
+          <div className="flex flex-col gap-6 mt-4">
+            <h2 className="text-xl font-bold text-foreground">Recent Transactions</h2>
+            <div className="neumorphic overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full text-sm text-left">
+                  <thead className="text-xs text-muted-foreground uppercase bg-background/50 border-b border-badge-outline">
+                    <tr>
+                      <th className="px-6 py-4 font-semibold">Type / Date</th>
+                      <th className="px-6 py-4 font-semibold">Customer</th>
+                      <th className="px-6 py-4 font-semibold">Staff</th>
+                      <th className="px-6 py-4 font-semibold text-right">Points / Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loadingTx ? (
+                      Array(5).fill(0).map((_, i) => (
+                        <tr key={i} className="border-b border-badge-outline">
+                          <td colSpan={4} className="p-4"><Skeleton className="h-8 w-full" /></td>
+                        </tr>
+                      ))
+                    ) : stationTransactions.length === 0 ? (
+                      <tr>
+                        <td colSpan={4} className="px-6 py-12 text-center text-muted-foreground">
+                          <Activity className="w-8 h-8 mx-auto mb-3 opacity-20" />
+                          No transactions found
+                        </td>
+                      </tr>
+                    ) : (
+                      stationTransactions.map(tx => (
+                        <tr key={tx.id} className="border-b border-badge-outline last:border-0 hover:bg-background/30 transition-colors">
+                          <td className="px-6 py-4">
+                            <div className="flex items-center gap-3">
+                              <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${tx.type === "earn" ? "bg-green-100 text-green-600" : "bg-orange-100 text-orange-600"}`}>
+                                {tx.type === "earn" ? <Activity size={14} /> : <Droplets size={14} />}
+                              </div>
+                              <div>
+                                <p className="font-semibold capitalize text-foreground">{tx.type}</p>
+                                <p className="text-[11px] text-muted-foreground">{new Date(tx.createdAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}</p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="px-6 py-4"><p className="font-medium text-foreground">{tx.customerName || "Unknown"}</p></td>
+                          <td className="px-6 py-4 text-muted-foreground">{tx.staffName || `ID: ${tx.staffId}`}</td>
+                          <td className="px-6 py-4 text-right">
+                            <p className={`font-bold text-base ${tx.type === "earn" ? "text-green-600" : "text-orange-600"}`}>
+                              {tx.type === "earn" ? "+" : "-"}{tx.type === "earn" ? tx.pointsEarned : tx.amount}
+                            </p>
+                            <p className="text-[11px] text-muted-foreground">Bal: {tx.balanceAfter}</p>
+                          </td>
+                        </tr>
+                      ))
+                    )}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* ── Fuel Performance tab ───────────────────────────────────────────── */}
         {activeTab === "fuel" && (
           <div className="flex flex-col gap-6 mt-4">
@@ -419,47 +484,29 @@ export default function StationDetail() {
                 <Calendar className="w-4 h-4 text-primary" />
                 <span className="text-sm font-bold text-foreground">Filter:</span>
               </div>
-              <Popover open={dateFilterOpen} onOpenChange={setDateFilterOpen}>
-                <PopoverTrigger asChild>
-                  <Button
-                    type="button"
-                    variant="outline"
-                    aria-label={`Choose performance date range. Current selection: ${DATE_PRESETS.find(preset => preset.key === datePreset)?.label ?? "30 Days"}`}
-                    className="h-9 rounded-xl px-3"
-                  >
-                    <Menu className="h-4 w-4 text-primary" />
-                    <span>{DATE_PRESETS.find(preset => preset.key === datePreset)?.label ?? "30 Days"}</span>
-                    <ChevronDown className="h-4 w-4 text-muted-foreground" />
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent
-                  align="start"
-                  data-testid="menu-station-performance-date-range"
-                  className="w-[320px] max-w-[calc(100vw-2rem)] p-3"
-                >
-                  <p className="mb-2 text-xs font-bold uppercase tracking-wide text-muted-foreground">Performance period</p>
-                  <div className="flex flex-col gap-1">
-                    {DATE_PRESETS.map(preset => (
-                      <button
-                        key={preset.key}
-                        type="button"
-                        aria-pressed={datePreset === preset.key}
-                        onClick={() => {
-                          setDatePreset(preset.key);
-                          setDateFilterOpen(false);
-                        }}
-                        className={`flex min-h-9 w-full items-center justify-between rounded-lg px-3 text-left text-sm font-semibold transition-colors ${
-                          datePreset === preset.key
-                            ? "bg-primary text-primary-foreground"
-                            : "text-foreground hover:bg-muted"
-                        }`}
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
-                  </div>
-                </PopoverContent>
-              </Popover>
+              <div className="flex flex-wrap gap-2">
+                {([
+                  { key: "today",  label: "Today" },
+                  { key: "week",   label: "7 Days" },
+                  { key: "month",  label: "This Month" },
+                  { key: "30days", label: "30 Days" },
+                  { key: "all",    label: "All Time" },
+                ] as const).map(p => (
+                  <button key={p.key} onClick={() => setDatePreset(p.key)}
+                    className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${datePreset === p.key ? "bg-primary text-white" : "neumorphic-inset text-muted-foreground hover:text-foreground"}`}>
+                    {p.label}
+                  </button>
+                ))}
+              </div>
+              {datePreset === "all" && (
+                <div className="flex items-center gap-2 ml-0 sm:ml-2">
+                  <input type="date" value={customStart} onChange={e => setCustomStart(e.target.value)}
+                    className="h-8 px-2 rounded-xl neumorphic-inset border-none bg-background text-foreground text-xs font-semibold" />
+                  <span className="text-muted-foreground text-xs">→</span>
+                  <input type="date" value={customEnd} onChange={e => setCustomEnd(e.target.value)}
+                    className="h-8 px-2 rounded-xl neumorphic-inset border-none bg-background text-foreground text-xs font-semibold" />
+                </div>
+              )}
               <Button variant="ghost" size="icon" onClick={fetchFuelHistory} disabled={fuelLoading}
                 className="ml-auto h-8 w-8 rounded-xl shrink-0" title="Refresh">
                 {fuelLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <TrendingUp className="w-4 h-4 text-primary" />}

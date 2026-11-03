@@ -1,21 +1,36 @@
 ---
-name: Persistent sessions / refresh-token flow
-description: User-approved 10-year remembered login for admin and station web apps, with short-lived revocable access tokens
+name: Persistent station sessions / refresh-token flow
+description: How the R1 Loyalty station PWA handles login persistence and force-logout
 ---
 
 # Persistent sessions — refresh-token flow
 
-Admin sessions use short-lived access JWTs in JavaScript memory and per-session, Secure/HttpOnly/SameSite=Lax refresh cookies. Mobile station sessions persist their access and rotating refresh tokens in localStorage for APK/WebView restart compatibility; the API also sets the refresh cookie as a fallback. The server stores only SHA-256 hashes of refresh tokens. Both session types retain the fixed 10-calendar-year maximum age from creation.
+## Architecture
 
-Station sessions are tied to a station/device. Station force-logout and admin account-session revocation invalidate the linked access JWT on its next protected API request. Admin sign-out revokes that browser session; password reset, deactivation, or deletion revokes all sessions for that admin account.
+- **Access token** (JWT, 60 min) signed with SESSION_SECRET — stored as `session.token` in localStorage key `stationSession`
+- **Refresh token** (96-char hex, 1 year, rotating) — raw token stored in localStorage as `session.refreshToken`; SHA-256 digest stored in DB table `station_sessions`
+- `station_sessions` columns: `id, stationId, deviceId, refreshTokenHash (unique), expiresAt, lastUsedAt, createdAt, isRevoked`
 
-**Why:** The user requested session expiry exactly 10 years after first login, not a rolling inactivity window, and expects forced logout to apply across devices. Production logs showed overlapping admin refreshes 32 ms apart: one succeeded and one returned 401, followed by a fresh login. The user separately requested localStorage persistence for Mobile Web tokens to support APK/WebView restarts, accepting the increased exposure of refresh tokens to page scripts.
+## API routes (all in `artifacts/api-server/src/routes/auth.ts`)
+- `POST /api/auth/station-login` — creates session row, returns `{ station, accessToken, refreshToken }`
+- `POST /api/auth/station-refresh` — validates hash, rotates token (extends 1 yr), returns new `{ accessToken, refreshToken }`
+- `POST /api/auth/station-logout` — marks session `isRevoked = true`
 
-**How to apply:** Keep Admin on its cookie-based flow unless asked otherwise. For Mobile/APK, persist both tokens in localStorage, rotate the refresh token, lock refreshes per session, and avoid clearing credentials after temporary network/5xx failures. Keep the server-side session bound to its original 10-year deadline and validate it on protected requests.
+## Mobile flow (`artifacts/mobile/src/components/Layout.tsx`)
+- On every mount: if `session.refreshToken` exists, calls `tryRefreshSession()` (in `lib/session.ts`)
+- Shows splash screen during init to prevent flash
+- If refresh returns 401/403 → clears localStorage → redirects to /login (force-logout works)
+- Old sessions without `refreshToken` field trusted as-is until natural expiry
 
-## Station device limits
-Station device counts and login limits are based on distinct, unrevoked, unexpired station/device sessions—not just registered device rows. Normal logout and detected expiry should deactivate the device record and free its slot.
+## Admin force-logout (`artifacts/api-server/src/routes/new-features.ts`)
+- `POST /api/admin/devices/force-logout` now also sets `isRevoked = true` in `station_sessions`
+- GET `/api/admin/devices` enriched with `hasActiveSession` and `sessionLastUsed` per device
 
-**Why:** The user wants a logged-out or expired device to stop counting immediately so another device can connect.
+## Mobile Settings page
+- Route: `/settings` — accessed via gear icon in dashboard top bar
+- Contains: station info card, device ID, About section, Log Out button (with confirmation dialog)
+- Logout calls `POST /api/auth/station-logout` then clears localStorage
 
-**How to apply:** When changing station login, logout, refresh, or device settings, keep the session-based count and device-record state aligned; the Admin page refreshes its connected count periodically.
+**Why:** Without server-side session revocation, force-logout only prevented re-login but couldn't kick an active JWT. The refresh-token system adds server-side revocation that takes effect on the next app open.
+
+**How to apply:** Any new protected route in the mobile app should call `logoutStation()` from `lib/session.ts` for logout (not just `clearStationSession()`).

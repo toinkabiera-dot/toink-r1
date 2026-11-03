@@ -13,8 +13,9 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
-import { getAdminAccessToken, getAdminToken, useAuth, removeAdminToken } from "@/lib/auth";
+import { useAuth, removeAdminToken } from "@/lib/auth";
 import { scopeStations } from "@/lib/station-scope";
+import { BloggerWebsiteLinkSection } from "@/components/BloggerWebsiteLinkSection";
 import { useLocation } from "wouter";
 import {
   UploadCloud,
@@ -25,6 +26,7 @@ import {
   Loader2,
   CheckCircle2,
   AlertTriangle,
+  LogOut,
   RefreshCw,
   FileSpreadsheet,
   QrCode,
@@ -36,8 +38,6 @@ import {
 } from "lucide-react";
 
 const CHUNK_SIZE = 100;
-const ANDROID_APK_MAX_BYTES = 200 * 1024 * 1024;
-const ANDROID_APK_CONTENT_TYPE = "application/vnd.android.package-archive";
 
 // ── PH phone normalization ───────────────────────────────────────────────────
 // Mirrors the backend normalizePhone — converts to 09XXXXXXXXX format
@@ -206,13 +206,8 @@ function NotificationSettingsSection() {
   const [smsStatus, setSmsStatus] = useState<SmsStatus | null>(null);
 
   useEffect(() => {
-    const token = getAdminToken();
-    if (!token) return;
     fetch("/api/notifications/settings")
-      .then((r) => {
-        if (!r.ok) throw new Error(`Notification settings failed (${r.status})`);
-        return r.json();
-      })
+      .then((r) => r.json())
       .then((data: { fuelThreshold: number; tokenCount: number }) => {
         setThreshold(String(data.fuelThreshold));
         setTokenCount(data.tokenCount);
@@ -249,13 +244,8 @@ function NotificationSettingsSection() {
     try {
       await fetch("/api/notifications/fuel-threshold", {
         method: "PUT",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${getAdminToken()}`,
-        },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ threshold: val }),
-      }).then((r) => {
-        if (!r.ok) throw new Error(`Threshold update failed (${r.status})`);
       });
       setSaveMsg("✓ Threshold saved!");
     } catch {
@@ -307,7 +297,7 @@ function NotificationSettingsSection() {
       )}
       {pushStatus === "error" && (
         <p className="text-xs text-destructive font-medium px-1">
-          ⚠️ Setup failed. Check browser notification permission and Firebase configuration.
+          ⚠️ Setup failed. Ensure <code className="bg-muted px-1 rounded text-[10px]">VITE_FIREBASE_VAPID_KEY</code> and <code className="bg-muted px-1 rounded text-[10px]">FCM_SERVER_KEY</code> are set.
         </p>
       )}
 
@@ -419,348 +409,6 @@ function NotificationSettingsSection() {
           </>
         )}
       </div>
-    </SectionCard>
-  );
-}
-
-function AndroidAppDownloadSection() {
-  const { isMaster } = useAuth();
-  const [downloading, setDownloading] = useState(false);
-  const [downloadError, setDownloadError] = useState("");
-  const [release, setRelease] = useState<{ version: string | null; uploadedAt: string | null } | null>(null);
-  const [releaseError, setReleaseError] = useState("");
-  const [version, setVersion] = useState("");
-  const [selectedApk, setSelectedApk] = useState<File | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [uploadMessage, setUploadMessage] = useState("");
-  const apkInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const token = await getAdminAccessToken();
-        if (!token) throw new Error("Your admin session has expired. Sign in again.");
-        const response = await fetch("/api/admin/app-downloads/android-apk/release", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!response.ok) throw new Error("Release details are unavailable.");
-        const details = await response.json() as { version: string | null; uploadedAt: string | null };
-        if (!cancelled) setRelease(details);
-      } catch (error) {
-        if (!cancelled) {
-          setReleaseError(error instanceof Error ? error.message : "Release details are unavailable.");
-        }
-      }
-    })();
-    return () => { cancelled = true; };
-  }, []);
-
-  const handleDownload = async () => {
-    setDownloading(true);
-    setDownloadError("");
-    try {
-      const token = getAdminToken();
-      if (!token) throw new Error("Your admin session has expired. Sign in again.");
-
-      const response = await fetch("/api/admin/app-downloads/android-apk", {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      if (!response.ok) {
-        throw new Error(response.status === 401 || response.status === 403
-          ? "Admin access is required to download this file."
-          : "The Android app download is unavailable. Try again later.");
-      }
-
-      const objectUrl = URL.createObjectURL(await response.blob());
-      const link = document.createElement("a");
-      link.href = objectUrl;
-      link.download = "R1-Loyalty-Admin.apk";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
-    } catch (error) {
-      setDownloadError(error instanceof Error ? error.message : "Download failed. Try again.");
-    } finally {
-      setDownloading(false);
-    }
-  };
-
-  const handleApkUpload = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setUploadMessage("");
-    if (!selectedApk) {
-      setUploadMessage("Choose an APK file before uploading.");
-      return;
-    }
-    if (!selectedApk.name.toLowerCase().endsWith(".apk") ||
-      (selectedApk.type && selectedApk.type !== ANDROID_APK_CONTENT_TYPE)) {
-      setUploadMessage("Choose a valid .apk installer file.");
-      return;
-    }
-    if (selectedApk.size <= 0 || selectedApk.size > ANDROID_APK_MAX_BYTES) {
-      setUploadMessage("APK files must be larger than 0 bytes and 200 MB or smaller.");
-      return;
-    }
-    if (!version.trim() || version.trim().length > 64) {
-      setUploadMessage("Enter a version label up to 64 characters.");
-      return;
-    }
-
-    setUploading(true);
-    try {
-      const token = await getAdminAccessToken();
-      if (!token) throw new Error("Your admin session has expired. Sign in again.");
-      const authHeaders = { Authorization: `Bearer ${token}` };
-      const ticketResponse = await fetch("/api/admin/app-downloads/android-apk/upload-ticket", {
-        method: "POST",
-        headers: { ...authHeaders, "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: selectedApk.name,
-          size: selectedApk.size,
-          contentType: ANDROID_APK_CONTENT_TYPE,
-          version: version.trim(),
-        }),
-      });
-      if (!ticketResponse.ok) {
-        const body = await ticketResponse.json().catch(() => ({})) as { error?: string };
-        throw new Error(body.error ?? "Could not prepare the APK upload.");
-      }
-      const ticket = await ticketResponse.json() as { mediaKey?: string; uploadUrl?: string };
-      if (!ticket.mediaKey || !ticket.uploadUrl) {
-        throw new Error("Storage returned an invalid upload link. Try again.");
-      }
-
-      const putResponse = await fetch(ticket.uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": ANDROID_APK_CONTENT_TYPE },
-        body: selectedApk,
-      });
-      if (!putResponse.ok) {
-        throw new Error(`Storage rejected the upload (${putResponse.status}). The current APK is unchanged.`);
-      }
-
-      const activateResponse = await fetch("/api/admin/app-downloads/android-apk/activate", {
-        method: "POST",
-        headers: { ...authHeaders, "Content-Type": "application/json" },
-        body: JSON.stringify({ mediaKey: ticket.mediaKey, version: version.trim() }),
-      });
-      if (!activateResponse.ok) {
-        const body = await activateResponse.json().catch(() => ({})) as { error?: string };
-        throw new Error(body.error ?? "The new APK could not be activated. The current APK is unchanged.");
-      }
-      const activated = await activateResponse.json() as { version: string; uploadedAt: string };
-      setRelease(activated);
-      setUploadMessage(`Version ${activated.version} is now active.`);
-      setSelectedApk(null);
-      setVersion("");
-      if (apkInputRef.current) apkInputRef.current.value = "";
-    } catch (error) {
-      setUploadMessage(error instanceof Error ? error.message : "The APK upload failed. The current APK is unchanged.");
-    } finally {
-      setUploading(false);
-    }
-  };
-
-  const releaseDate = release?.uploadedAt && Number.isFinite(Date.parse(release.uploadedAt))
-    ? new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(release.uploadedAt))
-    : "Date unavailable";
-
-  return (
-    <SectionCard
-      icon={<Download className="w-5 h-5" />}
-      title="Android App Download"
-      description="Download the R1 Loyalty Android app package. Admin sign-in is required."
-    >
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 rounded-2xl neumorphic-inset px-4 py-3">
-        <div>
-          <p className="text-sm font-semibold text-foreground">R1 Loyalty for Android</p>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            APK installer · Android may ask you to confirm installation from this source.
-          </p>
-          {release && (
-            <p data-testid="text-android-apk-release" className="text-xs text-muted-foreground mt-1">
-              Version: {release.version ?? "Existing release"} · Uploaded: {releaseDate}
-            </p>
-          )}
-          {releaseError && <p role="status" className="text-xs text-muted-foreground mt-1">{releaseError}</p>}
-        </div>
-        <Button
-          onClick={handleDownload}
-          disabled={downloading}
-          className="rounded-xl h-10 px-4 font-bold shrink-0"
-        >
-          {downloading ? <Loader2 className="w-4 h-4 animate-spin" /> : <><Download className="w-4 h-4 mr-2" /> Download APK</>}
-        </Button>
-      </div>
-      {downloadError && <p role="alert" className="text-xs font-medium text-destructive px-1">{downloadError}</p>}
-      {isMaster && (
-        <form onSubmit={handleApkUpload} className="space-y-3 rounded-2xl neumorphic-inset p-4">
-          <div>
-            <p className="text-sm font-semibold text-foreground">Replace Android installer</p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Only a verified APK is activated. If the upload or verification fails, the current download stays available.
-            </p>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="android-apk-version">Version label</Label>
-              <Input
-                id="android-apk-version"
-                data-testid="input-android-apk-version"
-                value={version}
-                onChange={(event) => setVersion(event.target.value)}
-                placeholder="e.g. 1.2.3"
-                maxLength={64}
-                disabled={uploading}
-                className="h-10 rounded-xl neumorphic-inset border-none bg-background"
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="android-apk-file">APK file (200 MB max)</Label>
-              <Input
-                ref={apkInputRef}
-                id="android-apk-file"
-                data-testid="input-android-apk-file"
-                type="file"
-                accept=".apk,application/vnd.android.package-archive"
-                disabled={uploading}
-                onChange={(event) => setSelectedApk(event.target.files?.[0] ?? null)}
-                className="h-10 rounded-xl neumorphic-inset border-none bg-background text-xs"
-              />
-            </div>
-          </div>
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <Button type="submit" disabled={uploading} className="rounded-xl h-10 px-4 font-bold">
-              {uploading
-                ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Uploading and verifying…</>
-                : <><UploadCloud className="w-4 h-4 mr-2" /> Upload and activate</>}
-            </Button>
-            {uploadMessage && (
-              <p
-                data-testid="status-android-apk-upload"
-                role="status"
-                className={`text-xs font-medium ${uploadMessage.includes("now active") ? "text-emerald-600" : "text-destructive"}`}
-              >
-                {uploadMessage}
-              </p>
-            )}
-          </div>
-        </form>
-      )}
-    </SectionCard>
-  );
-}
-
-function PosAndroidApkReleaseSection() {
-  const { isMaster } = useAuth();
-  const [release, setRelease] = useState<{ version: string; uploadedAt: string | null } | null>(null);
-  const [version, setVersion] = useState("");
-  const [apk, setApk] = useState<File | null>(null);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    void (async () => {
-      try {
-        const token = await getAdminAccessToken();
-        if (!token) return;
-        const response = await fetch("/api/admin/app-downloads/mobile-apk/release", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!response.ok) return;
-        const details = await response.json() as { version: string; uploadedAt: string | null };
-        if (!cancelled) setRelease(details);
-      } catch {}
-    })();
-    return () => { cancelled = true; };
-  }, []);
-
-  async function activatePosApk(event: React.FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    setMessage("");
-    if (!apk || !apk.name.toLowerCase().endsWith(".apk") || apk.size <= 0 || apk.size > ANDROID_APK_MAX_BYTES) {
-      setMessage("Choose an APK file up to 200 MB.");
-      return;
-    }
-    if (!version.trim() || version.trim().length > 64) {
-      setMessage("Enter the version label that is in the APK.");
-      return;
-    }
-    setBusy(true);
-    try {
-      const token = await getAdminAccessToken();
-      if (!token) throw new Error("Sign in again before uploading.");
-      const headers = { Authorization: `Bearer ${token}` };
-      const ticketResponse = await fetch("/api/admin/app-downloads/mobile-apk/upload-ticket", {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ name: apk.name, size: apk.size, contentType: ANDROID_APK_CONTENT_TYPE, version: version.trim() }),
-      });
-      const ticket = await ticketResponse.json() as { mediaKey?: string; uploadUrl?: string; error?: string };
-      if (!ticketResponse.ok || !ticket.mediaKey || !ticket.uploadUrl) {
-        throw new Error(ticket.error ?? "Could not prepare the POS APK upload.");
-      }
-      const uploadResponse = await fetch(ticket.uploadUrl, {
-        method: "PUT",
-        headers: { "Content-Type": ANDROID_APK_CONTENT_TYPE },
-        body: apk,
-      });
-      if (!uploadResponse.ok) throw new Error("The APK upload failed; the active version is unchanged.");
-      const activateResponse = await fetch("/api/admin/app-downloads/mobile-apk/activate", {
-        method: "POST",
-        headers: { ...headers, "Content-Type": "application/json" },
-        body: JSON.stringify({ mediaKey: ticket.mediaKey, version: version.trim() }),
-      });
-      const activated = await activateResponse.json() as { version?: string; uploadedAt?: string; error?: string };
-      if (!activateResponse.ok || !activated.version) {
-        throw new Error(activated.error ?? "The POS APK could not be activated.");
-      }
-      setRelease({ version: activated.version, uploadedAt: activated.uploadedAt ?? null });
-      setMessage(`POS version ${activated.version} is now active.`);
-      setVersion("");
-      setApk(null);
-      if (inputRef.current) inputRef.current.value = "";
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The POS APK could not be activated.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <SectionCard
-      icon={<Download className="w-5 h-5" />}
-      title="POS Android App Updates"
-      description="Set the APK version offered to signed-in station users in Mobile Web."
-    >
-      <p className="text-sm text-muted-foreground">
-        Active POS version: <span className="font-semibold text-foreground">{release?.version ?? "Loading…"}</span>
-      </p>
-      {isMaster && (
-        <form onSubmit={activatePosApk} className="space-y-3 rounded-2xl neumorphic-inset p-4">
-          <p className="text-sm font-semibold text-foreground">Publish a newer POS APK</p>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <Label htmlFor="pos-apk-version">Version label</Label>
-              <Input id="pos-apk-version" value={version} onChange={(event) => setVersion(event.target.value)} placeholder="e.g. 1.0.1" maxLength={64} disabled={busy} />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="pos-apk-file">POS APK file (200 MB max)</Label>
-              <Input ref={inputRef} id="pos-apk-file" type="file" accept=".apk,application/vnd.android.package-archive" disabled={busy} onChange={(event) => setApk(event.target.files?.[0] ?? null)} />
-            </div>
-          </div>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button type="submit" disabled={busy || !isMaster} className="rounded-xl h-10 px-4 font-bold">
-              {busy ? <><Loader2 className="w-4 h-4 mr-2 animate-spin" /> Publishing…</> : <><UploadCloud className="w-4 h-4 mr-2" /> Publish POS update</>}
-            </Button>
-            {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
-          </div>
-        </form>
-      )}
     </SectionCard>
   );
 }
@@ -1272,6 +920,7 @@ function QrAccessSection() {
 // ── Main component ───────────────────────────────────────────────────────────
 
 export default function Settings() {
+  const { logout } = useAuth();
   const [, setLocation] = useLocation();
 
   const { data: allStationsSet } = useListStations({
@@ -1451,6 +1100,7 @@ export default function Settings() {
   // ── Account popup ─────────────────────────────────────────────────────────
   const [accountOpen, setAccountOpen] = useState(false);
 
+  const handleLogout = () => { setAccountOpen(false); logout(); };
   const handleChangeAccount = () => { setAccountOpen(false); removeAdminToken(); setLocation("/login"); };
 
   // ── Render ────────────────────────────────────────────────────────────────
@@ -1463,12 +1113,10 @@ export default function Settings() {
           <p className="text-muted-foreground mt-1">Data management, app info, and account</p>
         </div>
 
+        <BloggerWebsiteLinkSection />
+
         {/* ── Push Notifications ── */}
         <NotificationSettingsSection />
-
-        {/* ── Android app download ── */}
-        <AndroidAppDownloadSection />
-        <PosAndroidApkReleaseSection />
 
         {/* ── Import CSV / Excel ── */}
         <SectionCard
@@ -1745,7 +1393,7 @@ export default function Settings() {
         <SectionCard
           icon={<UserCircle className="w-5 h-5" />}
           title="Account"
-          description="Switch to a different admin account"
+          description="Sign out or switch to a different admin account"
         >
           <Button
             variant="outline"
@@ -1762,9 +1410,16 @@ export default function Settings() {
       <Modal open={accountOpen} onClose={() => setAccountOpen(false)} title="Account">
         <div className="space-y-4">
           <p className="text-sm text-muted-foreground">
-            Change to a different admin account.
+            Logout to end this session, or change account to sign in as someone else.
           </p>
           <div className="flex flex-col gap-3">
+            <Button
+              onClick={handleLogout}
+              className="h-12 rounded-2xl bg-destructive hover:bg-destructive/90 text-white font-bold justify-center"
+            >
+              <LogOut className="w-4 h-4 mr-2" />
+              Logout
+            </Button>
             <Button
               variant="outline"
               onClick={handleChangeAccount}

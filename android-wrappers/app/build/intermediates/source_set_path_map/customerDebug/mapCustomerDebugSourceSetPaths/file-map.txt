@@ -1,0 +1,9 @@
+com.r1loyalty.wrapper.app-customer-0 /home/runner/workspace/android-wrappers/app/build/generated/res/pngs/customer/debug
+com.r1loyalty.wrapper.app-customer-1 /home/runner/workspace/android-wrappers/app/build/generated/res/resValues/customer/debug
+com.r1loyalty.wrapper.app-packageCustomerDebugResources-2 /home/runner/workspace/android-wrappers/app/build/intermediates/incremental/customerDebug/packageCustomerDebugResources/merged.dir
+com.r1loyalty.wrapper.app-packageCustomerDebugResources-3 /home/runner/workspace/android-wrappers/app/build/intermediates/incremental/customerDebug/packageCustomerDebugResources/stripped.dir
+com.r1loyalty.wrapper.app-customerDebug-4 /home/runner/workspace/android-wrappers/app/build/intermediates/merged_res/customerDebug/mergeCustomerDebugResources
+com.r1loyalty.wrapper.app-customer-5 /home/runner/workspace/android-wrappers/app/src/customer/res
+com.r1loyalty.wrapper.app-customerDebug-6 /home/runner/workspace/android-wrappers/app/src/customerDebug/res
+com.r1loyalty.wrapper.app-debug-7 /home/runner/workspace/android-wrappers/app/src/debug/res
+com.r1loyalty.wrapper.app-main-8 /home/runner/workspace/android-wrappers/app/src/main/res

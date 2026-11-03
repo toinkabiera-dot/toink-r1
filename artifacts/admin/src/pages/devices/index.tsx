@@ -60,15 +60,6 @@ export default function DevicesPage() {
     fetchDevices();
   }, [selectedStation]);
 
-  useEffect(() => {
-    if (!isAuthenticated) return;
-    const timer = window.setInterval(() => {
-      void fetchDevices();
-      void fetchSettings();
-    }, 15000);
-    return () => window.clearInterval(timer);
-  }, [isAuthenticated, selectedStation]);
-
   async function fetchAll() {
     await Promise.all([fetchDevices(), fetchSettings()]);
   }
@@ -118,7 +109,6 @@ export default function DevicesPage() {
         description: "Session token revoked — device will be redirected to login on next app open.",
       });
       fetchDevices();
-      fetchSettings();
     } catch (e: any) {
       toast({ title: "Error", description: e.message, variant: "destructive" });
     } finally {
@@ -161,7 +151,7 @@ export default function DevicesPage() {
     return `${Math.floor(h / 24)}d ago`;
   }
 
-  const connectedDeviceCount = devices.filter((d) => d.isActive && d.hasActiveSession).length;
+  const activeDevices = devices.filter((d) => d.isActive);
 
   return (
     <Layout>
@@ -169,8 +159,8 @@ export default function DevicesPage() {
         {/* ── Header ── */}
         <div className="flex items-center justify-between flex-wrap gap-3">
           <div>
-            <h1 className="font-bold text-foreground text-[24px]">Device & Session Manager</h1>
-            <p className="text-muted-foreground mt-1 text-[12px]">
+            <h1 className="text-3xl font-bold text-foreground">Device & Session Manager</h1>
+            <p className="text-muted-foreground mt-1">
               View active devices and their login sessions — force-logout immediately revokes access
             </p>
           </div>
@@ -184,12 +174,12 @@ export default function DevicesPage() {
           <div className="flex items-center gap-2">
             <ShieldCheck className="w-4 h-4 text-green-500" />
             <span className="text-foreground font-semibold">Active session</span>
-            <span className="text-muted-foreground text-[10px]">— refresh token is valid; force-logout kicks immediately</span>
+            <span className="text-muted-foreground">— refresh token is valid; force-logout kicks immediately</span>
           </div>
           <div className="flex items-center gap-2">
             <ShieldOff className="w-4 h-4 text-muted-foreground" />
             <span className="text-foreground font-semibold">No session</span>
-            <span className="text-muted-foreground text-[10px]">— device logged in via old token or already logged out</span>
+            <span className="text-muted-foreground">— device logged in via old token or already logged out</span>
           </div>
         </div>
 
@@ -213,22 +203,19 @@ export default function DevicesPage() {
           <div className="flex items-center justify-between">
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
               <Smartphone className="w-5 h-5 text-primary" />
-              Devices
+              Active Devices ({activeDevices.length})
             </h2>
-            <span className="text-sm font-semibold text-muted-foreground">
-              Connected now: {connectedDeviceCount}
-            </span>
           </div>
 
           {loading ? (
             <div className="flex items-center gap-2 text-muted-foreground">
               <Loader2 className="w-4 h-4 animate-spin" /> Loading…
             </div>
-          ) : devices.length === 0 ? (
+          ) : activeDevices.length === 0 ? (
             <p className="text-muted-foreground text-sm">No active devices found.</p>
           ) : (
             <div className="space-y-3">
-              {devices.map((device) => (
+              {activeDevices.map((device) => (
                 <div
                   key={device.id}
                   className="neumorphic-inset rounded-2xl px-4 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
@@ -324,7 +311,7 @@ export default function DevicesPage() {
         )}
 
         {/* ── Device limit settings — master admin only ── */}
-        {isAuthenticated && (
+        {isMaster && (
           <div className="neumorphic p-6 rounded-3xl space-y-4">
             <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
               <Settings className="w-5 h-5 text-primary" /> Device Limit per Station
@@ -344,7 +331,7 @@ export default function DevicesPage() {
                     <div>
                       <p className="font-semibold text-foreground text-sm">{s.stationName}</p>
                       <p className="text-xs text-muted-foreground mt-0.5">
-                        {s.activeDeviceCount} / {s.maxDevices} devices connected
+                        {s.activeDeviceCount} / {s.maxDevices} devices active
                       </p>
                     </div>
                     <div className="flex items-center gap-2">

@@ -4,7 +4,7 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { useLocation } from "wouter";
 import { useAdminLogin } from "@workspace/api-client-react";
-import { saveAuthToken, setAdminSession } from "@/lib/auth";
+import { setAdminToken, setAdminSession } from "@/lib/auth";
 import { useToast } from "@/hooks/use-toast";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -39,12 +39,12 @@ export default function Login() {
       { data },
       {
         onSuccess: (result) => {
-          saveAuthToken(result.token, result.refreshToken);
+          setAdminToken(result.token);
           setAdminSession({
-            isMaster: result.isMaster,
-            fullName: result.fullName,
-            allowedStations: result.allowedStations,
-            permissions: result.permissions,
+            isMaster: (result as any).isMaster ?? true,
+            fullName: (result as any).fullName ?? "HQ Admin",
+            allowedStations: (result as any).allowedStations ?? [],
+            permissions: (result as any).permissions ?? {},
           });
           toast({ title: "Login successful" });
           setLocation("/dashboard");
@@ -60,7 +60,7 @@ export default function Login() {
             });
             if (r.ok) {
               const result = await r.json();
-              saveAuthToken(result.token, result.refreshToken);
+              setAdminToken(result.token);
               setAdminSession({
                 isMaster: false,
                 fullName: result.fullName ?? "",
@@ -84,15 +84,12 @@ export default function Login() {
   };
 
   return (
-    <div className="login-shell min-h-screen bg-background flex flex-col items-center justify-center p-4">
-      <div className="login-card w-full max-w-md neumorphic p-8 md:p-12 flex flex-col items-center">
-        <img src="/admin/r1-mobile-header-logo.png" alt="R1 Loyalty" className="w-20 h-20 object-contain drop-shadow-md mb-6" />
+    <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
+      <div className="w-full max-w-md neumorphic p-8 md:p-12 flex flex-col items-center">
+        <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-20 h-20 object-contain drop-shadow-md mb-6" />
         
-        <div className="w-full text-center mb-8">
-          <p className="text-[10px] font-bold uppercase tracking-[.22em] text-primary mb-2">R1 Loyalty · Operations</p>
-          <h1 className="text-3xl font-bold text-foreground mb-2">HQ Command</h1>
-          <p className="text-muted-foreground text-center">Sign in to manage stations, members, and rewards.</p>
-        </div>
+        <h1 className="text-3xl font-bold text-foreground mb-2">HQ Command</h1>
+        <p className="text-muted-foreground mb-8 text-center">Enter your credentials to access the command center.</p>
 
         <Form {...form}>
           <form onSubmit={form.handleSubmit(onSubmit)} className="w-full space-y-6">

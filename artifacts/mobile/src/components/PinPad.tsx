@@ -44,7 +44,6 @@ export function PinPad({ open, onOpenChange, onSuccess, title = "Enter Staff PIN
         const staffSession = {
           staffId: result.staff.id,
           staffName: result.staff.fullName,
-          stationId: station.stationId,
         };
         setStaffSession(staffSession);
         onSuccess(staffSession);

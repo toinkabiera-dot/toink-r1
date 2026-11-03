@@ -1,0 +1,70 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="com.r1gasstation.mobile"
+4    android:versionCode="1"
+5    android:versionName="1.0.0" >
+6
+7    <uses-sdk
+8        android:minSdkVersion="26"
+9        android:targetSdkVersion="34" />
+10
+11    <uses-permission android:name="android.permission.CAMERA" />
+11-->/home/runner/workspace/android-wrappers/app/src/mobile/AndroidManifest.xml:2:5-65
+11-->/home/runner/workspace/android-wrappers/app/src/mobile/AndroidManifest.xml:2:22-62
+12
+13    <uses-feature
+13-->/home/runner/workspace/android-wrappers/app/src/mobile/AndroidManifest.xml:3:5-5:36
+14        android:name="android.hardware.camera"
+14-->/home/runner/workspace/android-wrappers/app/src/mobile/AndroidManifest.xml:4:9-47
+15        android:required="false" />
+15-->/home/runner/workspace/android-wrappers/app/src/mobile/AndroidManifest.xml:5:9-33
+16
+17    <uses-permission android:name="android.permission.INTERNET" />
+17-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:2:5-67
+17-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:2:22-64
+18    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+18-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:3:5-79
+18-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:3:22-76
+19
+20    <application
+20-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:5:5-23:19
+21        android:allowBackup="false"
+21-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:6:9-36
+22        android:debuggable="true"
+23        android:extractNativeLibs="false"
+24        android:icon="@drawable/app_icon"
+24-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:7:9-42
+25        android:label="@string/app_name"
+25-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:8:9-41
+26        android:supportsRtl="true"
+26-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:9:9-35
+27        android:theme="@style/AppTheme"
+27-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:10:9-40
+28        android:usesCleartextTraffic="false" >
+28-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:11:9-45
+29        <activity
+29-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:12:9-22:20
+30            android:name="com.r1loyalty.wrapper.MainActivity"
+30-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:13:13-41
+31            android:configChanges="keyboard|keyboardHidden|orientation|screenLayout|screenSize|smallestScreenSize"
+31-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:14:13-115
+32            android:exported="true"
+32-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:15:13-36
+33            android:screenOrientation="portrait"
+33-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:16:13-49
+34            android:windowSoftInputMode="adjustResize" >
+34-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:17:13-55
+35            <intent-filter>
+35-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:18:13-21:29
+36                <action android:name="android.intent.action.MAIN" />
+36-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:19:17-69
+36-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:19:25-66
+37
+38                <category android:name="android.intent.category.LAUNCHER" />
+38-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:20:17-77
+38-->/home/runner/workspace/android-wrappers/app/src/main/AndroidManifest.xml:20:27-74
+39            </intent-filter>
+40        </activity>
+41    </application>
+42
+43</manifest>

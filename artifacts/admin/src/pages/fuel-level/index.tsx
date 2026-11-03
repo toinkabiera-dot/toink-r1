@@ -252,19 +252,19 @@ export default function FuelLevelDashboard() {
         {/* ── Header ─────────────────────────────────────────────────────── */}
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div>
-            <h1 className="font-bold text-foreground text-[24px]">Fuel Level Dashboard</h1>
-            <p className="text-muted-foreground mt-1 text-[12px]">Real-time tank levels across all stations</p>
+            <h1 className="text-3xl font-bold text-foreground">Fuel Level Dashboard</h1>
+            <p className="text-muted-foreground mt-1">Real-time tank levels across all stations</p>
           </div>
           <div className="flex gap-3">
             <button
               onClick={fetchOverview}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl neumorphic font-semibold text-muted-foreground hover:text-foreground transition-colors text-[12px]"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl neumorphic text-sm font-semibold text-muted-foreground hover:text-foreground transition-colors"
             >
               <RefreshCw className="w-4 h-4" /> Refresh
             </button>
             <button
               onClick={() => exportCSV()}
-              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-primary text-primary-foreground font-bold primary-glow text-[12px]"
+              className="flex items-center gap-2 px-4 py-2.5 rounded-2xl bg-primary text-primary-foreground text-sm font-bold primary-glow"
             >
               <Download className="w-4 h-4" /> Export All
             </button>
@@ -396,6 +396,7 @@ export default function FuelLevelDashboard() {
           </div>
         )}
       </div>
+
       {/* ── Chart modal ────────────────────────────────────────────────────── */}
       {chartModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={() => setChartModal(null)}>

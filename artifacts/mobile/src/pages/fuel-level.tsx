@@ -471,7 +471,7 @@ export default function FuelLevel() {
                       <div className="flex items-center justify-between mb-1">
                         <label className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground block">Beginning (L)</label>
                         <button type="button" onClick={() => setBeginningEditable(prev => ({ ...prev, [ft.id]: true }))}
-                          className="fuel-level-edit-control inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-primary"
+                          className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-primary"
                           aria-label={`Edit ${ft.label} beginning level`} title={`Edit ${ft.label} beginning level`}>
                           <Pencil className="w-3 h-3" /> Edit
                         </button>

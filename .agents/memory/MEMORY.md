@@ -1,24 +1,13 @@
 - [Replit DB v3 get() wrapper](replit-db-v3-wrapper.md) — get() returns {ok, value}; unwrap before JSON.parse or every comparison silently fails.
-- [Persistent sessions / refresh-token flow](persistent-sessions.md) — session-bound 60-minute JWTs, fixed 10-year expiry from login, cross-tab refresh locking, and server-side revocation.
+- [Persistent sessions / refresh-token flow](persistent-sessions.md) — station PWA uses 60-min JWT + 1-yr rotating refresh token; force-logout revokes server-side; Settings page + logout button in mobile.
 - [bcrypt auth system](bcrypt-auth.md) — all passwords (admin + stations) are bcrypt cost-12; master admin is r1hqadmin, seeded from hash in seed-admin.ts; new JWT middleware + /api/accounts/* routes.
 - [JWT station auth](jwt-station-auth.md) — station login issues signed JWTs; stationId on writes comes from verified token only, never from request body.
 - [Universal customer model](universal-customers.md) — per-branch stationId filter removed from customer list/search; stationId on customer row is audit-only.
 - [Offline sync idempotency](offline-idempotency.md) — earn/redeem accept optional idempotencyKey; duplicate submissions return original transaction instead of double-crediting.
 - [Station performance endpoint](station-performance.md) — GET /stations/:stationId/performance returns daily/monthly breakdown scoped to that station's own transactions.
 - [API server stale dist after route edits](api-server-stale-build.md) — restart the api-server workflow (rebuilds bundle) before curl-testing newly added Express routes.
+- [New-features routes already complete](new-features-routes.md) — all 5 new tables have full CRUD + public endpoints in artifacts/api-server/src/routes/new-features.ts; do not duplicate.
 - [Fuel Level & Shift Log module](fuel-level-module.md) — new module added without touching existing code; offline sync, SVG gauges, shift auto-fill patterns.
 - [Imported monorepo setup](imported-monorepo-setup.md) — imported pnpm workspaces may have no dependencies or dev schema; install from lockfile and push the existing Drizzle schema before testing.
 - [Lightweight Charts conditional scales](lightweight-charts-conditional-scales.md) — only configure custom price scales that have visible series; hidden legend states remove unused scales.
 - [Monthly sales boundaries](monthly-sales-boundaries.md) — monthly reports use PH calendar months, not the 1 PM business-day rollover used by daily analytics.
-- [Web-push preview limitation](web-push-preview-limitation.md) — Chrome incognito/Replit Preview may block Push API registration; verify notifications in a normal top-level browser.
-- [Point decimal truncation](point-decimal-truncation.md) — loyalty points keep three decimals by truncation, never rounding the fourth digit upward.
-- [Historical transaction corrections](historical-transaction-corrections.md) — reconcile current balances by signed point delta, preserve original balance snapshots, and audit before/after values.
-- [Analytics points-given metrics](analytics-earned-points-card.md) — summary card is gross earned; all-station monthly chart is gross points given; station period breakdowns remain net.
-- [Checkerboard logo backgrounds](checkerboard-logo-backgrounds.md) — inspect alpha first; remove only border-connected background to preserve enclosed white logo details.
-- [Guest post comments](social-post-comments.md) — customer post comments display as Guest and collect no name or sign-in.
-- [Duplicate earn approvals](duplicate-earn-approvals.md) — repeat earns wait uncredited for review; station access and reviewer identity are enforced and audited.
-- [Android SDK bootstrap](android-sdk-bootstrap.md) — when the package catalog lacks the SDK, compose it from Nixpkgs with explicit license acceptance.
-- [Subaccount access policy](subaccount-access-policy.md) — subaccounts have network-wide admin access, but station creation/deletion, token editing, and account management are master-only.
-- [Android APK distribution](android-apk-distribution.md) — Admin/POS web content is live; APK replacement requires matching package/signature and a higher Android versionCode.
-- [Express 5 route testing](express5-route-testing.md) — mount routers in an Express app during HTTP tests so Express supplies its response helpers and completion callback.
-- [Dependency security](dependency-security.md) — official patched SheetJS may be misflagged by npm metadata; Zod major upgrades require regeneration and module-load tests.

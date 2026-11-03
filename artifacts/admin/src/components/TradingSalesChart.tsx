@@ -2,7 +2,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import Chart from "chart.js/auto";
 import type { ChartConfiguration, TooltipItem } from "chart.js";
-import { Menu } from "lucide-react";
 
 export type MonthlyStationSales = {
   stationId: number;
@@ -99,28 +98,8 @@ export function TradingSalesChart({
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const chartRef = useRef<Chart | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-  const navigationMenuRef = useRef<HTMLDivElement>(null);
   const [windowEnd, setWindowEnd] = useState(currentMonth);
-  const [navigationMenuOpen, setNavigationMenuOpen] = useState(false);
   const isSample = data.length === 0;
-
-  useEffect(() => {
-    if (!navigationMenuOpen) return;
-    const closeOnOutsideClick = (event: PointerEvent) => {
-      if (event.target instanceof Node && !navigationMenuRef.current?.contains(event.target)) {
-        setNavigationMenuOpen(false);
-      }
-    };
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setNavigationMenuOpen(false);
-    };
-    document.addEventListener("pointerdown", closeOnOutsideClick);
-    document.addEventListener("keydown", closeOnEscape);
-    return () => {
-      document.removeEventListener("pointerdown", closeOnOutsideClick);
-      document.removeEventListener("keydown", closeOnEscape);
-    };
-  }, [navigationMenuOpen]);
 
   const history = useMemo(
     () => normalizeHistory(isSample ? createSampleData() : data),
@@ -283,34 +262,27 @@ export function TradingSalesChart({
   };
 
   const canMoveNext = windowEnd < currentMonth;
-  const navigate = (months: number | "current") => {
-    if (months === "current") setWindowEnd(currentMonth);
-    else moveWindow(months);
-    setNavigationMenuOpen(false);
-  };
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-3 gap-2 sm:gap-3">
-        <div className="min-w-0 rounded-2xl border border-border/60 bg-background/60 p-2.5 sm:p-4">
-          <p className="text-[9px] font-bold uppercase leading-tight tracking-[.06em] text-muted-foreground sm:text-[10px] sm:tracking-wider">Current Month</p>
-          <p className="mt-1 truncate font-black text-primary text-[12px] sm:text-[16px]">{formatLiters(currentMonthTotal)}</p>
-          <p className="truncate text-[10px] leading-tight text-muted-foreground sm:text-xs">{formatMonth(currentMonth)}</p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Current Month</p>
+          <p className="mt-1 text-2xl font-black text-primary">{formatLiters(currentMonthTotal)}</p>
+          <p className="text-xs text-muted-foreground">{formatMonth(currentMonth)}</p>
         </div>
-        <div className="min-w-0 rounded-2xl border border-border/60 bg-background/60 p-2.5 sm:p-4">
-          <p className="text-[9px] font-bold uppercase leading-tight tracking-[.06em] text-muted-foreground sm:text-[10px] sm:tracking-wider">
-            <span className="sm:hidden">Top Station</span>
-            <span className="hidden sm:inline">Top Station · Visible Period</span>
-          </p>
-          <p className="mt-1 truncate font-black text-foreground text-[12px] sm:text-[16px]">{topStation?.stationName ?? "No sales yet"}</p>
-          <p className="truncate text-[10px] font-semibold leading-tight text-muted-foreground sm:text-xs">{topStation ? formatLiters(topStation.total) : "0 L"}</p>
+        <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">Top Station · Visible Period</p>
+          <p className="mt-1 truncate text-lg font-black text-foreground">{topStation?.stationName ?? "No sales yet"}</p>
+          <p className="text-xs font-semibold text-muted-foreground">{topStation ? formatLiters(topStation.total) : "0 L"}</p>
         </div>
-        <div className="min-w-0 rounded-2xl border border-border/60 bg-background/60 p-2.5 sm:p-4">
-          <p className="text-[9px] font-bold uppercase leading-tight tracking-[.06em] text-muted-foreground sm:text-[10px] sm:tracking-wider">All-Time High</p>
-          <p className="mt-1 truncate font-black text-foreground text-[12px] sm:text-[16px]">{allTimeHigh ? formatMonth(allTimeHigh.month) : "No sales yet"}</p>
-          <p className="truncate text-[10px] font-semibold leading-tight text-muted-foreground sm:text-xs">{allTimeHigh ? formatLiters(allTimeHigh.total) : "0 L"}</p>
+        <div className="rounded-2xl border border-border/60 bg-background/60 p-4">
+          <p className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">All-Time High</p>
+          <p className="mt-1 text-lg font-black text-foreground">{allTimeHigh ? formatMonth(allTimeHigh.month) : "No sales yet"}</p>
+          <p className="text-xs font-semibold text-muted-foreground">{allTimeHigh ? formatLiters(allTimeHigh.total) : "0 L"}</p>
         </div>
       </div>
+
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <p className="text-sm font-bold text-foreground">
@@ -321,29 +293,17 @@ export function TradingSalesChart({
             {isSample && <span className="ml-1 font-bold text-amber-600">· Sample data shown</span>}
           </p>
         </div>
-        <div ref={navigationMenuRef} className="relative" aria-label="Sales chart period navigation">
-          <button
-            type="button"
-            onClick={() => setNavigationMenuOpen(open => !open)}
-            aria-label="Open chart period menu"
-            aria-expanded={navigationMenuOpen}
-            className="flex h-10 w-10 items-center justify-center rounded-xl border border-border bg-background/70 text-foreground transition-colors hover:border-primary hover:text-primary"
-          >
-            <Menu className="h-5 w-5" aria-hidden="true" />
-          </button>
-          {navigationMenuOpen && (
-            <div className="absolute right-0 top-full z-20 mt-2 flex min-w-44 flex-col rounded-xl border border-border bg-background p-1.5 shadow-xl">
-              <button type="button" onClick={() => navigate(-12)} className="rounded-lg px-3 py-2 text-left text-sm font-semibold hover:bg-muted">← Previous year</button>
-              <button type="button" onClick={() => navigate(-1)} className="rounded-lg px-3 py-2 text-left text-sm font-semibold hover:bg-muted">← Previous month</button>
-              <button type="button" onClick={() => navigate("current")} disabled={!canMoveNext} className="rounded-lg px-3 py-2 text-left text-sm font-semibold hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40">Current month</button>
-              <button type="button" onClick={() => navigate(1)} disabled={!canMoveNext} className="rounded-lg px-3 py-2 text-left text-sm font-semibold hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40">Next month →</button>
-              <button type="button" onClick={() => navigate(12)} disabled={!canMoveNext} className="rounded-lg px-3 py-2 text-left text-sm font-semibold hover:bg-muted disabled:cursor-not-allowed disabled:opacity-40">Next year →</button>
-            </div>
-          )}
+        <div className="flex flex-wrap gap-1.5" aria-label="Sales chart period navigation">
+          <button type="button" onClick={() => moveWindow(-12)} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold hover:border-primary hover:text-primary">← Year</button>
+          <button type="button" onClick={() => moveWindow(-1)} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold hover:border-primary hover:text-primary">← Month</button>
+          <button type="button" onClick={() => setWindowEnd(currentMonth)} disabled={!canMoveNext} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40">Current</button>
+          <button type="button" onClick={() => moveWindow(1)} disabled={!canMoveNext} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40">Month →</button>
+          <button type="button" onClick={() => moveWindow(12)} disabled={!canMoveNext} className="rounded-lg border border-border px-2.5 py-1.5 text-xs font-bold hover:border-primary hover:text-primary disabled:cursor-not-allowed disabled:opacity-40">Year →</button>
         </div>
       </div>
+
       <div ref={scrollRef} className="w-full overflow-x-auto pb-1">
-        <div className="h-[240px] min-w-[570px] sm:h-[320px] sm:min-w-[760px]">
+        <div className="h-[320px] min-w-[760px]">
           <canvas ref={canvasRef} aria-label="Monthly all-station fuel sales line chart" />
         </div>
       </div>

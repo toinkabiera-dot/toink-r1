@@ -15,9 +15,8 @@ import bcrypt from "bcryptjs";
 import { eq, asc, desc, isNull, or } from "drizzle-orm";
 import { db, adminSubaccountsTable, stationsTable, customersTable, auditLogTable, deletedCustomersTable } from "@workspace/db";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
-import { revokeAdminSessions } from "../lib/admin-sessions";
+import { signAdminToken } from "../lib/jwt";
 import { logger } from "../lib/logger";
-import { SUBACCOUNT_ADMIN_PERMISSIONS } from "../lib/jwt";
 
 const router = Router();
 
@@ -42,7 +41,7 @@ router.get("/accounts/admins", requireAdminAuth, requireMasterAdmin, async (_req
 
 /** POST /api/accounts/admins — create a new sub-account */
 router.post("/accounts/admins", requireAdminAuth, requireMasterAdmin, async (req, res) => {
-  const { username, accountPassword, fullName } = req.body as {
+  const { username, accountPassword, fullName, permissionsJson, allowedStations } = req.body as {
     username?: string;
     accountPassword?: string;
     fullName?: string;
@@ -67,8 +66,8 @@ router.post("/accounts/admins", requireAdminAuth, requireMasterAdmin, async (req
         passwordHash,
         accountType: "sub",
         fullName,
-        permissionsJson: JSON.stringify(SUBACCOUNT_ADMIN_PERMISSIONS),
-        allowedStations: JSON.stringify([]),
+        permissionsJson: JSON.stringify(permissionsJson ?? {}),
+        allowedStations: JSON.stringify(allowedStations ?? []),
         isActive: true,
       })
       .returning();
@@ -84,7 +83,7 @@ router.put("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, async (
   const id = parseInt(String(req.params.id));
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
-  const { accountPassword, fullName, isActive } = req.body as {
+  const { accountPassword, fullName, permissionsJson, allowedStations, isActive } = req.body as {
     accountPassword?: string;
     fullName?: string;
     permissionsJson?: Record<string, boolean>;
@@ -99,8 +98,8 @@ router.put("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, async (
     updates.password = ""; // clear legacy plaintext
   }
   if (fullName !== undefined) updates.fullName = fullName;
-  updates.permissionsJson = JSON.stringify(SUBACCOUNT_ADMIN_PERMISSIONS);
-  updates.allowedStations = JSON.stringify([]);
+  if (permissionsJson !== undefined) updates.permissionsJson = JSON.stringify(permissionsJson);
+  if (allowedStations !== undefined) updates.allowedStations = JSON.stringify(allowedStations);
   if (isActive !== undefined) updates.isActive = isActive;
 
   const [updated] = await db
@@ -109,9 +108,6 @@ router.put("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, async (
     .where(eq(adminSubaccountsTable.id, id))
     .returning();
   if (!updated) return res.status(404).json({ error: "Account not found" });
-  if (accountPassword !== undefined || isActive === false) {
-    await revokeAdminSessions(id);
-  }
   return res.json(safeAccount(updated));
 });
 
@@ -128,7 +124,6 @@ router.delete("/accounts/admins/:id", requireAdminAuth, requireMasterAdmin, asyn
   if (!target) return res.status(404).json({ error: "Account not found" });
   if (target.accountType === "master") return res.status(400).json({ error: "Cannot delete the master admin account" });
 
-  await revokeAdminSessions(id);
   const [deleted] = await db.select({ username: adminSubaccountsTable.username, fullName: adminSubaccountsTable.fullName })
     .from(adminSubaccountsTable).where(eq(adminSubaccountsTable.id, id)).limit(1);
   await db.delete(adminSubaccountsTable).where(eq(adminSubaccountsTable.id, id));
@@ -170,7 +165,6 @@ router.post(
       .update(adminSubaccountsTable)
       .set({ passwordHash, password: "" })
       .where(eq(adminSubaccountsTable.id, id));
-    await revokeAdminSessions(id);
 
     logger.info({ adminId: req.admin?.adminId, targetId: id }, "Admin password reset");
     return res.json({ success: true });
@@ -204,6 +198,7 @@ router.get("/accounts/stations", requireAdminAuth, requireMasterAdmin, async (_r
 router.post(
   "/accounts/stations/:id/reset-password",
   requireAdminAuth,
+  requireMasterAdmin,
   async (req, res) => {
     const id = parseInt(String(req.params.id));
     if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
@@ -260,7 +255,8 @@ router.get("/accounts/deleted-customers", requireAdminAuth, requireMasterAdmin, 
     .select()
     .from(deletedCustomersTable)
     .where(isNull(deletedCustomersTable.restoredAt))
-    .orderBy(desc(deletedCustomersTable.deletedAt));
+    .orderBy(desc(deletedCustomersTable.deletedAt))
+    .limit(500);
   return res.json(rows);
 });
 

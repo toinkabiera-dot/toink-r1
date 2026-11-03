@@ -1,17 +1,11 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useState, useEffect, useRef, useCallback } from 'react';
-import { createPortal } from 'react-dom';
+import { useState, useEffect, useRef } from 'react';
 import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import QRCode from 'qrcode';
-import { ArrowLeft, Home, Gift, Info, UserPlus, RefreshCw, Fuel, Truck, Sparkles, Zap, MapPin, Download } from 'lucide-react';
+import { Home, Gift, Info, UserPlus, RefreshCw } from 'lucide-react';
 import './index.css';
 import MessengerBanner from '@/components/MessengerBanner';
-import CustomerPostsFeed from '@/components/CustomerPostsFeed';
-import { LoadingSkeleton } from '@/components/LoadingSkeleton';
-import { OfflineNotice } from '@/components/OfflineNotice';
-import { LegalFooter } from '@/components/LegalFooter';
-import { isPublicInfoPageId, LegalInfoPage, type PublicInfoPageId } from '@/components/LegalInfoPage';
 // ── Types ─────────────────────────────────────────────────────────────────
 
 interface Customer {
@@ -45,34 +39,6 @@ interface Station {
   name: string;
 }
 
-function maskCustomerName(fullName: string): string {
-  const words = fullName.trim().split(/\s+/).filter(Boolean);
-  if (words.length === 0) return '';
-
-  return words.map((word, index) => {
-    const characters = Array.from(word);
-    if (characters.length === 1) return 'x';
-    if (characters.length === 2) return `${characters[0]}x`;
-
-    const isFirstName = index === 0;
-    const isLastName = index === words.length - 1 && words.length > 1;
-    let visibleAtStart = isFirstName ? 2 : 1;
-    let visibleAtEnd = isLastName ? 2 : 1;
-
-    if (visibleAtStart + visibleAtEnd >= characters.length) {
-      visibleAtStart = 1;
-      visibleAtEnd = 1;
-    }
-
-    const hiddenCount = characters.length - visibleAtStart - visibleAtEnd;
-    return [
-      ...characters.slice(0, visibleAtStart),
-      ...Array.from({ length: hiddenCount }, () => 'x'),
-      ...characters.slice(characters.length - visibleAtEnd),
-    ].join('');
-  }).join(' ');
-}
-
 // ── QR Download (used by RegisterTab) ─────────────────────────────────────
 
 async function loadImage(src: string): Promise<HTMLImageElement> {
@@ -88,64 +54,286 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
-// ── Download as Image (used by profile and registration QR cards) ──────────
-// Pure canvas render — avoids html2canvas CORS / taint issues inside Replit proxy.
-
-async function downloadAsImage(_name: string, qrCode: string, _stationName: string | null) {
-  // Export at standard UHD 4K resolution while keeping the supplied card artwork.
-  const template = await loadImage(import.meta.env.BASE_URL + 'r1-loyalty-card-template.png');
-  const outputWidth = 3840;
-  const outputHeight = 2160;
-  const scaleX = outputWidth / template.naturalWidth;
-  const scaleY = outputHeight / template.naturalHeight;
-  const canvas = document.createElement('canvas');
-  canvas.width = outputWidth;
-  canvas.height = outputHeight;
-  const maybeContext = canvas.getContext('2d');
-  if (!maybeContext) throw new Error('Unable to create the loyalty card image.');
-  const ctx: CanvasRenderingContext2D = maybeContext;
-  ctx.drawImage(template, 0, 0, canvas.width, canvas.height);
-
-  // Clear the printed sample matrix inside its existing framed QR window.
-  // Coordinates are in the 565 × 318 source artwork; the outer gold frame remains visible.
-  const clearX = 433, clearY = 156, clearSize = 102;
-  const radius = 8 * scaleX;
-  const x = clearX * scaleX, y = clearY * scaleY, sizeX = clearSize * scaleX, sizeY = clearSize * scaleY;
+function roundedRect(
+  ctx: CanvasRenderingContext2D,
+  x: number, y: number, w: number, h: number, r: number,
+) {
   ctx.beginPath();
-  ctx.moveTo(x + radius, y);
-  ctx.lineTo(x + sizeX - radius, y);
-  ctx.quadraticCurveTo(x + sizeX, y, x + sizeX, y + radius);
-  ctx.lineTo(x + sizeX, y + sizeY - radius);
-  ctx.quadraticCurveTo(x + sizeX, y + sizeY, x + sizeX - radius, y + sizeY);
-  ctx.lineTo(x + radius, y + sizeY);
-  ctx.quadraticCurveTo(x, y + sizeY, x, y + sizeY - radius);
-  ctx.lineTo(x, y + radius);
-  ctx.quadraticCurveTo(x, y, x + radius, y);
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
   ctx.closePath();
+}
+
+async function downloadQR(qrValue: string, name: string) {
+  // ── Canvas setup ──────────────────────────────────────────────────────────
+  const W = 960, H = 960;
+  const STRIP_W = 180;
+
+  const canvas = document.createElement('canvas');
+  canvas.width = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  // White background
   ctx.fillStyle = '#FFFFFF';
+  ctx.fillRect(0, 0, W, H);
+
+  // ── Left black strip ──────────────────────────────────────────────────────
+  ctx.fillStyle = '#000000';
+  ctx.fillRect(0, 0, STRIP_W, H);
+
+  // Vertical text — "Ndf and sons corp." rotated 90° counter-clockwise
+  ctx.save();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 52px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.translate(STRIP_W / 2, H / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillText('Ndf and sons corp.', 0, 0);
+  ctx.restore();
+
+  // ── R1 Logo — circular clip, top-center ───────────────────────────────────
+  const LOGO_D = 180;
+  const logoX = (W - LOGO_D) / 2;
+  const logoY = 22;
+  try {
+    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png');
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(logoX + LOGO_D / 2, logoY + LOGO_D / 2, LOGO_D / 2, 0, Math.PI * 2);
+    ctx.closePath();
+    ctx.clip();
+    ctx.drawImage(logo, logoX, logoY, LOGO_D, LOGO_D);
+    ctx.restore();
+  } catch {
+    // Logo load failed — draw a placeholder circle
+    ctx.save();
+    ctx.fillStyle = '#CC0000';
+    ctx.beginPath();
+    ctx.arc(logoX + LOGO_D / 2, logoY + LOGO_D / 2, LOGO_D / 2, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  // ── QR frame (600 × 600, centered, starting at y = 220) ──────────────────
+  const QR_CONTAINER = 600;
+  const QR_FRAME_X = (W - QR_CONTAINER) / 2; // 180
+  const QR_FRAME_Y = 220;
+  const CORNER_R = 24;
+
+  // Outer light-gray rounded rect
+  ctx.fillStyle = '#E0E5EC';
+  roundedRect(ctx, QR_FRAME_X, QR_FRAME_Y, QR_CONTAINER, QR_CONTAINER, CORNER_R);
   ctx.fill();
 
-  // Generate the real account QR directly at export resolution; nearest-neighbour
-  // drawing prevents any blur when placing its dark/light modules on the artwork.
-  const qrSize = Math.round(90 * scaleX);
-  const qrCanvas = document.createElement('canvas');
-  await QRCode.toCanvas(qrCanvas, qrCode, {
-    width: qrSize,
-    margin: 2,
-    errorCorrectionLevel: 'H',
-    color: { dark: '#111111', light: '#FFFFFF' },
-  });
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(qrCanvas, 439 * scaleX, 162 * scaleY, qrSize, qrSize);
+  // Inner black border (8 px)
+  ctx.strokeStyle = '#000000';
+  ctx.lineWidth = 8;
+  roundedRect(ctx, QR_FRAME_X + 4, QR_FRAME_Y + 4, QR_CONTAINER - 8, QR_CONTAINER - 8, CORNER_R - 2);
+  ctx.stroke();
 
-  // Download with a generic filename so customer details are not exposed there.
+  // White fill inside border
+  ctx.fillStyle = '#FFFFFF';
+  roundedRect(ctx, QR_FRAME_X + 8, QR_FRAME_Y + 8, QR_CONTAINER - 16, QR_CONTAINER - 16, CORNER_R - 4);
+  ctx.fill();
+
+  // ── QR code (480 × 480), centered inside frame ────────────────────────────
+  const QR_SIZE = 480;
+  const qrCanvas = document.createElement('canvas');
+  await QRCode.toCanvas(qrCanvas, qrValue, {
+    width: QR_SIZE,
+    margin: 1,
+    color: { dark: '#000000', light: '#FFFFFF' },
+  });
+  const qrX = QR_FRAME_X + (QR_CONTAINER - QR_SIZE) / 2;
+  const qrY = QR_FRAME_Y + (QR_CONTAINER - QR_SIZE) / 2;
+  ctx.drawImage(qrCanvas, qrX, qrY, QR_SIZE, QR_SIZE);
+
+  // ── Bottom pill — customer name ───────────────────────────────────────────
+  const PILL_W = 520, PILL_H = 82, PILL_R = 41;
+  const pillX = (W - PILL_W) / 2;
+  const pillY = QR_FRAME_Y + QR_CONTAINER + 28; // ~848
+
+  ctx.fillStyle = '#000000';
+  roundedRect(ctx, pillX, pillY, PILL_W, PILL_H, PILL_R);
+  ctx.fill();
+
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 48px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, W / 2, pillY + PILL_H / 2);
+
+  // ── Trigger download ──────────────────────────────────────────────────────
+  // Convert to blob + object URL so the download works reliably inside iframes.
   canvas.toBlob((blob) => {
     if (!blob) return;
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.style.display = 'none';
     a.href = url;
-    a.download = 'R1-Loyalty-Pass.png';
+    a.download = `R1_QR_${name}.png`;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
+  }, 'image/png');
+}
+
+// ── Download as Image (used by HomeTab profile card) ───────────────────────
+// Pure canvas render — avoids html2canvas CORS / taint issues inside Replit proxy.
+
+async function downloadAsImage(name: string, qrCode: string, stationName: string | null) {
+  const W = 600, H = 820;
+  const BG     = '#E0E5EC';
+  const DARK_S = '#B8C6D6';
+  const LITE_S = '#FFFFFF';
+  const INK    = '#2d3748';
+  const MUTED  = '#718096';
+  const PRIMARY = '#e63946';
+
+  const canvas = document.createElement('canvas');
+  canvas.width  = W;
+  canvas.height = H;
+  const ctx = canvas.getContext('2d')!;
+
+  // ── helpers ────────────────────────────────────────────────────────────────
+
+  function rrect(x: number, y: number, w: number, h: number, r: number) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y);
+    ctx.lineTo(x + w - r, y);
+    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r);
+    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h);
+    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r);
+    ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+
+  // Raised neumorphic element: two-pass shadow then opaque fill
+  function raised(x: number, y: number, w: number, h: number, r: number, fill = BG) {
+    // dark shadow bottom-right
+    ctx.save();
+    ctx.shadowColor = DARK_S; ctx.shadowBlur = 18; ctx.shadowOffsetX = 8; ctx.shadowOffsetY = 8;
+    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
+    ctx.restore();
+    // light shadow top-left
+    ctx.save();
+    ctx.shadowColor = LITE_S; ctx.shadowBlur = 18; ctx.shadowOffsetX = -8; ctx.shadowOffsetY = -8;
+    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
+    ctx.restore();
+    // solid fill to clean up centre
+    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
+  }
+
+  // Inset neumorphic: clip + reversed shadows drawn outside shape
+  function inset(x: number, y: number, w: number, h: number, r: number) {
+    ctx.fillStyle = BG; rrect(x, y, w, h, r); ctx.fill();
+    ctx.save();
+    // clip to the OUTSIDE of the shape (even-odd rule) so shadows stay inside
+    ctx.beginPath(); ctx.rect(0, 0, W, H); rrect(x, y, w, h, r); ctx.clip('evenodd');
+    ctx.save();
+    ctx.shadowColor = DARK_S; ctx.shadowBlur = 14; ctx.shadowOffsetX = 6; ctx.shadowOffsetY = 6;
+    ctx.fillStyle = DARK_S; rrect(x - 30, y - 30, w + 60, h + 60, r + 30); ctx.fill();
+    ctx.restore();
+    ctx.save();
+    ctx.shadowColor = LITE_S; ctx.shadowBlur = 14; ctx.shadowOffsetX = -6; ctx.shadowOffsetY = -6;
+    ctx.fillStyle = LITE_S; rrect(x - 30, y - 30, w + 60, h + 60, r + 30); ctx.fill();
+    ctx.restore();
+    ctx.restore();
+  }
+
+  // ── Background ─────────────────────────────────────────────────────────────
+  ctx.fillStyle = BG;
+  ctx.fillRect(0, 0, W, H);
+
+  // Raised card body
+  raised(24, 24, W - 48, H - 48, 28);
+
+  // ── R1 Logo ────────────────────────────────────────────────────────────────
+  const LR = 64, LCX = W / 2, LCY = 24 + 72;
+  // raised circle frame
+  raised(LCX - LR - 10, LCY - LR - 10, (LR + 10) * 2, (LR + 10) * 2, LR + 10);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(LCX, LCY, LR, 0, Math.PI * 2); ctx.clip();
+  try {
+    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png');
+    ctx.drawImage(logo, LCX - LR, LCY - LR, LR * 2, LR * 2);
+  } catch {
+    ctx.fillStyle = PRIMARY;
+    ctx.fillRect(LCX - LR, LCY - LR, LR * 2, LR * 2);
+  }
+  ctx.restore();
+
+  // ── Customer name ──────────────────────────────────────────────────────────
+  const nameY = LCY + LR + 36;
+  ctx.fillStyle = INK;
+  ctx.font = 'bold 30px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(name, W / 2, nameY);
+
+  // Station name
+  const stY = nameY + 36;
+  ctx.fillStyle = MUTED;
+  ctx.font = '15px sans-serif';
+  ctx.fillText(stationName ? `📍 ${stationName}` : '📍 R1 Station', W / 2, stY);
+
+  // ── QR code in neumorphic inset ────────────────────────────────────────────
+  const QR = 240, QPAD = 20;
+  const QBOX = QR + QPAD * 2;
+  const QX = (W - QBOX) / 2, QY = stY + 32;
+
+  inset(QX, QY, QBOX, QBOX, 22);
+
+  // white fill inside inset
+  ctx.fillStyle = '#FFFFFF';
+  rrect(QX + 8, QY + 8, QBOX - 16, QBOX - 16, 16);
+  ctx.fill();
+
+  // QR code
+  const qrCanvas = document.createElement('canvas');
+  await QRCode.toCanvas(qrCanvas, qrCode, {
+    width: QR, margin: 1,
+    color: { dark: '#1a1a2e', light: '#FFFFFF' },
+  });
+  ctx.drawImage(qrCanvas, QX + QPAD, QY + QPAD, QR, QR);
+
+  // ── Footer branding ────────────────────────────────────────────────────────
+  const FY = QY + QBOX + 36;
+
+  // Primary accent pill
+  const PW = 220, PH = 38;
+  const PX = (W - PW) / 2;
+  ctx.fillStyle = PRIMARY;
+  rrect(PX, FY, PW, PH, 19); ctx.fill();
+  ctx.fillStyle = '#FFFFFF';
+  ctx.font = 'bold 14px sans-serif';
+  ctx.fillText('R1 LOYALTY PROGRAM', W / 2, FY + PH / 2);
+
+  ctx.fillStyle = MUTED;
+  ctx.font = '12px sans-serif';
+  ctx.fillText('Ndf and Sons Corp.', W / 2, FY + PH + 20);
+
+  // ── Trigger download ───────────────────────────────────────────────────────
+  canvas.toBlob((blob) => {
+    if (!blob) return;
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.style.display = 'none';
+    a.href = url;
+    a.download = `R1-Loyalty-Card-${name.replace(/\s+/g, '_')}.png`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -161,76 +349,48 @@ function Spinner() {
   );
 }
 
-function BrandedQRCode({ value, size }: { value: string; size: number }) {
-  const logoBadgeSize = Math.max(42, Math.round(size * 0.19));
-
-  return (
-    <div
-      role="img"
-      aria-label="R1 customer QR code"
-      className="relative inline-flex rounded-3xl border-4 border-[#D4AF37] bg-white p-3"
-    >
-      <QRCodeSVG
-        value={value}
-        size={size}
-        bgColor="#FFFFFF"
-        fgColor="#000000"
-        level="H"
-        includeMargin
-      />
-      <div
-        aria-hidden="true"
-        className="absolute left-1/2 top-1/2 grid -translate-x-1/2 -translate-y-1/2 place-items-center rounded-xl border-2 border-[#D4AF37] bg-white p-1.5"
-        style={{ width: logoBadgeSize + 12, height: logoBadgeSize + 12 }}
-      >
-        <img
-          src={import.meta.env.BASE_URL + 'r1-logo.png'}
-          alt=""
-          className="h-full w-full object-contain"
-        />
-      </div>
-    </div>
-  );
-}
-
-function CustomerSearchField({
-  id,
-  value,
-  loading,
-  onChange,
-  className,
-}: {
-  id: string;
-  value: string;
-  loading: boolean;
-  onChange: (value: string) => void;
-  className: string;
-}) {
-  return (
-    <div className={`relative ${className}`}>
-      <input
-        id={id}
-        type="search"
-        value={value}
-        onChange={event => onChange(event.target.value)}
-        aria-label="Search by customer name or phone number"
-        placeholder="e.g. Juan Dela Cruz or 09171234567"
-        className="w-full h-14 rounded-2xl neumorphic-inset border-none bg-background px-5 text-base placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary pr-12"
-      />
-      {loading && <div className="absolute right-4 top-4" aria-hidden="true"><Spinner /></div>}
-    </div>
-  );
-}
-
 // ── HOME TAB ──────────────────────────────────────────────────────────────
 
-function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null }) {
+function HomeTab() {
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<Customer[]>([]);
   const [loading, setLoading] = useState(false);
   const [selected, setSelected] = useState<Customer | null>(null);
   const debounce = useRef<ReturnType<typeof setTimeout> | null>(null);
   const dlBtnRef = useRef<HTMLButtonElement>(null);
+  const [bloggerUrl, setBloggerUrl] = useState('');
+
+
+  useEffect(() => {
+    let active = true;
+    const loadBloggerUrl = async () => {
+      try {
+        const response = await fetch(`${BASE}/api/public/blogger-settings`, { cache: 'no-store' });
+        const data = await response.json() as { blogUrl?: string };
+        if (active && data.blogUrl) setBloggerUrl(data.blogUrl);
+      } catch {}
+    };
+
+    loadBloggerUrl();
+    const interval = window.setInterval(loadBloggerUrl, 5000);
+    const handleStorage = () => loadBloggerUrl();
+    window.addEventListener('storage', handleStorage);
+
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('r1-blogger-settings');
+      channel.onmessage = (event) => {
+        if (active && typeof event.data?.blogUrl === 'string') setBloggerUrl(event.data.blogUrl);
+      };
+    } catch {}
+
+    return () => {
+      active = false;
+      window.clearInterval(interval);
+      window.removeEventListener('storage', handleStorage);
+      channel?.close();
+    };
+  }, []);
 
   const BASE = '';
 
@@ -240,13 +400,7 @@ function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null 
     try {
       const r = await fetch(`${BASE}/api/public/customers/search?q=${encodeURIComponent(q)}`, { cache: 'no-store' });
       const data = await r.json();
-      setResults(Array.isArray(data)
-        ? data.map((customer: Customer) => ({
-            ...customer,
-            full_name: maskCustomerName(customer.full_name),
-            phone: '',
-          }))
-        : []);
+      setResults(Array.isArray(data) ? data : []);
     } catch { setResults([]); }
     finally { setLoading(false); }
   }
@@ -259,31 +413,23 @@ function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null 
   }
 
   return (
-    <div className={`home-tab flex flex-col gap-5 ${query.trim().length >= 2 || selected ? 'has-profile-activity' : ''}`}>
-      <div className="home-lookup flex flex-col gap-5">
-      <div className="home-search-intro text-center pt-2">
+    <div className="flex flex-col gap-5">
+      <div className="text-center pt-2">
         <h2 className="text-xl font-bold text-foreground">Find Your Profile</h2>
         <p className="text-sm text-muted-foreground mt-1">Search by full name or phone number</p>
       </div>
 
       {/* Search input */}
-      <CustomerSearchField
-        id="customer-profile-search-mobile"
-        value={query}
-        loading={loading}
-        onChange={handleInput}
-        className="mobile-home-search"
-      />
-      {desktopSearchHost && createPortal(
-        <CustomerSearchField
-          id="customer-profile-search-desktop"
+      <div className="relative">
+        <input
+          type="search"
           value={query}
-          loading={loading}
-          onChange={handleInput}
-          className="desktop-profile-search"
-        />,
-        desktopSearchHost,
-      )}
+          onChange={e => handleInput(e.target.value)}
+          placeholder="e.g. Juan Dela Cruz or 09171234567"
+          className="w-full h-14 rounded-2xl neumorphic-inset border-none bg-background px-5 text-base placeholder:text-muted-foreground/60 focus:outline-none focus:ring-2 focus:ring-primary pr-12"
+        />
+        {loading && <div className="absolute right-4 top-4"><Spinner /></div>}
+      </div>
 
       {/* Results list */}
       {!selected && results.length > 0 && (
@@ -291,16 +437,11 @@ function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null 
           {results.map(c => (
             <button
               key={c.id}
-              onClick={() => {
-                if (debounce.current) clearTimeout(debounce.current);
-                setSelected(c);
-                setResults([]);
-                setQuery('');
-              }}
+              onClick={() => { setSelected(c); setResults([]); }}
               className="w-full neumorphic px-5 py-4 text-left flex flex-col gap-0.5 hover:scale-[1.01] transition-transform active:scale-[0.99]"
             >
               <span className="font-bold text-foreground">{c.full_name}</span>
-              <span className="text-sm text-muted-foreground">{c.station_name ?? 'R1 Station'}</span>
+              <span className="text-sm text-muted-foreground">{c.phone} · {c.station_name}</span>
             </button>
           ))}
         </div>
@@ -321,7 +462,7 @@ function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null 
 
           {/* Station name */}
           <p className="text-sm font-semibold text-muted-foreground text-center tracking-wide">
-            {selected.station_name ?? 'R1 Station'}
+            📍 {selected.station_name ?? 'R1 Station'}
           </p>
 
           {/* QR code */}
@@ -348,7 +489,7 @@ function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null 
             onClick={() => downloadAsImage(selected.full_name, selected.qr_code, selected.station_name)}
             className="w-full h-12 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
           >
-            <Download className="w-4 h-4" /> Download as Image
+            ⬇ Download as Image
           </button>
 
           {/* Search again */}
@@ -360,9 +501,40 @@ function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null 
           </button>
         </div>
       )}
-      </div>
 
-      <CustomerPostsFeed />
+      {/* ── Blog Section ────────────────────────────────────────────────── */}
+      <div className="neumorphic p-5 flex flex-col gap-4">
+        {/* Header row */}
+        <div className="flex items-start justify-between gap-2">
+          <h3 className="font-bold text-foreground text-base flex items-center gap-2">
+            📰 Latest from Our Blog
+          </h3>
+          {/* Attribution note — satisfies Google's embedding guidelines */}
+          <span className="text-[11px] text-muted-foreground leading-tight text-right shrink-0">
+            Content from<br />our official blog
+          </span>
+        </div>
+
+        {/* iframe embed — replace the src URL below with your public Blogger URL */}
+        <div className="rounded-2xl overflow-hidden neumorphic-inset">
+          <iframe
+            src={bloggerUrl || 'about:blank'}
+            title="R1 Loyalty Official Blog"
+            loading="lazy"
+            style={{ width: '100%', height: '480px', border: 'none', display: 'block' }}
+          />
+        </div>
+
+        {/* View Full Blog button — replace href with your public Blogger URL */}
+        <a
+          href={bloggerUrl || '#'}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full h-12 rounded-full bg-primary text-white font-bold text-sm primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
+        >
+          📖 View Full Blog
+        </a>
+      </div>
     </div>
   );
 }
@@ -370,9 +542,9 @@ function HomeTab({ desktopSearchHost }: { desktopSearchHost: HTMLElement | null 
 // ── REWARDS TAB ───────────────────────────────────────────────────────────
 
 function rewardBadge(pts: number): { label: string; cls: string } {
-  if (pts >= 50000) return { label: 'EXCLUSIVE', cls: 'bg-purple-100 text-purple-700' };
-  if (pts >= 10000) return { label: 'POPULAR',   cls: 'bg-orange-100 text-orange-700' };
-  return               { label: 'REWARD',       cls: 'bg-green-100  text-green-700'  };
+  if (pts >= 50000) return { label: '💎 EXCLUSIVE', cls: 'bg-purple-100 text-purple-700' };
+  if (pts >= 10000) return { label: '🔥 POPULAR',   cls: 'bg-orange-100 text-orange-700' };
+  return               { label: '🎁 REWARD',       cls: 'bg-green-100  text-green-700'  };
 }
 
 function RewardsTab() {
@@ -402,7 +574,7 @@ function RewardsTab() {
       {/* ── Page header ── */}
       <div className="text-center pt-2">
         <div className="flex items-center justify-center gap-2 mb-1">
-          <img src={logoSrc} alt="R1" className="h-7 w-7 object-contain" />
+          <img src={logoSrc} alt="R1" className="w-7 h-7 rounded-full object-cover ring-2 ring-primary/20" />
           <h2 className="text-xl font-bold text-foreground">R1 Loyalty Rewards</h2>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -415,10 +587,10 @@ function RewardsTab() {
       </div>
 
       {loading ? (
-        <LoadingSkeleton label="Rewards" />
+        <div className="flex justify-center py-10"><Spinner /></div>
       ) : rewards.length === 0 ? (
         <div className="neumorphic py-14 flex flex-col items-center gap-3 text-muted-foreground">
-          <Gift className="h-10 w-10 text-primary/60" aria-hidden="true" />
+          <span className="text-5xl">🎁</span>
           <p className="font-bold text-base text-foreground">No rewards available yet</p>
           <p className="text-sm">Check back soon!</p>
         </div>
@@ -432,7 +604,9 @@ function RewardsTab() {
                 {/* ── Instagram-style post header ── */}
                 <div className="flex items-center gap-3 px-4 py-3 border-b border-muted/30">
                   {/* Avatar */}
-                  <img src={logoSrc} alt="R1 Loyalty" className="h-9 w-9 shrink-0 object-contain drop-shadow-sm" />
+                  <div className="w-9 h-9 rounded-full overflow-hidden ring-2 ring-primary/25 shrink-0">
+                    <img src={logoSrc} alt="R1 Loyalty" className="w-full h-full object-cover" />
+                  </div>
                   {/* Title / subtitle */}
                   <div className="flex-1 min-w-0">
                     <p className="font-black text-foreground text-sm leading-tight">R1 Loyalty Rewards</p>
@@ -477,7 +651,7 @@ function RewardsTab() {
                     </>
                   ) : (
                     <div className="flex flex-col items-center justify-center gap-3 py-20 text-white/50">
-                      <Gift className="h-12 w-12" aria-hidden="true" />
+                      <span className="text-6xl">🎁</span>
                       <span className="font-semibold text-sm">No image yet</span>
                     </div>
                   )}
@@ -497,7 +671,7 @@ function RewardsTab() {
                   )}
                   {/* Footer line */}
                   <div className="flex items-center gap-2 pt-3 border-t border-muted/30">
-                    <MapPin className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                    <span className="text-xs">📍</span>
                     <span className="text-xs text-muted-foreground font-medium">Redeem at any R1 Fuel Station</span>
                   </div>
                 </div>
@@ -508,7 +682,7 @@ function RewardsTab() {
       )}
 
       {/* ── Full-screen image lightbox ── */}
-      {zoomedImg && createPortal((
+      {zoomedImg && (
         <div
           className="fixed inset-0 z-[9999] flex items-center justify-center"
           style={{ backgroundColor: 'rgba(0,0,0,0.97)', animation: 'fadeInLightbox 0.2s ease' }}
@@ -542,7 +716,7 @@ function RewardsTab() {
             <p className="text-primary font-bold text-sm">{zoomedImg.pts.toLocaleString()} pts · Redeem at any R1 station</p>
           </div>
         </div>
-      ), document.body)}
+      )}
     </div>
   );
 }
@@ -564,10 +738,10 @@ function MechanicsTab() {
 
   const rateMap = Object.fromEntries(rates.map(r => [r.fuelType, r.multiplier]));
 
-  const fuelInfo: { key: string; label: string; icon: React.ElementType; color: string; iconColor: string }[] = [
-    { key: 'unleaded', label: 'Unleaded', icon: Fuel, color: 'bg-blue-50 text-blue-700', iconColor: 'bg-blue-500/10 text-blue-600 dark:text-blue-400' },
-    { key: 'diesel', label: 'Diesel', icon: Truck, color: 'bg-amber-50 text-amber-700', iconColor: 'bg-amber-500/10 text-amber-600 dark:text-amber-400' },
-    { key: 'premium', label: 'Premium', icon: Sparkles, color: 'bg-purple-50 text-purple-700', iconColor: 'bg-purple-500/10 text-purple-600 dark:text-purple-400' },
+  const fuelInfo: { key: string; label: string; icon: string; color: string }[] = [
+    { key: 'unleaded', label: 'Unleaded', icon: '⛽', color: 'bg-blue-50 text-blue-700' },
+    { key: 'diesel', label: 'Diesel', icon: '🚛', color: 'bg-amber-50 text-amber-700' },
+    { key: 'premium', label: 'Premium', icon: '✨', color: 'bg-purple-50 text-purple-700' },
   ];
 
   return (
@@ -579,30 +753,22 @@ function MechanicsTab() {
 
       {/* Earning rules */}
       <div className="neumorphic p-5 space-y-4">
-        <h3 className="font-bold text-foreground flex items-center gap-3">
-          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-amber-500/10 text-amber-600 ring-1 ring-amber-500/15">
-            <Zap className="h-5 w-5" />
-          </span>
-          <span>Earning Points</span>
-        </h3>
+        <h3 className="font-bold text-foreground flex items-center gap-2">⚡ Earning Points</h3>
         <p className="text-sm text-muted-foreground leading-relaxed">
           Every litre of fuel you purchase earns you loyalty points. The number of points depends on the fuel type:
         </p>
 
         {loading ? (
-          <LoadingSkeleton label="Mechanics" />
+          <div className="flex justify-center py-4"><Spinner /></div>
         ) : (
           <div className="space-y-2">
-            {fuelInfo.map(({ key, label, icon: FuelIcon, color, iconColor }) => (
-              <div key={key} className="neumorphic-inset px-4 py-3 flex items-center justify-between">
-                <span className="font-semibold text-foreground flex items-center gap-3">
-                  <span aria-hidden="true" className={`grid h-9 w-9 shrink-0 place-items-center rounded-xl ${iconColor}`}>
-                    <FuelIcon className="h-4 w-4" />
-                  </span>
-                  <span>{label}</span>
+            {fuelInfo.map(f => (
+              <div key={f.key} className="neumorphic-inset px-4 py-3 flex items-center justify-between">
+                <span className="font-semibold text-foreground flex items-center gap-2">
+                  <span>{f.icon}</span> {f.label}
                 </span>
-                <span className={`font-bold text-lg px-3 py-0.5 rounded-full ${color}`}>
-                  ×{rateMap[key] ?? '–'}
+                <span className={`font-bold text-lg px-3 py-0.5 rounded-full ${f.color}`}>
+                  ×{rateMap[f.key] ?? '–'}
                   <span className="text-xs font-normal ml-1">per litre</span>
                 </span>
               </div>
@@ -618,12 +784,7 @@ function MechanicsTab() {
 
       {/* Redeeming */}
       <div className="neumorphic p-5 space-y-3">
-        <h3 className="font-bold text-foreground flex items-center gap-3">
-          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-primary/10 text-primary ring-1 ring-primary/15">
-            <Gift className="h-5 w-5" />
-          </span>
-          <span>Redeeming Points</span>
-        </h3>
+        <h3 className="font-bold text-foreground flex items-center gap-2">🎁 Redeeming Points</h3>
         <p className="text-sm text-muted-foreground leading-relaxed">
           Once you have enough points, you can redeem them for rewards at any R1 station. Just show your QR code to the station staff.
         </p>
@@ -640,12 +801,7 @@ function MechanicsTab() {
 
       {/* How to join */}
       <div className="neumorphic p-5 space-y-3">
-        <h3 className="font-bold text-foreground flex items-center gap-3">
-          <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-blue-500/10 text-blue-600 ring-1 ring-blue-500/15 dark:text-blue-400">
-            <UserPlus className="h-5 w-5" />
-          </span>
-          <span>How to Join</span>
-        </h3>
+        <h3 className="font-bold text-foreground flex items-center gap-2">📝 How to Join</h3>
         <p className="text-sm text-muted-foreground leading-relaxed">
           Not yet a member? Register in the <strong>Register</strong> tab or ask any R1 station staff to enrol you. It's free and instant!
         </p>
@@ -696,29 +852,35 @@ function RegisterTab() {
     finally { setLoading(false); }
   }
 
-  const registeredStationName =
-    stations.find(station => String(station.id) === form.stationId)?.name ?? 'R1 Station';
-
   if (success) {
     return (
       <div className="flex flex-col items-center gap-5 py-4">
         <div className="text-center">
-          <div className="mb-2 text-xs font-extrabold uppercase tracking-[.22em] text-primary">Registration complete</div>
+          <div className="text-4xl mb-2">🎉</div>
           <h2 className="text-xl font-bold text-foreground">Welcome, {success.full_name}!</h2>
           <p className="text-sm text-muted-foreground mt-1">You're now a member of the R1 Loyalty Program</p>
         </div>
 
         <div className="neumorphic p-5 flex flex-col items-center gap-4 w-full">
-          <BrandedQRCode value={success.qr_code} size={180} />
+          <div className="neumorphic-inset p-4 rounded-2xl">
+            <QRCodeSVG
+              id="customer-qr-svg"
+              value={success.qr_code}
+              size={180}
+              bgColor="#ffffff"
+              fgColor="#1a1a2e"
+              level="M"
+            />
+          </div>
           <div className="text-center">
             <p className="text-sm text-muted-foreground">Your QR Code</p>
             <p className="text-xs font-mono text-foreground mt-1">{success.qr_code}</p>
           </div>
           <button
-            onClick={() => { void downloadAsImage(success.full_name, success.qr_code, registeredStationName); }}
+            onClick={() => { downloadQR(success.qr_code, success.full_name); }}
             className="w-full h-12 rounded-full bg-primary text-white font-bold primary-glow"
           >
-            <Download className="mx-auto mr-2 inline-block h-4 w-4" /> Download QR Code
+            ⬇ Download QR Code
           </button>
         </div>
 
@@ -788,7 +950,7 @@ function RegisterTab() {
           disabled={loading}
           className="w-full h-14 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 disabled:opacity-60 hover:bg-red-500 transition-colors mt-2"
         >
-          {loading ? <Spinner /> : 'Register Now'}
+          {loading ? <Spinner /> : '📝 Register Now'}
         </button>
       </form>
     </div>
@@ -809,148 +971,16 @@ const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
 export default function App() {
   const [tab, setTab] = useState<TabId>('home');
   const [refreshSpinning, setRefreshSpinning] = useState(false);
-  const [desktopSearchHost, setDesktopSearchHost] = useState<HTMLElement | null>(null);
-  const captureDesktopSearchHost = useCallback((node: HTMLElement | null) => setDesktopSearchHost(node), []);
-  const [infoPage, setInfoPage] = useState<PublicInfoPageId | null>(() => {
-    const requestedPage = new URLSearchParams(window.location.search).get('info');
-    return isPublicInfoPageId(requestedPage) ? requestedPage : null;
-  });
 
   function handleRefresh() {
     setRefreshSpinning(true);
     setTimeout(() => window.location.reload(), 300);
   }
 
-  useEffect(() => {
-    const syncInfoPage = () => {
-      const requestedPage = new URLSearchParams(window.location.search).get('info');
-      setInfoPage(isPublicInfoPageId(requestedPage) ? requestedPage : null);
-    };
-    window.addEventListener('popstate', syncInfoPage);
-    return () => window.removeEventListener('popstate', syncInfoPage);
-  }, []);
-
-  function openInfoPage(page: PublicInfoPageId) {
-    const url = new URL(window.location.href);
-    url.searchParams.set('info', page);
-    window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
-    setInfoPage(page);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function closeInfoPage() {
-    const url = new URL(window.location.href);
-    url.searchParams.delete('info');
-    window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
-    setInfoPage(null);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  function selectTab(nextTab: TabId) {
-    if (infoPage) {
-      const url = new URL(window.location.href);
-      url.searchParams.delete('info');
-      window.history.pushState({}, '', `${url.pathname}${url.search}${url.hash}`);
-      setInfoPage(null);
-    }
-    setTab(nextTab);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  }
-
-  if (infoPage) {
-    return (
-      <div className="customer-shell min-h-[100dvh] flex flex-col bg-background relative">
-        <OfflineNotice />
-        <aside className="desktop-rail" aria-label="Customer portal navigation">
-          <div className="flex items-center gap-3 px-3 mb-10">
-            <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="h-11 w-11 object-contain" />
-            <div>
-              <p className="brand-wordmark text-lg font-extrabold text-foreground">R1 Loyalty</p>
-              <p className="text-xs text-muted-foreground">Customer Portal</p>
-            </div>
-          </div>
-          <p className="px-4 pb-3 text-[10px] font-bold uppercase tracking-[.2em] text-muted-foreground">Explore</p>
-          <nav className="flex flex-col gap-2">
-            {TABS.map(t => (
-              <button key={t.id} type="button" onClick={() => selectTab(t.id)} className="desktop-nav-button flex items-center text-sm font-semibold text-muted-foreground">
-                <t.icon className="h-5 w-5" aria-hidden="true" />{t.label}
-              </button>
-            ))}
-          </nav>
-          <div className="mt-auto neumorphic rounded-2xl p-4">
-            <p className="text-xs font-bold text-foreground">R1 Fuel &amp; Oil</p>
-            <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Your loyalty profile, rewards and station updates.</p>
-          </div>
-        </aside>
-        <div className="desktop-main flex min-h-[100dvh] flex-col">
-        <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10 md:hidden">
-          <button
-            type="button"
-            onClick={closeInfoPage}
-            aria-label="Back to customer portal"
-            className="w-9 h-9 flex items-center justify-center rounded-xl bg-background shadow-neumorphic text-muted-foreground hover:text-primary"
-          >
-            <ArrowLeft className="w-4 h-4" />
-          </button>
-          <div className="flex-1">
-            <p className="text-base font-bold text-foreground leading-tight">R1 Loyalty</p>
-            <p className="text-xs text-muted-foreground leading-tight">Customer Portal</p>
-          </div>
-        </header>
-        <header className="desktop-toolbar">
-          <div>
-            <p className="text-xs font-bold uppercase tracking-[.16em] text-muted-foreground">R1 Loyalty · Customer portal</p>
-            <h1 className="desktop-page-title mt-1 text-xl font-extrabold text-foreground">Information</h1>
-          </div>
-          <button type="button" onClick={closeInfoPage} className="neumorphic inline-flex h-11 items-center gap-2 rounded-full px-5 text-sm font-bold text-foreground hover:text-primary">
-            <ArrowLeft className="h-4 w-4" /> Back to portal
-          </button>
-        </header>
-        <main className="flex-1 overflow-y-auto px-4 py-4 desktop-content-wrap">
-          <div className="desktop-workspace">
-            <LegalInfoPage page={infoPage} />
-            <LegalFooter onNavigate={openInfoPage} />
-          </div>
-        </main>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="customer-shell min-h-[100dvh] flex flex-col bg-background relative">
-      <OfflineNotice />
-      <aside className="desktop-rail" aria-label="Customer portal navigation">
-        <div className="flex items-center gap-3 px-3 mb-10">
-          <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="h-11 w-11 object-contain" />
-          <div>
-            <p className="brand-wordmark text-lg font-extrabold text-foreground">R1 Loyalty</p>
-            <p className="text-xs text-muted-foreground">Customer Portal</p>
-          </div>
-        </div>
-        <p className="px-4 pb-3 text-[10px] font-bold uppercase tracking-[.2em] text-muted-foreground">Explore</p>
-        <nav className="flex flex-col gap-2">
-          {TABS.map(t => (
-            <button
-              key={t.id}
-              type="button"
-              onClick={() => selectTab(t.id)}
-              aria-current={tab === t.id ? 'page' : undefined}
-              className="desktop-nav-button flex items-center text-sm font-semibold text-muted-foreground"
-            >
-              <t.icon className="h-5 w-5" aria-hidden="true" />
-              {t.label}
-            </button>
-          ))}
-        </nav>
-        <div className="mt-auto neumorphic rounded-2xl p-4">
-          <p className="text-xs font-bold text-foreground">R1 Fuel &amp; Oil</p>
-          <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">Your loyalty profile, rewards and station updates.</p>
-        </div>
-      </aside>
-      <div className="desktop-main flex min-h-[100dvh] flex-col">
+    <div className="min-h-[100dvh] flex flex-col bg-background max-w-md mx-auto relative">
       {/* Header */}
-      <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10 md:hidden">
+      <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10">
         <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" />
         <div className="flex-1">
           <h1 className="text-base font-bold text-foreground leading-tight">R1 Loyalty</h1>
@@ -965,45 +995,15 @@ export default function App() {
         </button>
       </header>
 
-      <header className="desktop-toolbar">
-        <div className="desktop-toolbar-heading">
-          <p className="text-xs font-bold uppercase tracking-[.16em] text-muted-foreground">R1 Loyalty · Customer portal</p>
-          <h1 className="desktop-page-title mt-1 text-xl font-extrabold text-foreground">{TABS.find(item => item.id === tab)?.label}</h1>
-        </div>
-        {tab === 'home' && <div ref={captureDesktopSearchHost} className="desktop-home-search-slot" />}
-        <div className="desktop-toolbar-actions flex items-center gap-3">
-          <span className="text-sm font-semibold text-muted-foreground">R1 Fuel &amp; Oil</span>
-          <button
-            type="button"
-            onClick={handleRefresh}
-            aria-label="Refresh app"
-            className="neumorphic flex h-11 w-11 items-center justify-center rounded-full text-muted-foreground hover:text-primary"
-          >
-            <RefreshCw className={`h-4 w-4 ${refreshSpinning ? 'animate-spin' : ''}`} />
-          </button>
-        </div>
-      </header>
-
       {/* In-app browser warning (Messenger / Facebook WebView) */}
       <MessengerBanner />
 
-      <nav className="tablet-nav neumorphic hidden" aria-label="Customer portal navigation">
-        {TABS.map(t => (
-          <button key={t.id} type="button" onClick={() => selectTab(t.id)} aria-current={tab === t.id ? 'page' : undefined} className={`desktop-nav-button flex flex-1 items-center justify-center gap-2 rounded-xl px-3 py-3 text-sm font-semibold ${tab === t.id ? 'text-primary' : 'text-muted-foreground'}`}>
-            <t.icon className="h-4 w-4" aria-hidden="true" />{t.label}
-          </button>
-        ))}
-      </nav>
-
       {/* Content */}
-      <main className="flex-1 overflow-y-auto px-4 py-4 pb-24 desktop-content-wrap">
-        <div className="desktop-workspace">
-          {tab === 'home' && <HomeTab desktopSearchHost={desktopSearchHost} />}
-          {tab === 'rewards' && <RewardsTab />}
-          {tab === 'mechanics' && <MechanicsTab />}
-          {tab === 'register' && <RegisterTab />}
-          <LegalFooter onNavigate={openInfoPage} />
-        </div>
+      <main className="flex-1 overflow-y-auto px-4 py-4 pb-24">
+        {tab === 'home' && <HomeTab />}
+        {tab === 'rewards' && <RewardsTab />}
+        {tab === 'mechanics' && <MechanicsTab />}
+        {tab === 'register' && <RegisterTab />}
       </main>
 
       {/* Bottom nav */}
@@ -1011,7 +1011,7 @@ export default function App() {
         {TABS.map(t => (
           <button
             key={t.id}
-            onClick={() => selectTab(t.id)}
+            onClick={() => setTab(t.id)}
             className={`flex-1 flex flex-col items-center gap-0.5 py-2 rounded-2xl transition-all ${
               tab === t.id
                 ? 'neumorphic-inset text-primary'
@@ -1023,7 +1023,6 @@ export default function App() {
           </button>
         ))}
       </nav>
-      </div>
     </div>
   );
 }

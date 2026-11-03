@@ -3,9 +3,6 @@ import app from "./app";
 import { logger } from "./lib/logger";
 import { seedAdminIfNeeded } from "./lib/seed-admin";
 import { startInactiveCustomerCleanup } from "./lib/inactive-customer-cleanup";
-import { startFuelLevelCleanup } from "./lib/fuel-level-cleanup";
-import { startCustomerNameEditCleanup } from "./lib/customer-name-edit-cleanup";
-import { startNotificationHistoryCleanup } from "./lib/notification-history-cleanup";
 import { startStationTokenDecrement } from "./lib/station-token-decrement";
 
 const rawPort = process.env["PORT"];
@@ -36,16 +33,6 @@ app.listen(port, (err) => {
   // Start the daily inactive-customer cleanup scheduler.
   // Deletes customer records whose lastUpdatedDate is older than 365 days.
   startInactiveCustomerCleanup();
-
-  // Delete only fuel-level log rows older than one calendar year.
-  startFuelLevelCleanup();
-
-  // Remove only customer name-change report rows older than five calendar months.
-  startCustomerNameEditCleanup();
-
-  // Expire notification history older than five calendar months and trim
-  // the oldest 50 when the retained history reaches 100 entries.
-  startNotificationHistoryCleanup();
 
   // Start the daily station token decrement scheduler.
   // Subtracts 1 token from every station per day, flooring at 0.

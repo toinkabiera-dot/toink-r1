@@ -6,7 +6,6 @@ import stationsRouter from "./stations";
 import staffRouter from "./staff";
 import customersRouter from "./customers";
 import transactionsRouter from "./transactions";
-import earnApprovalsRouter from "./earn-approvals";
 import adminRouter from "./admin";
 import smsRedeemRouter from "./sms-redeem";
 import qrLandingRouter from "./qr-landing";
@@ -15,7 +14,6 @@ import fuelLevelsRouter from "./fuel-levels";
 import notificationsRouter from "./notifications";
 import bloggerRouter from "./blogger";
 import accountsRouter from "./accounts";
-import postsRouter from "./posts";
 
 const router: IRouter = Router();
 
@@ -25,7 +23,6 @@ router.use(stationsRouter);
 router.use(staffRouter);
 router.use(customersRouter);
 router.use(transactionsRouter);
-router.use(earnApprovalsRouter);
 router.use(adminRouter);
 router.use(smsRedeemRouter);
 router.use("/qr", qrLandingRouter);
@@ -34,6 +31,5 @@ router.use(fuelLevelsRouter);
 router.use(notificationsRouter);
   router.use(bloggerRouter);
 router.use(accountsRouter);
-router.use(postsRouter);
 
 export default router;

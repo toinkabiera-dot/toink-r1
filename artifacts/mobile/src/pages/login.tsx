@@ -2,7 +2,7 @@
 import { useState, useEffect } from 'react';
 import { useLocation } from 'wouter';
 import { useStationLogin } from '@workspace/api-client-react';
-import { saveAuthToken } from '@/lib/session';
+import { setStationSession } from '@/lib/session';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -47,7 +47,8 @@ function hasValidStoredSession(): boolean {
     const raw = localStorage.getItem('stationSession');
     if (!raw) return false;
     const session = JSON.parse(raw);
-    if (session?.sessionId || session?.refreshToken) return true;
+    // Refresh token present → Layout will validate with server, trust it for now
+    if (session?.refreshToken) return true;
     // No refresh token (legacy) → decode JWT and check exp
     if (session?.token) {
       const payload = JSON.parse(atob(session.token.split('.')[1]));
@@ -117,10 +118,11 @@ export default function Login() {
 
       const data = await res.json();
 
-      saveAuthToken(data.accessToken, data.refreshToken, {
+      setStationSession({
         stationId: data.station.id,
         stationName: data.station.name,
-        sessionId: data.sessionId,
+        token: data.accessToken,
+        refreshToken: data.refreshToken,
         deviceId,
       });
 
@@ -153,9 +155,9 @@ export default function Login() {
       <div className="w-full max-w-sm neumorphic p-8">
         <div className="mb-8 text-center">
           <img
-            src={`${import.meta.env.BASE_URL}r1-mobile-header-logo.png`}
+            src="/r1-logo.png"
             alt="R1 Fuel/Oil Logo"
-            className="soft-icon-shadow w-24 h-24 mx-auto mb-4 object-contain"
+            className="w-24 h-24 mx-auto mb-4 object-contain drop-shadow-lg"
           />
           <h1 className="text-2xl font-bold text-foreground">Station Login</h1>
           <p className="text-muted-foreground text-sm mt-2">Loyalty System Portal</p>

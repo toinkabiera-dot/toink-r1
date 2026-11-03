@@ -2,43 +2,8 @@ uploads = []
 generated = []
 
 [[outputs]]
-id = "spQwKuQPh8mhjVqHyLt-B"
-uri = "file://dist/apk/R1-Loyalty-Admin.apk"
-type = "unspecified"
-title = "R1 Loyalty Admin APK"
-description = "Android WebView app that opens https://r1loyalty.com/admin/. Requires an internet connection."
-logical_id = "91119682-cde6-472b-866c-23a91d141627"
-content_hash = "sha256:89c9fb724fc3278bf7782f1d4bfb500f87a2aac9052a7dc1ae96a1450e730a52"
-size = 292106
-mtime_ms = 1791559823850
-storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:951325e9-e98c-4b79-8ad7-0705c30515ab/91119682-cde6-472b-866c-23a91d141627/f49e04d5-2607-4a31-a80c-53ff629218e9"
-storage_version_token = "1791609779163409"
-content_type = "application/octet-stream"
-
-[[outputs]]
-id = "UpAque1xXkb_KHL_lgI2Q"
-uri = "file://dist/apk/R1-Loyalty-Mobile.apk"
-type = "unspecified"
-title = "R1 Station Mobile APK"
-description = "Android WebView app that opens https://r1loyalty.com/mobile/. Requires an internet connection."
-logical_id = "4a7c6e84-b8a5-4d52-a4e9-f93fbde0fce6"
-content_hash = "sha256:fbe999e80629a1e712e4f36277150ec9468fbda925102909d7afc3bc36d1c5b8"
-size = 189676
-mtime_ms = 1791559823838
-storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:951325e9-e98c-4b79-8ad7-0705c30515ab/4a7c6e84-b8a5-4d52-a4e9-f93fbde0fce6/20aa23dc-3a3c-4f84-b624-0ccee0c1ba6b"
-storage_version_token = "1791609780441531"
-content_type = "application/octet-stream"
-
-[[outputs]]
-id = "ZIc8mLbZ3ixrgzRWSeLnT"
-uri = "file://offline-screen-sample.svg"
+id = "_czjX6I2gR-JZHdRZ6xSn"
+uri = "file://attached_assets/sample-a-cardlist.png"
 type = "image"
-title = "R1 offline loading screen sample"
-description = "Illustrative mobile screen showing loading skeletons behind the app’s No internet connection notice."
-logical_id = "3535aecd-3525-4142-ad37-a7d7f5350417"
-content_hash = "sha256:0bc84fcecb2bd3651c3d65d738bc0c78c3403f931c95faececf2e3dc29338b19"
-size = 4478
-mtime_ms = 1791812674417
-storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:951325e9-e98c-4b79-8ad7-0705c30515ab/3535aecd-3525-4142-ad37-a7d7f5350417/e60b5353-3d36-4042-9862-21aae74ec751"
-storage_version_token = "1791812684625438"
-content_type = "image/svg+xml"
+title = "Option A — Card list + in-app reader"
+description = "Tap a card → full post opens inside the app with a back button"

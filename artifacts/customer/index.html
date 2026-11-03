@@ -3,9 +3,6 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
-    <meta http-equiv="Pragma" content="no-cache" />
-    <meta http-equiv="Expires" content="0" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=5, viewport-fit=cover" />
     <!-- Referrer policy: avoids Messenger stripping the URL on link-follow -->
     <meta name="referrer" content="no-referrer-when-downgrade" />
@@ -24,12 +21,12 @@
     <link rel="icon" type="image/png" sizes="48x48" href="/favicon-48.png" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16.png" />
-    <link rel="manifest" href="/manifest.json" />
+    <link rel="manifest" href="/customer/manifest.json" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="R1 Loyalty" />
-    <link rel="apple-touch-icon" href="/r1-logo-180.png" />
+    <link rel="apple-touch-icon" href="/customer/r1-logo-180.png" />
     <meta name="theme-color" content="#E31837" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#E31837" media="(prefers-color-scheme: dark)" />
     <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -39,105 +36,5 @@
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
-    <script>
-      (function () {
-        const reloadMarker = "r1-customer-fresh-assets";
-        let checking = false;
-        let lastCheckAt = 0;
-        let deferredUpdate = false;
-        let deferredCheckTimer = 0;
-
-        function scheduleDeferredCheck() {
-          if (!deferredUpdate || deferredCheckTimer || document.hidden || !navigator.onLine) return;
-          deferredCheckTimer = window.setTimeout(function () {
-            deferredCheckTimer = 0;
-            void checkForFreshVersion();
-          }, 30000);
-        }
-
-        function assetSignature(doc) {
-          return Array.from(doc.querySelectorAll('script[type="module"][src], link[rel="stylesheet"][href]'))
-            .map(function (element) {
-              const attribute = element.tagName === "SCRIPT" ? "src" : "href";
-              const url = new URL(element.getAttribute(attribute), window.location.href);
-              return url.origin === window.location.origin ? url.pathname + url.search : "";
-            })
-            .filter(Boolean)
-            .sort()
-            .join("|");
-        }
-
-        function hasUnsavedFormChanges() {
-          return Array.from(document.querySelectorAll("input, textarea, select")).some(function (field) {
-            if (field.disabled || field.type === "hidden" || field.type === "submit" || field.type === "button") {
-              return false;
-            }
-            if (field instanceof HTMLInputElement) {
-              return field.type === "checkbox" || field.type === "radio"
-                ? field.checked !== field.defaultChecked
-                : field.value !== field.defaultValue;
-            }
-            if (field instanceof HTMLTextAreaElement) return field.value !== field.defaultValue;
-            if (field instanceof HTMLSelectElement) {
-              return Array.from(field.options).some(function (option) {
-                return option.selected !== option.defaultSelected;
-              });
-            }
-            return false;
-          });
-        }
-
-        async function checkForFreshVersion() {
-          if (checking || document.hidden || !navigator.onLine || Date.now() - lastCheckAt < 5000) return;
-          checking = true;
-          lastCheckAt = Date.now();
-          try {
-            const url = new URL(window.location.pathname, window.location.origin);
-            url.searchParams.set("__r1_version_check", String(Date.now()));
-            const response = await fetch(url.href, {
-              cache: "no-store",
-              headers: { "Cache-Control": "no-cache" },
-            });
-            if (!response.ok) return;
-
-            const latestDocument = new DOMParser().parseFromString(await response.text(), "text/html");
-            const latestAssets = assetSignature(latestDocument);
-            const currentAssets = assetSignature(document);
-            if (!latestAssets || latestAssets === currentAssets) {
-              deferredUpdate = false;
-              sessionStorage.removeItem(reloadMarker);
-              return;
-            }
-
-            if (hasUnsavedFormChanges()) {
-              deferredUpdate = true;
-              scheduleDeferredCheck();
-              return;
-            }
-            deferredUpdate = false;
-            if (sessionStorage.getItem(reloadMarker) === latestAssets) return;
-            sessionStorage.setItem(reloadMarker, latestAssets);
-            window.location.reload();
-          } catch {
-            // Keep the current app usable when the network is unavailable.
-            scheduleDeferredCheck();
-          } finally {
-            checking = false;
-          }
-        }
-
-        window.addEventListener("load", function () {
-          window.setTimeout(checkForFreshVersion, 1500);
-        }, { once: true });
-        window.addEventListener("pageshow", checkForFreshVersion);
-        window.addEventListener("online", checkForFreshVersion);
-        document.addEventListener("visibilitychange", function () {
-          if (!document.hidden) {
-            void checkForFreshVersion();
-            scheduleDeferredCheck();
-          }
-        });
-      })();
-    </script>
   </body>
 </html>

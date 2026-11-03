@@ -1,19 +1,10 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
 import { eq, and, ilike, or, asc, desc, ne } from "drizzle-orm";
-import {
-  db,
-  customersTable,
-  customerNameEditsTable,
-  deletedCustomersTable,
-  staffTable,
-  stationsTable,
-  transactionsTable,
-} from "@workspace/db";
+import { db, customersTable, customerNameEditsTable, staffTable } from "@workspace/db";
 import { CreateCustomerBody, UpdateCustomerNameBody, UpdateCustomerNameResponse } from "@workspace/api-zod";
 import { requireStation } from "../middleware/requireStation";
 import { sendPushNotification } from "../lib/fcm";
-import { verifyAdminToken } from "../lib/jwt";
 import crypto from "crypto";
 
 const router = Router();
@@ -213,62 +204,12 @@ router.patch("/customers/:id/name", requireStation, async (req, res) => {
   res.json(UpdateCustomerNameResponse.parse(updated.customer));
 });
 
-router.delete("/customers/:id", async (req, res): Promise<void> => {
-  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-  const id = parseInt(rawId, 10);
-  if (isNaN(id)) {
-    res.status(400).json({ error: "Invalid id" });
-    return;
-  }
+router.delete("/customers/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
+  if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
-  const authorization = req.headers.authorization;
-  const adminPayload = authorization?.startsWith("Bearer ")
-    ? verifyAdminToken(authorization.slice(7))
-    : null;
-  const deletedBy = adminPayload?.username ?? "master";
-  const deletedByAccountId = adminPayload?.adminId ?? null;
-
-  const deleted = await db.transaction(async (tx) => {
-    const [customer] = await tx
-      .select()
-      .from(customersTable)
-      .where(eq(customersTable.id, id))
-      .limit(1);
-    if (!customer) return false;
-
-    const [station] = await tx
-      .select({ name: stationsTable.name })
-      .from(stationsTable)
-      .where(eq(stationsTable.id, customer.stationId))
-      .limit(1);
-
-    await tx.insert(deletedCustomersTable).values({
-      originalId: customer.id,
-      stationId: customer.stationId,
-      stationName: station?.name ?? "",
-      fullName: customer.fullName,
-      phone: customer.phone,
-      points: customer.points,
-      qrCode: customer.qrCode,
-      originalCreatedAt: customer.createdAt,
-      deletedBy,
-      deletedByAccountId,
-    });
-    await tx
-      .delete(transactionsTable)
-      .where(eq(transactionsTable.customerId, customer.id));
-    await tx
-      .delete(customersTable)
-      .where(eq(customersTable.id, customer.id));
-
-    return true;
-  });
-
-  if (!deleted) {
-    res.status(204).send();
-    return;
-  }
-  res.status(204).send();
+  await db.delete(customersTable).where(eq(customersTable.id, id));
+  return res.status(204).send();
 });
 
 router.get("/customers/scan/:qrCode", async (req, res) => {

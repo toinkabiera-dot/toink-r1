@@ -102,120 +102,33 @@ router.post("/request-redeem-sms", async (req, res) => {
 });
 
 router.post("/confirm-redeem", async (req, res) => {
-  const { customerId, pin, stationId, staffId, pointsToRedeem, idempotencyKey } = req.body as {
+  const { customerId, pin, stationId, staffId, pointsToRedeem } = req.body as {
     customerId?: number;
     pin?: string;
     stationId?: number;
     staffId?: number;
     pointsToRedeem?: number;
-    idempotencyKey?: string;
   };
 
-  const numericCustomerId = Number(customerId);
-  const numericStationId = Number(stationId);
-  const numericStaffId = Number(staffId);
-  const redemptionAmount = Number(pointsToRedeem);
-  if (
-    !Number.isInteger(numericCustomerId) || numericCustomerId <= 0 ||
-    !Number.isInteger(numericStationId) || numericStationId <= 0 ||
-    !Number.isInteger(numericStaffId) || numericStaffId <= 0 ||
-    !Number.isFinite(redemptionAmount) || redemptionAmount <= 0 ||
-    typeof idempotencyKey !== "string" ||
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(idempotencyKey)
-  ) {
+  if (!customerId || !pin || !stationId || !staffId || !pointsToRedeem) {
     return res.status(400).json({ error: "Missing required fields" });
   }
 
-  const redemption = await db.transaction(async (tx) => {
-    // Serialize redemption attempts for this customer. It prevents two different
-    // request keys from consuming the same OTP concurrently.
-    const [currentCustomer] = await tx
-      .select()
-      .from(customersTable)
-      .where(eq(customersTable.id, numericCustomerId))
-      .for("update")
-      .limit(1);
-    if (!currentCustomer) return { kind: "not_found" as const };
+  const submittedPin = String(pin).trim();
+  const result = await validatePin(Number(customerId), submittedPin);
 
-    // A prior request may have committed even though its response was lost.
-    // Return that exact transaction before checking the now-consumed OTP.
-    const [existingTransaction] = await tx
-      .select()
-      .from(transactionsTable)
-      .where(eq(transactionsTable.idempotencyKey, idempotencyKey))
-      .limit(1);
-    if (existingTransaction) {
-      const matchesRequest =
-        existingTransaction.customerId === numericCustomerId &&
-        existingTransaction.stationId === numericStationId &&
-        existingTransaction.staffId === numericStaffId &&
-        existingTransaction.type === "redeem" &&
-        Number(existingTransaction.pointsEarned) === -redemptionAmount;
-      if (!matchesRequest) return { kind: "key_conflict" as const };
-      return {
-        kind: "redeemed" as const,
-        customer: currentCustomer,
-        transaction: existingTransaction,
-        deduplicated: true,
-      };
-    }
+  // Log the outcome (reason only — no raw OTP values in logs)
+  logger.info(
+    {
+      customerId: Number(customerId),
+      valid: result.valid,
+      reason: result.valid ? "ok" : result.reason,
+      submittedMasked: maskValue(submittedPin),
+    },
+    "[OTP] confirm-redeem validation result",
+  );
 
-    const submittedPin = typeof pin === "string" ? pin.trim() : "";
-    const validation = await validatePin(numericCustomerId, submittedPin);
-    logger.info(
-      {
-        customerId: numericCustomerId,
-        valid: validation.valid,
-        reason: validation.valid ? "ok" : validation.reason,
-        submittedMasked: maskValue(submittedPin),
-      },
-      "[OTP] confirm-redeem validation result",
-    );
-    if (!validation.valid) return { kind: "invalid_pin" as const, reason: validation.reason };
-
-    // OTPs are single use. Delete while holding the customer row lock so another
-    // redemption attempt cannot validate the same code before this transaction ends.
-    await deletePin(numericCustomerId);
-
-    const [customer] = await tx
-      .update(customersTable)
-      .set({
-        points: sql`${customersTable.points} - ${redemptionAmount}`,
-        lastUpdatedDate: new Date(),
-      })
-      .where(and(
-        eq(customersTable.id, numericCustomerId),
-        gte(customersTable.points, redemptionAmount),
-      ))
-      .returning();
-
-    if (!customer) {
-      return { kind: "insufficient" as const };
-    }
-
-    const [transaction] = await tx
-      .insert(transactionsTable)
-      .values({
-        stationId: numericStationId,
-        customerId: numericCustomerId,
-        staffId: numericStaffId,
-        type: "redeem",
-        fuelType: null,
-        amount: null,
-        pointsEarned: -redemptionAmount,
-        balanceAfter: customer.points,
-        idempotencyKey,
-        source: "mobile_otp", // SMS-verified mobile-web redemption
-      })
-      .returning();
-
-    return { kind: "redeemed" as const, customer, transaction, deduplicated: false };
-  });
-
-  if (redemption.kind === "not_found") return res.status(404).json({ error: "Customer not found" });
-  if (redemption.kind === "insufficient") return res.status(400).json({ error: "Insufficient points" });
-  if (redemption.kind === "key_conflict") return res.status(409).json({ error: "This redemption key was already used for a different request." });
-  if (redemption.kind === "invalid_pin") {
+  if (!result.valid) {
     const messages: Record<string, string> = {
       not_found: "No verification code found. Please request a new code.",
       expired: "Verification code has expired. Please request a new code.",
@@ -223,21 +136,67 @@ router.post("/confirm-redeem", async (req, res) => {
       mismatch: "Invalid verification code. Please check and try again.",
     };
     return res.status(400).json({
-      error: messages[redemption.reason] ?? "Invalid code",
-      reason: redemption.reason,
+      error: messages[result.reason] ?? "Invalid code",
+      reason: result.reason,
     });
   }
+
+  await deletePin(Number(customerId)); // delete immediately — single-use
+
+  const redemption = await db.transaction(async (tx) => {
+    const redemptionAmount = Number(pointsToRedeem);
+    const [customer] = await tx
+      .update(customersTable)
+      .set({
+        points: sql`${customersTable.points} - ${redemptionAmount}`,
+        lastUpdatedDate: new Date(),
+      })
+      .where(and(
+        eq(customersTable.id, Number(customerId)),
+        gte(customersTable.points, redemptionAmount),
+      ))
+      .returning();
+
+    if (!customer) {
+      const [existingCustomer] = await tx
+        .select({ id: customersTable.id })
+        .from(customersTable)
+        .where(eq(customersTable.id, Number(customerId)))
+        .limit(1);
+      return existingCustomer ? { kind: "insufficient" as const } : { kind: "not_found" as const };
+    }
+
+    const [transaction] = await tx
+      .insert(transactionsTable)
+      .values({
+        stationId: Number(stationId),
+        customerId: Number(customerId),
+        staffId: Number(staffId),
+        type: "redeem",
+        fuelType: null,
+        amount: null,
+        pointsEarned: -redemptionAmount,
+        balanceAfter: customer.points,
+        source: "mobile_otp", // SMS-verified mobile-web redemption
+      })
+      .returning();
+
+    return { kind: "redeemed" as const, customer, transaction };
+  });
+
+  if (redemption.kind === "not_found") return res.status(404).json({ error: "Customer not found" });
+  if (redemption.kind === "insufficient") return res.status(400).json({ error: "Insufficient points" });
   const { customer, transaction } = redemption;
-  const balanceAfter = transaction.balanceAfter;
+  const balanceAfter = customer.points;
 
   const staffRow = await db
     .select({ fullName: staffTable.fullName })
     .from(staffTable)
-    .where(eq(staffTable.id, numericStaffId))
+    .where(eq(staffTable.id, Number(staffId)))
     .limit(1);
 
   logger.info(
-    { customerId: numericCustomerId, pointsToRedeem: redemptionAmount, balanceAfter, deduplicated: redemption.deduplicated },
+    { customerId: Number(customerId), pointsToRedeem: Number(pointsToRedeem), balanceAfter },
     "[OTP] redemption completed successfully",
   );
 
@@ -246,18 +205,16 @@ router.post("/confirm-redeem", async (req, res) => {
   // block an already-completed redemption.
   const confirmationMessage =
     `You have successfully redeemed, Ma'am/Sir ${customer.fullName}. ` +
-    `Points used: ${redemptionAmount}. ` +
+    `Points used: ${Number(pointsToRedeem)}. ` +
     `Enjoy your reward! Thank you for redeeming and buying gas at R1 Gas station. ` +
     `Your remaining points balance is: ${balanceAfter}`;
-  if (!redemption.deduplicated) {
-    sendSmsMessage(customer.phone, confirmationMessage)
-      .then(() => {
-        logger.info({ customerId: numericCustomerId }, "[OTP] confirmation SMS sent");
-      })
-      .catch(err => {
-        logger.error({ err, customerId: numericCustomerId }, "[OTP] confirmation SMS failed");
-      });
-  }
+  sendSmsMessage(customer.phone, confirmationMessage)
+    .then(() => {
+      logger.info({ customerId: Number(customerId) }, "[OTP] confirmation SMS sent");
+    })
+    .catch(err => {
+      logger.error({ err, customerId: Number(customerId) }, "[OTP] confirmation SMS failed");
+    });
 
   return res.json({
     transaction: {
@@ -268,7 +225,6 @@ router.post("/confirm-redeem", async (req, res) => {
       staffName: staffRow[0]?.fullName ?? null,
     },
     newBalance: balanceAfter,
-    deduplicated: redemption.deduplicated,
   });
 });
 

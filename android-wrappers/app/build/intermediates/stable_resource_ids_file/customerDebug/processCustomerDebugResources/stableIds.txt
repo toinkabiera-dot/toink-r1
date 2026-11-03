@@ -1,0 +1,3 @@
+com.r1gasstation.customer:style/AppTheme = 0x7f030000
+com.r1gasstation.customer:string/app_name = 0x7f020000
+com.r1gasstation.customer:drawable/app_icon = 0x7f010000

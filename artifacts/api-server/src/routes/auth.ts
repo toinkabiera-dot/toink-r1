@@ -13,14 +13,9 @@ import {
   stationSessionsTable,
 } from "@workspace/db";
 import { StationLoginBody, AdminLoginBody, VerifyPinBody } from "@workspace/api-zod";
-import { signStationToken } from "../lib/jwt";
-import { createAdminSession, revokeAdminSession, rotateAdminSession } from "../lib/admin-sessions";
+import { signStationToken, signAdminToken } from "../lib/jwt";
 import { sendPushNotification } from "../lib/fcm";
 import { getFirebaseAuth } from "../lib/firebase-admin";
-import { deactivateStationDevice, getConnectedStationDeviceIds } from "../lib/station-devices";
-import { tenYearSessionExpiry } from "../lib/session-expiry";
-import { requireAdminAuth } from "../middleware/adminAuth";
-import { authCookieName, clearAuthCookie, readAuthCookie, requestSessionId, setAuthCookie } from "../lib/auth-cookies";
 
 // ── Refresh-token helpers ────────────────────────────────────────────────────
 
@@ -32,16 +27,11 @@ function generateRefreshToken(): string {
   return randomBytes(48).toString("hex"); // 96-char hex string
 }
 
-function stationSessionExpiry(from = new Date()): Date {
-  return tenYearSessionExpiry(from);
-}
-
 /** Create (or rotate) a session row. Returns the raw refresh token to send to client. */
-async function createSession(stationId: number, deviceId: string): Promise<{ refreshToken: string; sessionId: number }> {
+async function createSession(stationId: number, deviceId: string): Promise<string> {
   const rawToken = generateRefreshToken();
   const tokenHash = hashToken(rawToken);
-  const createdAt = new Date();
-  const expiresAt = stationSessionExpiry(createdAt);
+  const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000); // 1 year
 
   // Delete any previous session for this station+device (rotate)
   await db
@@ -53,18 +43,16 @@ async function createSession(stationId: number, deviceId: string): Promise<{ ref
       ),
     );
 
-  const [session] = await db.insert(stationSessionsTable).values({
+  await db.insert(stationSessionsTable).values({
     stationId,
     deviceId,
     refreshTokenHash: tokenHash,
     expiresAt,
-    lastUsedAt: createdAt,
-    createdAt,
+    lastUsedAt: new Date(),
     isRevoked: false,
-  }).returning({ id: stationSessionsTable.id });
+  });
 
-  if (!session) throw new Error("Station session could not be created");
-  return { refreshToken: rawToken, sessionId: session.id };
+  return rawToken;
 }
 
 const router = Router();
@@ -122,17 +110,24 @@ router.post("/auth/station-login", async (req, res) => {
       )
       .limit(1);
 
-    const connectedDeviceIds = await getConnectedStationDeviceIds(safeStation.id);
-    if (!connectedDeviceIds.has(deviceId)) {
+    if (!existingDevice[0]) {
       const maxDevices = await getMaxDevices(safeStation.id);
-      if (connectedDeviceIds.size >= maxDevices) {
+      const activeDevices = await db
+        .select()
+        .from(stationDevicesTable)
+        .where(
+          and(
+            eq(stationDevicesTable.stationId, safeStation.id),
+            eq(stationDevicesTable.isActive, true),
+          ),
+        );
+
+      if (activeDevices.length >= maxDevices) {
         return res.status(403).json({
           error: `Maximum ${maxDevices} device${maxDevices !== 1 ? "s" : ""} allowed for this station.`,
         });
       }
-    }
 
-    if (!existingDevice[0]) {
       await db.insert(stationDevicesTable).values({
         stationId: safeStation.id,
         deviceId,
@@ -158,11 +153,11 @@ router.post("/auth/station-login", async (req, res) => {
     }
   }
 
+  const accessToken = signStationToken(safeStation.id, safeStation.name);
+
   // Issue a long-lived refresh token (stored server-side as a hash)
   const effectiveDeviceId = deviceId ?? "unknown";
-  const { refreshToken, sessionId } = await createSession(safeStation.id, effectiveDeviceId);
-  const accessToken = signStationToken(safeStation.id, safeStation.name, sessionId);
-  setAuthCookie(res, "station", sessionId, refreshToken);
+  const refreshToken = await createSession(safeStation.id, effectiveDeviceId);
 
   // Generate Firebase custom token so the mobile PWA can sign into Firebase
   // with browserLocalPersistence (best-effort — doesn't block login on failure)
@@ -185,65 +180,35 @@ router.post("/auth/station-login", async (req, res) => {
     },
     accessToken,
     refreshToken,
-    sessionId,
     ...(firebaseToken ? { firebaseToken } : {}),
   });
 });
 
 // ── Station token refresh ─────────────────────────────────────────────────────
 // Validates the stored refresh token, issues a new access token, and rotates
-// the refresh token (one-time-use — each valid call extends the session by 10 years).
+// the refresh token (one-time-use — each valid call extends the session by 1 year).
 
 router.post("/auth/station-refresh", async (req, res) => {
-  const { refreshToken: legacyRefreshToken, deviceId } = req.body as {
+  const { refreshToken, deviceId } = req.body as {
     refreshToken?: string;
     deviceId?: string;
   };
-  const sessionId = requestSessionId(req, "x-station-session-id");
-  const cookieRefreshToken = sessionId ? readAuthCookie(req, "station", sessionId) : undefined;
-  let refreshToken = legacyRefreshToken ?? cookieRefreshToken;
+
   if (!refreshToken) {
-    if (sessionId) clearAuthCookie(res, "station", sessionId);
-    return res.status(sessionId ? 401 : 400).json({ error: "Session expired or revoked. Please log in again." });
+    return res.status(400).json({ error: "refreshToken required" });
   }
 
   const tokenHash = hashToken(refreshToken);
 
-  let sessions = await db
+  const sessions = await db
     .select()
     .from(stationSessionsTable)
     .where(eq(stationSessionsTable.refreshTokenHash, tokenHash))
     .limit(1);
 
-  if (!sessions[0] && legacyRefreshToken && cookieRefreshToken && legacyRefreshToken !== cookieRefreshToken) {
-    refreshToken = cookieRefreshToken;
-    sessions = await db
-      .select()
-      .from(stationSessionsTable)
-      .where(eq(stationSessionsTable.refreshTokenHash, hashToken(cookieRefreshToken)))
-      .limit(1);
-  }
-
   const session = sessions[0];
-  if (sessionId && session?.id !== sessionId) {
-    if (sessionId) clearAuthCookie(res, "station", sessionId);
-    return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
-  }
-  const now = new Date();
-  const absoluteExpiresAt = session ? stationSessionExpiry(session.createdAt) : null;
 
-  if (!session) {
-    return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
-  }
-  if (session.isRevoked || !absoluteExpiresAt || absoluteExpiresAt <= now) {
-    if (!session.isRevoked) {
-      await db
-        .update(stationSessionsTable)
-        .set({ isRevoked: true })
-        .where(eq(stationSessionsTable.id, session.id));
-    }
-    await deactivateStationDevice(session.stationId, session.deviceId);
-    if (sessionId) clearAuthCookie(res, "station", sessionId);
+  if (!session || session.isRevoked || session.expiresAt < new Date()) {
     return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
   }
 
@@ -258,23 +223,22 @@ router.post("/auth/station-refresh", async (req, res) => {
     return res.status(401).json({ error: "Station not found" });
   }
 
-  // Rotate the token without extending the fixed 10-year lifetime from login.
+  // Rotate: replace the refresh token with a fresh one (extends 1 year from now)
   const newRawToken = generateRefreshToken();
   const newHash = hashToken(newRawToken);
-  const newExpiresAt = absoluteExpiresAt;
+  const newExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
 
   await db
     .update(stationSessionsTable)
     .set({
       refreshTokenHash: newHash,
       expiresAt: newExpiresAt,
-      lastUsedAt: now,
+      lastUsedAt: new Date(),
       deviceId: deviceId ?? session.deviceId,
     })
     .where(eq(stationSessionsTable.id, session.id));
 
-  const accessToken = signStationToken(session.stationId, stations[0].name, session.id);
-  setAuthCookie(res, "station", session.id, newRawToken);
+  const accessToken = signStationToken(session.stationId, stations[0].name);
 
   return res.json({ accessToken, refreshToken: newRawToken });
 });
@@ -283,84 +247,16 @@ router.post("/auth/station-refresh", async (req, res) => {
 // Immediately revokes the session so the refresh token can never be used again.
 
 router.post("/auth/station-logout", async (req, res) => {
-  const { refreshToken: legacyRefreshToken } = req.body as { refreshToken?: string };
-  const sessionId = requestSessionId(req, "x-station-session-id");
-  const cookieRefreshToken = sessionId ? readAuthCookie(req, "station", sessionId) : undefined;
-  const refreshToken = legacyRefreshToken ?? cookieRefreshToken;
+  const { refreshToken } = req.body as { refreshToken?: string };
 
   if (refreshToken) {
     const tokenHash = hashToken(refreshToken);
-    let [session] = await db
-      .select({
-        id: stationSessionsTable.id,
-        stationId: stationSessionsTable.stationId,
-        deviceId: stationSessionsTable.deviceId,
-      })
-      .from(stationSessionsTable)
-      .where(eq(stationSessionsTable.refreshTokenHash, tokenHash))
-      .limit(1);
-    if (!session && legacyRefreshToken && cookieRefreshToken && legacyRefreshToken !== cookieRefreshToken) {
-      [session] = await db
-        .select({
-          id: stationSessionsTable.id,
-          stationId: stationSessionsTable.stationId,
-          deviceId: stationSessionsTable.deviceId,
-        })
-        .from(stationSessionsTable)
-        .where(eq(stationSessionsTable.refreshTokenHash, hashToken(cookieRefreshToken)))
-        .limit(1);
-    }
-    if (session) {
-      await db
-        .update(stationSessionsTable)
-        .set({ isRevoked: true })
-        .where(eq(stationSessionsTable.id, session.id));
-      await deactivateStationDevice(session.stationId, session.deviceId);
-    }
-  }
-  if (sessionId) clearAuthCookie(res, "station", sessionId);
-
-  return res.json({ ok: true });
-});
-
-// ── Admin remembered sessions ────────────────────────────────────────────────
-
-router.get("/auth/admin-session", requireAdminAuth, (req, res) => {
-  return res.json({ ok: true, accountType: req.admin?.accountType ?? "master" });
-});
-
-router.post("/auth/admin-refresh", async (req, res) => {
-  const { refreshToken: legacyRefreshToken } = req.body as { refreshToken?: string };
-  const sessionId = requestSessionId(req, "x-admin-session-id");
-  const cookieRefreshToken = sessionId ? readAuthCookie(req, "admin", sessionId) : undefined;
-  const refreshToken = legacyRefreshToken ?? cookieRefreshToken;
-  if (!refreshToken) {
-    if (sessionId) clearAuthCookie(res, "admin", sessionId);
-    return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
+    await db
+      .update(stationSessionsTable)
+      .set({ isRevoked: true })
+      .where(eq(stationSessionsTable.refreshTokenHash, tokenHash));
   }
 
-  let session = await rotateAdminSession(refreshToken);
-  if (!session && legacyRefreshToken && cookieRefreshToken && legacyRefreshToken !== cookieRefreshToken) {
-    session = await rotateAdminSession(cookieRefreshToken);
-  }
-  if (!session) {
-    if (sessionId) clearAuthCookie(res, "admin", sessionId);
-    return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
-  }
-  setAuthCookie(res, "admin", session.sessionId, session.refreshToken);
-  return res.json(session);
-});
-
-router.post("/auth/admin-logout", async (req, res) => {
-  const { refreshToken: legacyRefreshToken } = req.body as { refreshToken?: string };
-  const sessionId = requestSessionId(req, "x-admin-session-id");
-  const cookieRefreshToken = sessionId ? readAuthCookie(req, "admin", sessionId) : undefined;
-  const refreshToken = legacyRefreshToken ?? cookieRefreshToken;
-  if (refreshToken) await revokeAdminSession(refreshToken);
-  if (legacyRefreshToken && cookieRefreshToken && legacyRefreshToken !== cookieRefreshToken) {
-    await revokeAdminSession(cookieRefreshToken);
-  }
-  if (sessionId) clearAuthCookie(res, "admin", sessionId);
   return res.json({ ok: true });
 });
 
@@ -401,9 +297,28 @@ router.post("/auth/admin-login", async (req, res) => {
     return res.status(401).json({ error: "Invalid admin credentials" });
   }
 
-  const result = await createAdminSession(account);
-  setAuthCookie(res, "admin", result.sessionId, result.refreshToken);
-  return res.json(result);
+  let allowedStations: number[] = [];
+  let permissions: Record<string, boolean> = {};
+  try { allowedStations = JSON.parse(account.allowedStations); } catch {}
+  try { permissions = JSON.parse(account.permissionsJson); } catch {}
+
+  const isMaster = account.accountType === "master";
+  const token = signAdminToken({
+    adminId: account.id,
+    username: account.username,
+    accountType: isMaster ? "master" : "sub",
+    fullName: account.fullName,
+    allowedStations: isMaster ? [] : allowedStations,
+    permissions: isMaster ? {} : permissions,
+  });
+
+  return res.json({
+    token,
+    isMaster,
+    fullName: account.fullName,
+    allowedStations: isMaster ? [] : allowedStations,
+    permissions: isMaster ? {} : permissions,
+  });
 });
 
 // ── Verify staff PIN ──────────────────────────────────────────────────────

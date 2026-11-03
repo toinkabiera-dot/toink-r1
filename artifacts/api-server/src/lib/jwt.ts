@@ -9,12 +9,11 @@ if (!SECRET) {
 export interface StationTokenPayload {
   stationId: number;
   stationName: string;
-  sessionId: number;
 }
 
-/** Issue a signed JWT bound to its server-side session. Expires in 60 minutes. */
-export function signStationToken(stationId: number, stationName: string, sessionId: number): string {
-  return jwt.sign({ stationId, stationName, sessionId }, SECRET!, { expiresIn: "60m" });
+/** Issue a signed JWT for a station. Expires in 60 minutes (access token). */
+export function signStationToken(stationId: number, stationName: string): string {
+  return jwt.sign({ stationId, stationName }, SECRET!, { expiresIn: "60m" });
 }
 
 /**
@@ -24,12 +23,8 @@ export function signStationToken(stationId: number, stationName: string, session
 export function verifyStationToken(token: string): StationTokenPayload | null {
   try {
     const payload = jwt.verify(token, SECRET!) as jwt.JwtPayload & StationTokenPayload;
-    if (typeof payload.stationId !== "number" || typeof payload.sessionId !== "number") return null;
-    return {
-      stationId: payload.stationId,
-      stationName: payload.stationName ?? "",
-      sessionId: payload.sessionId,
-    };
+    if (typeof payload.stationId !== "number") return null;
+    return { stationId: payload.stationId, stationName: payload.stationName ?? "" };
   } catch {
     return null;
   }
@@ -39,7 +34,6 @@ export function verifyStationToken(token: string): StationTokenPayload | null {
 
 export interface AdminTokenPayload {
   adminId: number;
-  sessionId: number;
   username: string;
   accountType: "master" | "sub";
   fullName: string;
@@ -47,20 +41,9 @@ export interface AdminTokenPayload {
   permissions: Record<string, boolean>;
 }
 
-/** Subaccounts now receive full admin capabilities except station creation. */
-export const SUBACCOUNT_ADMIN_PERMISSIONS: Record<string, boolean> = {
-  addStation: false,
-  editStations: true,
-  editCustomers: true,
-  manageStaff: true,
-  adjustPointRates: true,
-  manageRewards: true,
-  canLogout: true,
-};
-
-/** Issue a short-lived access JWT for an admin account. */
+/** Issue a signed JWT for an admin account. Expires in 30 days. */
 export function signAdminToken(payload: AdminTokenPayload): string {
-  return jwt.sign(payload, SECRET!, { expiresIn: "60m" });
+  return jwt.sign(payload, SECRET!, { expiresIn: "30d" });
 }
 
 /**
@@ -70,28 +53,14 @@ export function signAdminToken(payload: AdminTokenPayload): string {
 export function verifyAdminToken(token: string): AdminTokenPayload | null {
   try {
     const p = jwt.verify(token, SECRET!) as jwt.JwtPayload & AdminTokenPayload;
-    if (typeof p.adminId !== "number" || typeof p.sessionId !== "number" || !p.username) return null;
-    // Before subaccounts were introduced, every signed admin token belonged to
-    // the master admin and did not include role/scope claims. Keep those still-
-    // valid tokens compatible with the client, which treats legacy sessions as
-    // master sessions. New tokens always include an explicit accountType.
-    const accountType = p.accountType === undefined ? "master" : p.accountType;
-    if (accountType !== "master" && accountType !== "sub") return null;
+    if (typeof p.adminId !== "number" || !p.username) return null;
     return {
       adminId: p.adminId,
-      sessionId: p.sessionId,
       username: p.username,
-      accountType,
+      accountType: p.accountType === "master" ? "master" : "sub",
       fullName: p.fullName ?? "",
-      // Subaccounts are now station-wide. Empty scope means no station filter
-      // in the API; normalize older tokens here so their old assignments do
-      // not continue restricting access.
-      allowedStations: accountType === "sub"
-        ? []
-        : (Array.isArray(p.allowedStations) ? p.allowedStations : []),
-      permissions: accountType === "sub"
-        ? { ...SUBACCOUNT_ADMIN_PERMISSIONS }
-        : (p.permissions && typeof p.permissions === "object" ? p.permissions : {}),
+      allowedStations: Array.isArray(p.allowedStations) ? p.allowedStations : [],
+      permissions: p.permissions && typeof p.permissions === "object" ? p.permissions : {},
     };
   } catch {
     return null;

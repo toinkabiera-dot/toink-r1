@@ -1,5 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useRoute, useLocation, Link } from 'wouter';
 import { QRCodeSVG } from 'qrcode.react';
@@ -16,15 +16,12 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { ArrowLeft, History, Plus, Minus, Loader2, MoreVertical, Pencil } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
 import { useToast } from '@/hooks/use-toast';
-import { getStaffSession, getStationSession, type StaffSession } from '@/lib/session';
-import { formatPoints } from '@/lib/points';
-import { cacheCustomers, getCachedCustomer, type CachedCustomer } from '@/lib/offline-store';
+import type { StaffSession } from '@/lib/session';
 
 export default function CustomerDetail() {
   const [, params] = useRoute('/customers/:id');
   const [, setLocation] = useLocation();
   const customerId = Number(params?.id);
-  const station = getStationSession();
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
@@ -34,45 +31,16 @@ export default function CustomerDetail() {
   const [editName, setEditName] = useState('');
   const [pendingAction, setPendingAction] = useState<'earn' | 'redeem' | 'history' | 'edit-name' | null>(null);
   const updateNameMutation = useUpdateCustomerName();
-  const [cachedCustomer, setCachedCustomer] = useState<CachedCustomer | undefined>();
 
-  const { data: onlineCustomer, isLoading } = useGetCustomer(customerId, {
+  const { data: customer, isLoading } = useGetCustomer(customerId, {
     query: { enabled: !!customerId, queryKey: getGetCustomerQueryKey(customerId) }
   });
-  const customer = onlineCustomer ?? cachedCustomer;
-  useEffect(() => {
-    const stationId = getStationSession()?.stationId;
-    if (!stationId || !customerId) return;
-    void getCachedCustomer(customerId, stationId).then(setCachedCustomer).catch(() => {});
-  }, [customerId]);
-  useEffect(() => {
-    if (!onlineCustomer) return;
-    const stationId = getStationSession()?.stationId;
-    if (!stationId) return;
-    void cacheCustomers([onlineCustomer as CachedCustomer], stationId)
-      .then(() => setCachedCustomer({ ...(onlineCustomer as CachedCustomer), stationId }))
-      .catch(() => {});
-  }, [onlineCustomer]);
 
   const { data: transactions, isLoading: txLoading } = useGetCustomerTransactions(customerId, {
     query: { enabled: pendingAction === 'history' && !!customerId, queryKey: getGetCustomerTransactionsQueryKey(customerId) }
   });
 
   const handleAction = (action: 'earn' | 'redeem' | 'history') => {
-    if (!navigator.onLine) {
-      if (action === 'earn' && getStaffSession(station?.stationId)) {
-        setLocation(`/earn/${customerId}`);
-      } else {
-        toast({
-          title: action === 'earn' ? 'Staff verification required' : 'Internet required',
-          description: action === 'earn'
-            ? 'Verify the staff PIN online once before using offline earns.'
-            : `${action === 'redeem' ? 'Redemptions need an SMS code.' : 'Transaction history needs internet.'}`,
-          variant: 'destructive',
-        });
-      }
-      return;
-    }
     setPendingAction(action);
     setShowPin(true);
   };
@@ -135,11 +103,6 @@ export default function CustomerDetail() {
 
   return (
     <div className="min-h-[100dvh] flex flex-col p-4">
-      {!navigator.onLine && !onlineCustomer && cachedCustomer && (
-        <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-xs text-amber-900" role="status">
-          Showing this station’s cached customer record. Details may be out of date.
-        </p>
-      )}
       <div className="flex items-center mb-6 mt-4">
         <Button 
           variant="ghost" 
@@ -179,7 +142,7 @@ export default function CustomerDetail() {
         </div>
         
         <div className="text-muted-foreground mb-1 uppercase tracking-widest text-sm font-semibold">Current Balance</div>
-        <div className="text-5xl font-bold text-primary mb-2">{formatPoints(Number(customer.points))}</div>
+        <div className="text-5xl font-bold text-primary mb-2">{customer.points}</div>
         <div className="text-lg text-foreground font-medium">{customer.phone}</div>
       </div>
 
@@ -228,7 +191,7 @@ export default function CustomerDetail() {
                   <div className="text-sm text-muted-foreground">{new Date(tx.createdAt).toLocaleDateString()}</div>
                 </div>
                 <div className={`font-bold text-xl ${tx.type === 'earn' ? 'text-primary' : 'text-foreground'}`}>
-                  {tx.type === 'earn' ? '+' : '-'}{formatPoints(Math.abs(Number(tx.pointsEarned)))}
+                  {tx.type === 'earn' ? '+' : '-'}{tx.type === 'earn' ? tx.pointsEarned : (tx.amount || 0)}
                 </div>
               </div>
             ))

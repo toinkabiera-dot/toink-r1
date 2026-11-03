@@ -1,0 +1,9 @@
+com.r1loyalty.wrapper.app-mobile-0 /home/runner/workspace/android-wrappers/app/build/generated/res/pngs/mobile/debug
+com.r1loyalty.wrapper.app-mobile-1 /home/runner/workspace/android-wrappers/app/build/generated/res/resValues/mobile/debug
+com.r1loyalty.wrapper.app-packageMobileDebugResources-2 /home/runner/workspace/android-wrappers/app/build/intermediates/incremental/mobileDebug/packageMobileDebugResources/merged.dir
+com.r1loyalty.wrapper.app-packageMobileDebugResources-3 /home/runner/workspace/android-wrappers/app/build/intermediates/incremental/mobileDebug/packageMobileDebugResources/stripped.dir
+com.r1loyalty.wrapper.app-mobileDebug-4 /home/runner/workspace/android-wrappers/app/build/intermediates/merged_res/mobileDebug/mergeMobileDebugResources
+com.r1loyalty.wrapper.app-debug-5 /home/runner/workspace/android-wrappers/app/src/debug/res
+com.r1loyalty.wrapper.app-main-6 /home/runner/workspace/android-wrappers/app/src/main/res
+com.r1loyalty.wrapper.app-mobile-7 /home/runner/workspace/android-wrappers/app/src/mobile/res
+com.r1loyalty.wrapper.app-mobileDebug-8 /home/runner/workspace/android-wrappers/app/src/mobileDebug/res

@@ -160,20 +160,13 @@ export default function RewardsPage() {
   return (
     <Layout>
       <div className="flex flex-col gap-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex items-center justify-between">
           <div>
-            <h1 className="font-bold text-foreground text-[24px]">Rewards Management</h1>
-            <p className="text-muted-foreground mt-1 text-[12px]">Add, edit, and manage loyalty rewards visible to customers</p>
+            <h1 className="text-3xl font-bold text-foreground">Rewards Management</h1>
+            <p className="text-muted-foreground mt-1">Add, edit, and manage loyalty rewards visible to customers</p>
           </div>
-          <Button
-            onClick={openAdd}
-            data-testid="button-add-reward"
-            aria-label="Add reward"
-            title="Add Reward"
-            className="h-11 w-11 shrink-0 self-end rounded-2xl bg-primary p-0 font-bold sm:w-auto sm:self-auto sm:px-4"
-          >
-            <Plus className="h-4 w-4 sm:mr-2" />
-            <span className="hidden sm:inline">Add Reward</span>
+          <Button onClick={openAdd} className="h-11 rounded-2xl bg-primary text-primary-foreground font-bold">
+            <Plus className="w-4 h-4 mr-2" /> Add Reward
           </Button>
         </div>
 
@@ -190,12 +183,7 @@ export default function RewardsPage() {
             {rewards.map((reward) => (
               <div key={reward.id} className={`neumorphic p-5 rounded-3xl flex flex-col gap-3 ${!reward.isActive ? "opacity-50" : ""}`}>
                 {reward.imageUrl && (
-                  <img
-                    src={reward.imageUrl}
-                    alt={reward.name}
-                    data-testid={`img-reward-${reward.id}`}
-                    className="block w-full h-auto max-h-60 object-contain rounded-2xl"
-                  />
+                  <img src={reward.imageUrl} alt={reward.name} className="w-full h-36 object-cover rounded-2xl" />
                 )}
                 <div>
                   <div className="flex items-center justify-between">
@@ -236,6 +224,7 @@ export default function RewardsPage() {
           </div>
         )}
       </div>
+
       {/* Add/Edit Modal */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? "Edit Reward" : "Add New Reward"}>
         <div className="space-y-4">
@@ -270,6 +259,7 @@ export default function RewardsPage() {
           </Button>
         </div>
       </Modal>
+
       {/* Delete Confirm Modal */}
       <Modal open={!!deleteTarget} onClose={() => setDeleteTarget(null)} title="Delete Reward">
         <div className="space-y-4">

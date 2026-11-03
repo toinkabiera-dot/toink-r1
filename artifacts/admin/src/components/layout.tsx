@@ -1,13 +1,11 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { Fragment, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  LayoutDashboard, Store, Users, BarChart3, Bell, Settings, Zap, Gift, ReceiptText, ClipboardCheck,
-  Smartphone, UserCog, Gauge, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu, Newspaper,
+  LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift,
+  Smartphone, UserCog, Gauge, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
-import { LegalFooter } from "@/components/LegalFooter";
-import { ADMIN_NOTIFICATION_COUNT_EVENT } from "@/lib/notifications";
 
 const SIDEBAR_KEY = "r1-sidebar-expanded";
 
@@ -20,7 +18,6 @@ export function Layout({ children }: LayoutProps) {
   const { isMaster, permissions, logout, fullName } = useAuth();
   const [refreshSpinning, setRefreshSpinning] = useState(false);
   const [accountSheetOpen, setAccountSheetOpen] = useState(false);
-  const [notificationUnreadCount, setNotificationUnreadCount] = useState(0);
   const [accountGroupOpen, setAccountGroupOpen] = useState(false);
 
   // ── Sidebar expand/collapse — persisted to localStorage ───────────────────
@@ -49,23 +46,19 @@ export function Layout({ children }: LayoutProps) {
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/stations",  label: "Stations",  icon: Store },
     { href: "/customers", label: "Customers", icon: Users },
-    { href: "/transactions", label: "Transactions", icon: ReceiptText },
-    { href: "/approvals", label: "Approvals", icon: ClipboardCheck },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
-    { href: "/notifications", label: "Notifications", icon: Bell },
+    { href: "/rewards",   label: "Rewards",   icon: Gift, permission: "manageRewards" },
   ];
 
   const accountItems = [
-    { href: "/posts",        label: "Posts",        icon: Newspaper },
-    { href: "/rewards",      label: "Rewards",      icon: Gift,       permission: "manageRewards" },
-    { href: "/devices",      label: "Devices",      icon: Smartphone },
-    { href: "/fuel-level",   label: "Fuel Level",   icon: Gauge },
     { href: "/point-rates",  label: "Points Rate",  icon: Zap,        permission: "adjustPointRates" },
-    { href: "/settings",     label: "Settings",     icon: Settings },
+    { href: "/fuel-level",   label: "Fuel Level",   icon: Gauge },
+    { href: "/devices",      label: "Devices",      icon: Smartphone },
+    { href: "/settings",     label: "Settings",     icon: Settings,   masterOnly: true },
     { href: "/subaccounts",  label: "Sub-Accounts", icon: UserCog,    masterOnly: true },
   ];
 
-  const filterItem = (item: { href: string; permission?: string; masterOnly?: boolean }) => {
+  const filterItem = (item: { permission?: string; masterOnly?: boolean }) => {
     if (item.masterOnly) return isMaster;
     if (item.permission) return isMaster || !!(permissions as Record<string, unknown>)[item.permission];
     return true;
@@ -73,9 +66,8 @@ export function Layout({ children }: LayoutProps) {
 
   const visibleMainItems    = mainNavItems.filter(filterItem);
   const visibleAccountItems = accountItems.filter(filterItem);
-  const visibleMobileAccountItems = visibleAccountItems;
 
-  const isOnAccountPage = visibleMobileAccountItems.some(
+  const isOnAccountPage = visibleAccountItems.some(
     item => location === item.href || location.startsWith(`${item.href}/`),
   );
 
@@ -87,14 +79,7 @@ export function Layout({ children }: LayoutProps) {
     setAccountSheetOpen(false);
   }, [location]);
 
-  useEffect(() => {
-    const handleNotificationCount = (event: Event) => {
-      const count = (event as CustomEvent<number>).detail;
-      setNotificationUnreadCount(typeof count === "number" ? Math.max(0, count) : 0);
-    };
-    window.addEventListener(ADMIN_NOTIFICATION_COUNT_EVENT, handleNotificationCount);
-    return () => window.removeEventListener(ADMIN_NOTIFICATION_COUNT_EVENT, handleNotificationCount);
-  }, []);
+  const canLogout = !isMaster;
 
   // ── Reusable nav item for collapsed-mode tooltip ───────────────────────────
   const NavItem = ({
@@ -102,14 +87,12 @@ export function Layout({ children }: LayoutProps) {
     label,
     icon: Icon,
     isActive,
-    badge = 0,
     isAccountChild = false,
   }: {
     href: string;
     label: string;
     icon: React.ElementType;
     isActive: boolean;
-    badge?: number;
     isAccountChild?: boolean;
   }) => (
     <Link href={href}>
@@ -139,15 +122,6 @@ export function Layout({ children }: LayoutProps) {
         >
           {label}
         </span>
-        {badge > 0 && (
-          <span
-            className={`flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[9px] font-black text-primary-foreground ${
-              sidebarExpanded ? "ml-auto" : "absolute right-1 top-1"
-            }`}
-          >
-            {badge > 9 ? "9+" : badge}
-          </span>
-        )}
 
         {/* Floating tooltip — visible when collapsed */}
         {!sidebarExpanded && (
@@ -173,8 +147,8 @@ export function Layout({ children }: LayoutProps) {
       {/* ══════════════════════════════════════════════════════════════════════
           MOBILE — fixed top bar (unchanged)
           ══════════════════════════════════════════════════════════════════ */}
-      <header className="r1-mobile-header md:hidden fixed top-0 left-0 right-0 z-40 h-14 bg-card border-b border-border/50 shadow-sm flex items-center px-4 gap-3">
-        <img src="/admin/r1-mobile-header-logo.png" alt="R1 Loyalty" className="w-10 h-10 object-contain" />
+      <header className="md:hidden fixed top-0 left-0 right-0 z-40 h-14 bg-card border-b border-border/50 shadow-sm flex items-center px-4 gap-3">
+        <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
         <h1 className="text-base font-bold text-foreground flex-1">HQ Admin</h1>
         <button
           onClick={handleRefresh}
@@ -191,7 +165,7 @@ export function Layout({ children }: LayoutProps) {
       <aside
         className={`
           hidden md:flex flex-col z-20
-          r1-sidebar bg-card border-r border-border/40
+          bg-white border-r border-border/30
           h-screen sticky top-0
           transition-[width] duration-300 ease-in-out
           overflow-hidden
@@ -199,7 +173,7 @@ export function Layout({ children }: LayoutProps) {
         `}
       >
         {/* ── Header ───────────────────────────────────────────────────────── */}
-        <div className="h-[68px] shrink-0 border-b border-border/40 flex items-center px-3 gap-2">
+        <div className="h-[68px] shrink-0 border-b border-border/30 flex items-center px-3 gap-2">
           {/* Hamburger / toggle — always visible, leftmost */}
           <button
             onClick={toggleSidebar}
@@ -215,7 +189,7 @@ export function Layout({ children }: LayoutProps) {
               sidebarExpanded ? "opacity-100 max-w-full" : "opacity-0 max-w-0"
             }`}
           >
-            <img src="/admin/r1-mobile-header-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain shrink-0" />
+            <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain shrink-0" />
             <div className="min-w-0">
               <h1 className="text-sm font-bold text-foreground whitespace-nowrap leading-tight">R1 Loyalty</h1>
               <p className="text-[10px] text-muted-foreground whitespace-nowrap">{fullName}</p>
@@ -230,7 +204,7 @@ export function Layout({ children }: LayoutProps) {
               sidebarExpanded ? "opacity-0 pointer-events-none" : "opacity-100"
             }`}
           >
-            <img src="/admin/r1-mobile-header-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
+            <img src="/admin/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
           </button>
         </div>
 
@@ -256,7 +230,6 @@ export function Layout({ children }: LayoutProps) {
                   label={item.label}
                   icon={item.icon}
                   isActive={isActive}
-                  badge={item.href === "/notifications" ? notificationUnreadCount : 0}
                 />
               );
             })}
@@ -319,40 +292,43 @@ export function Layout({ children }: LayoutProps) {
                     {visibleAccountItems.map((item) => {
                       const isActive = location === item.href || location.startsWith(`${item.href}/`);
                       return (
-                        <div key={item.href}>
-                          <NavItem
-                            href={item.href}
-                            label={item.label}
-                            icon={item.icon}
-                            isActive={isActive}
-                            isAccountChild
-                          />
-                          {item.href === "/settings" && (
-                            <div className="group relative">
-                              <button
-                                data-testid="button-logout-desktop"
-                                aria-label="Log Out"
-                                onClick={logout}
-                                className={`flex items-center rounded-xl w-full text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all duration-150 ${
-                                  sidebarExpanded ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"
-                                }`}
-                              >
-                                <LogOut className="w-4 h-4 shrink-0" />
-                                <span className={`whitespace-nowrap transition-all duration-200 ${sidebarExpanded ? "opacity-100" : "opacity-0 w-0 overflow-hidden absolute"}`}>
-                                  Log Out
-                                </span>
-                                {!sidebarExpanded && (
-                                  <span className="pointer-events-none absolute left-full ml-3 px-2.5 py-1.5 bg-gray-900 text-white text-xs font-semibold rounded-lg opacity-0 group-hover:opacity-100 translate-x-1 group-hover:translate-x-0 transition-all duration-150 whitespace-nowrap z-[100] shadow-lg">
-                                    Log Out
-                                    <span className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
-                                  </span>
-                                )}
-                              </button>
-                            </div>
-                          )}
-                        </div>
+                        <NavItem
+                          key={item.href}
+                          href={item.href}
+                          label={item.label}
+                          icon={item.icon}
+                          isActive={isActive}
+                          isAccountChild
+                        />
                       );
                     })}
+                    {canLogout && (
+                      <div className="group relative">
+                        <button
+                          onClick={logout}
+                          className={`flex items-center rounded-xl w-full text-sm font-medium text-muted-foreground hover:bg-destructive/10 hover:text-destructive transition-all duration-150
+                            ${sidebarExpanded ? "gap-3 px-3 py-2.5" : "justify-center py-2.5"}`}
+                        >
+                          <LogOut className="w-4 h-4 shrink-0" />
+                          <span className={`whitespace-nowrap transition-all duration-200 ${sidebarExpanded ? "opacity-100" : "opacity-0 w-0 overflow-hidden absolute"}`}>
+                            Log Out
+                          </span>
+                          {!sidebarExpanded && (
+                            <span className="
+                              pointer-events-none absolute left-full ml-3 px-2.5 py-1.5
+                              bg-gray-900 text-white text-xs font-semibold rounded-lg
+                              opacity-0 group-hover:opacity-100
+                              translate-x-1 group-hover:translate-x-0
+                              transition-all duration-150 whitespace-nowrap z-[100]
+                              shadow-lg
+                            ">
+                              Log Out
+                              <span className="absolute right-full top-1/2 -translate-y-1/2 border-4 border-transparent border-r-gray-900" />
+                            </span>
+                          )}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -393,15 +369,14 @@ export function Layout({ children }: LayoutProps) {
       {/* ══════════════════════════════════════════════════════════════════════
           Main content
           ══════════════════════════════════════════════════════════════════ */}
-      <main className="r1-main flex-1 min-w-0 p-5 md:p-8 xl:p-9 max-w-[1560px] mx-auto w-full pt-[74px] md:pt-8 pb-28 md:pb-8">
+      <main className="flex-1 min-w-0 p-6 md:p-10 max-w-7xl mx-auto w-full pt-20 md:pt-10 pb-28 md:pb-10">
         {children}
-        <LegalFooter />
       </main>
 
       {/* ══════════════════════════════════════════════════════════════════════
           MOBILE — fixed bottom nav (unchanged)
           ══════════════════════════════════════════════════════════════════ */}
-      <nav className="r1-bottom-nav md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card border-t border-border/50 shadow-sm">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-card border-t border-border/50 shadow-[0_-2px_12px_rgba(0,0,0,0.08)]">
         <div className="flex items-stretch h-16">
           {(
             [
@@ -409,17 +384,14 @@ export function Layout({ children }: LayoutProps) {
               { href: "/stations",  label: "Stations",  icon: Store,           isAccount: false },
               { href: "/customers", label: "Customers", icon: Users,           isAccount: false },
               { href: "/analytics", label: "Analytics", icon: BarChart3,       isAccount: false },
-              { href: "__notifications__", label: "Notifications", icon: Bell, isAccount: false },
+              { href: "/rewards",   label: "Rewards",   icon: Gift,            isAccount: false },
               { href: "__account__", label: "Account",  icon: UserCog,         isAccount: true  },
             ] as const
           ).map((item) => {
             const Icon = item.icon;
-            const isNotification = item.href === "__notifications__";
             const isActive = item.isAccount
               ? (accountSheetOpen || isOnAccountPage)
-              : isNotification
-                ? location === "/notifications"
-                : (location === item.href || location.startsWith(`${item.href}/`));
+              : (location === item.href || location.startsWith(`${item.href}/`));
 
             return item.isAccount ? (
               <button
@@ -435,28 +407,6 @@ export function Layout({ children }: LayoutProps) {
                   Account
                 </span>
               </button>
-            ) : isNotification ? (
-              <Link
-                key="notifications-tab"
-                href="/notifications"
-                aria-label={notificationUnreadCount > 0 ? `Notifications, ${notificationUnreadCount} unread` : "Notifications"}
-                className="flex-1"
-              >
-                <div className="flex h-full flex-col items-center justify-center gap-0.5 relative">
-                  {isActive && (
-                    <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-primary rounded-b-full" />
-                  )}
-                  <Icon className={`w-5 h-5 ${notificationUnreadCount > 0 || isActive ? "text-primary" : "text-muted-foreground"}`} />
-                  {notificationUnreadCount > 0 && (
-                    <span className="absolute top-1.5 left-1/2 translate-x-2 min-w-4 h-4 px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-black flex items-center justify-center">
-                      {notificationUnreadCount > 9 ? "9+" : notificationUnreadCount}
-                    </span>
-                  )}
-                  <span className={`text-[9px] font-semibold ${notificationUnreadCount > 0 || isActive ? "text-primary" : "text-muted-foreground"}`}>
-                    Notifications
-                  </span>
-                </div>
-              </Link>
             ) : (
               <Link key={item.href} href={item.href} className="flex-1">
                 <div className="flex flex-col items-center justify-center gap-0.5 h-full relative">
@@ -495,48 +445,49 @@ export function Layout({ children }: LayoutProps) {
                 Account
               </p>
               <div className="grid grid-cols-3 gap-3">
-                {visibleMobileAccountItems.map((item) => {
+                {visibleAccountItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = location === item.href || location.startsWith(`${item.href}/`);
                   return (
-                    <Fragment key={item.href}>
-                      <Link href={item.href}>
+                    <Link key={item.href} href={item.href}>
+                      <div
+                        className={`flex flex-col items-center gap-2 p-3 rounded-2xl transition-all ${
+                          isActive
+                            ? "bg-primary text-white"
+                            : "bg-secondary/50 hover:bg-primary/10"
+                        }`}
+                      >
                         <div
-                          className={`flex flex-col items-center gap-2 p-3 rounded-2xl transition-all ${
-                            isActive
-                              ? "bg-primary text-white"
-                              : "bg-secondary/50 hover:bg-primary/10"
+                          className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                            isActive ? "bg-white/20" : "bg-background/80"
                           }`}
                         >
-                          <div
-                            className={`w-10 h-10 rounded-xl flex items-center justify-center ${
-                              isActive ? "bg-white/20" : "bg-background/80"
-                            }`}
-                          >
-                            <Icon className={`w-5 h-5 ${isActive ? "text-white" : "text-primary"}`} />
-                          </div>
-                          <span
-                            className={`text-xs font-semibold text-center leading-tight ${
-                              isActive ? "text-white" : "text-foreground"
-                            }`}
-                          >
-                            {item.label}
-                          </span>
+                          <Icon className={`w-5 h-5 ${isActive ? "text-white" : "text-primary"}`} />
                         </div>
-                      </Link>
-                      {item.href === "/settings" && (
-                        <button
-                          data-testid="button-logout-mobile"
-                          className="col-span-3 flex w-full items-center justify-center gap-2 rounded-2xl bg-destructive/10 py-3 font-semibold text-destructive hover:bg-destructive/20 transition-all"
-                          onClick={() => { setAccountSheetOpen(false); logout(); }}
+                        <span
+                          className={`text-xs font-semibold text-center leading-tight ${
+                            isActive ? "text-white" : "text-foreground"
+                          }`}
                         >
-                          <LogOut className="w-4 h-4" />
-                          Log Out
-                        </button>
-                      )}
-                    </Fragment>
+                          {item.label}
+                        </span>
+                      </div>
+                    </Link>
                   );
                 })}
+                {canLogout && (
+                  <button
+                    onClick={() => { setAccountSheetOpen(false); logout(); }}
+                    className="flex flex-col items-center gap-2 p-3 rounded-2xl bg-destructive/10 hover:bg-destructive/20 transition-all"
+                  >
+                    <div className="w-10 h-10 rounded-xl flex items-center justify-center bg-background/80">
+                      <LogOut className="w-5 h-5 text-destructive" />
+                    </div>
+                    <span className="text-xs font-semibold text-destructive text-center leading-tight">
+                      Log Out
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           </div>

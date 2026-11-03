@@ -16,11 +16,7 @@ import {
 import { logger } from "../lib/logger";
 import bcrypt from "bcryptjs";
 import { verifyMasterPassword } from "../lib/seed-admin";
-import { createAdminSession, revokeAdminSessions } from "../lib/admin-sessions";
-import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
-import { SUBACCOUNT_ADMIN_PERMISSIONS } from "../lib/jwt";
-import { getConnectedStationDeviceIds } from "../lib/station-devices";
-import { setAuthCookie } from "../lib/auth-cookies";
+import { signAdminToken } from "../lib/jwt";
 
 const router = Router();
 
@@ -247,12 +243,10 @@ router.get("/admin/devices", async (req, res) => {
 
   const enriched = rows.map((d) => {
     const sess = sessionMap.get(`${d.stationId}:${d.deviceId}`);
-    const hasActiveSession = d.isActive && !!sess;
     return {
       ...d,
-      isActive: hasActiveSession,
-      hasActiveSession,
-      sessionLastUsed: hasActiveSession ? sess?.lastUsedAt ?? null : null,
+      hasActiveSession: !!sess,
+      sessionLastUsed: sess?.lastUsedAt ?? null,
     };
   });
 
@@ -312,25 +306,6 @@ router.get("/admin/stations/:stationId/device-settings", async (req, res) => {
   return res.json(settings);
 });
 
-router.put("/admin/stations/:stationId/points-price", requireAdminAuth, async (req, res) => {
-  const stationId = Number(req.params.stationId);
-  const pointsPrice = req.body?.pointsPrice;
-  if (!Number.isInteger(stationId) || stationId <= 0) {
-    return res.status(400).json({ error: "Invalid stationId" });
-  }
-  if (typeof pointsPrice !== "number" || !Number.isFinite(pointsPrice) || pointsPrice < 0) {
-    return res.status(400).json({ error: "pointsPrice must be a non-negative number" });
-  }
-
-  await getOrCreateStationSettings(stationId);
-  const [updated] = await db.update(stationSettingsTable)
-    .set({ pointsPrice })
-    .where(eq(stationSettingsTable.stationId, stationId))
-    .returning({ stationId: stationSettingsTable.stationId, pointsPrice: stationSettingsTable.pointsPrice });
-  if (!updated) return res.status(404).json({ error: "Station settings not found" });
-  return res.json(updated);
-});
-
 router.put("/admin/stations/:stationId/device-settings", async (req, res) => {
   const stationId = parseInt(req.params.stationId);
   if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
@@ -351,7 +326,7 @@ router.put("/admin/stations/:stationId/device-settings", async (req, res) => {
 
 // ── Sub-Accounts ──────────────────────────────────────────────────────────
 
-router.get("/admin/subaccounts", requireAdminAuth, requireMasterAdmin, async (_req, res) => {
+router.get("/admin/subaccounts", async (_req, res) => {
   const accounts = await db.select().from(adminSubaccountsTable).orderBy(desc(adminSubaccountsTable.createdAt));
   // Never expose passwords
   return res.json(
@@ -359,8 +334,8 @@ router.get("/admin/subaccounts", requireAdminAuth, requireMasterAdmin, async (_r
   );
 });
 
-router.post("/admin/subaccounts", requireAdminAuth, requireMasterAdmin, async (req, res) => {
-  const { password, username, accountPassword, fullName } = req.body as {
+router.post("/admin/subaccounts", async (req, res) => {
+  const { password, username, accountPassword, fullName, permissionsJson, allowedStations } = req.body as {
     password?: string;
     username?: string;
     accountPassword?: string;
@@ -382,8 +357,8 @@ router.post("/admin/subaccounts", requireAdminAuth, requireMasterAdmin, async (r
         passwordHash,
         accountType: "sub",
         fullName,
-        permissionsJson: JSON.stringify(SUBACCOUNT_ADMIN_PERMISSIONS),
-        allowedStations: JSON.stringify([]),
+        permissionsJson: JSON.stringify(permissionsJson ?? {}),
+        allowedStations: JSON.stringify(allowedStations ?? []),
         isActive: true,
       })
       .returning();
@@ -395,10 +370,10 @@ router.post("/admin/subaccounts", requireAdminAuth, requireMasterAdmin, async (r
   }
 });
 
-router.put("/admin/subaccounts/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
-  const id = parseInt(String(req.params.id));
+router.put("/admin/subaccounts/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
-  const { password, accountPassword, fullName, isActive } = req.body as {
+  const { password, accountPassword, fullName, permissionsJson, allowedStations, isActive } = req.body as {
     password?: string;
     accountPassword?: string;
     fullName?: string;
@@ -413,8 +388,8 @@ router.put("/admin/subaccounts/:id", requireAdminAuth, requireMasterAdmin, async
     updates.password = ""; // clear legacy plaintext
   }
   if (fullName !== undefined) updates.fullName = fullName;
-  updates.permissionsJson = JSON.stringify(SUBACCOUNT_ADMIN_PERMISSIONS);
-  updates.allowedStations = JSON.stringify([]);
+  if (permissionsJson !== undefined) updates.permissionsJson = JSON.stringify(permissionsJson);
+  if (allowedStations !== undefined) updates.allowedStations = JSON.stringify(allowedStations);
   if (isActive !== undefined) updates.isActive = isActive;
   const [updated] = await db
     .update(adminSubaccountsTable)
@@ -422,19 +397,15 @@ router.put("/admin/subaccounts/:id", requireAdminAuth, requireMasterAdmin, async
     .where(eq(adminSubaccountsTable.id, id))
     .returning();
   if (!updated) return res.status(404).json({ error: "Account not found" });
-  if (accountPassword !== undefined || isActive === false) {
-    await revokeAdminSessions(id);
-  }
   const { password: _pw, passwordHash: _ph, ...safe } = updated;
   return res.json(safe);
 });
 
-router.delete("/admin/subaccounts/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
-  const id = parseInt(String(req.params.id));
+router.delete("/admin/subaccounts/:id", async (req, res) => {
+  const id = parseInt(req.params.id);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
   const { password } = req.body as { password?: string };
   if (!await verifyMasterPassword(password)) return res.status(401).json({ error: "Invalid admin password" });
-  await revokeAdminSessions(id);
   const [deleted] = await db.delete(adminSubaccountsTable).where(eq(adminSubaccountsTable.id, id)).returning();
   if (!deleted) return res.status(404).json({ error: "Account not found" });
   return res.json({ deleted: true });
@@ -457,9 +428,28 @@ router.post("/auth/subaccount-login", async (req, res) => {
     : account.password === password;
   if (!pwOk) return res.status(401).json({ error: "Invalid credentials" });
 
-  const result = await createAdminSession(account);
-  setAuthCookie(res, "admin", result.sessionId, result.refreshToken);
-  return res.json(result);
+  let allowedStations: number[] = [];
+  let permissions: Record<string, boolean> = {};
+  try { allowedStations = JSON.parse(account.allowedStations || "[]"); } catch {}
+  try { permissions = JSON.parse(account.permissionsJson || "{}"); } catch {}
+
+  const isMaster = account.accountType === "master";
+  const token = signAdminToken({
+    adminId: account.id,
+    username: account.username,
+    accountType: isMaster ? "master" : "sub",
+    fullName: account.fullName,
+    allowedStations: isMaster ? [] : allowedStations,
+    permissions: isMaster ? {} : permissions,
+  });
+
+  return res.json({
+    token,
+    isMaster,
+    fullName: account.fullName,
+    allowedStations: isMaster ? [] : allowedStations,
+    permissions: isMaster ? {} : permissions,
+  });
 });
 
 // ── Public endpoints (Customer Web) ──────────────────────────────────────
@@ -573,8 +563,11 @@ router.get("/admin/station-settings", async (_req, res) => {
   const settings = await Promise.all(
     stations.map(async (s) => {
       const cfg = await getOrCreateStationSettings(s.id);
-      const connectedDeviceIds = await getConnectedStationDeviceIds(s.id);
-      return { ...cfg, stationName: s.name, activeDeviceCount: connectedDeviceIds.size };
+      const activeDevices = await db
+        .select()
+        .from(stationDevicesTable)
+        .where(and(eq(stationDevicesTable.stationId, s.id), eq(stationDevicesTable.isActive, true)));
+      return { ...cfg, stationName: s.name, activeDeviceCount: activeDevices.length };
     }),
   );
   return res.json(settings);

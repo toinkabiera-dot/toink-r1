@@ -52,7 +52,7 @@ export default function MessengerBanner() {
       </button>
 
       <p className="font-semibold mb-1 pr-5">
-        For the best experience, open in your browser
+        ⚠️ For the best experience, open in your browser
       </p>
       <p className="text-amber-800 mb-3" style={{ fontSize: 12 }}>
         Facebook Messenger's built-in browser blocks some features of this
