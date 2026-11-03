@@ -909,6 +909,7 @@ export const RejectAdminEarnApprovalResponse = zod.object({
 export const listAdminTransactionsQueryDatesMin = 0;
 export const listAdminTransactionsQueryDatesMax = 4026;
 
+export const listAdminTransactionsQueryCalendarDateRegExp = new RegExp('^[0-9]{4}-[0-9]{2}-[0-9]{2}$');
 export const listAdminTransactionsQueryLimitDefault = 50;
 export const listAdminTransactionsQueryLimitMax = 100;
 
@@ -920,6 +921,7 @@ export const listAdminTransactionsQueryOffsetMin = 0;
 export const ListAdminTransactionsQueryParams = zod.object({
   "stationId": zod.coerce.number().int().min(1).optional(),
   "dates": zod.coerce.string().min(listAdminTransactionsQueryDatesMin).max(listAdminTransactionsQueryDatesMax).optional().describe('Comma-separated Philippines business dates (YYYY-MM-DD); discontiguous dates are supported. Omit or leave empty to include all dates.'),
+  "calendarDate": zod.coerce.string().regex(listAdminTransactionsQueryCalendarDateRegExp).optional().describe('One Philippines calendar date (YYYY-MM-DD), using midnight-to-midnight Asia/Manila time. Mutually exclusive with dates.'),
   "type": zod.enum(['earn', 'redeem']).optional().describe('Filter transactions by movement type.'),
   "limit": zod.coerce.number().int().min(1).max(listAdminTransactionsQueryLimitMax).default(listAdminTransactionsQueryLimitDefault),
   "offset": zod.coerce.number().int().min(listAdminTransactionsQueryOffsetMin).default(listAdminTransactionsQueryOffsetDefault)

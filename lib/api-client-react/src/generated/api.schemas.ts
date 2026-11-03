@@ -906,6 +906,11 @@ export type ListAdminTransactionsParams = {
    * @maxLength 4026
    */
   dates?: string;
+  /**
+   * One Philippines calendar date (YYYY-MM-DD), using midnight-to-midnight Asia/Manila time. Mutually exclusive with dates.
+   * @pattern ^[0-9]{4}-[0-9]{2}-[0-9]{2}$
+   */
+  calendarDate?: string;
   /** Filter transactions by movement type. */
   type?: ListAdminTransactionsType;
   /**

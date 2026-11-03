@@ -847,7 +847,7 @@ router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Pro
     return;
   }
 
-  const { stationId, dates: datesParam, type, limit, offset } = parsedQuery.data;
+  const { stationId, dates: datesParam, calendarDate, type, limit, offset } = parsedQuery.data;
   const requestedDates = datesParam?.trim()
     ? [...new Set(datesParam.split(",").map(date => date.trim()))].sort()
     : [];
@@ -863,9 +863,25 @@ router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Pro
     res.status(400).json({ error: "Choose up to 366 valid business dates" });
     return;
   }
+  if (calendarDate && requestedDates.length > 0) {
+    res.status(400).json({ error: "Use either calendarDate or dates, not both" });
+    return;
+  }
+  if (calendarDate && !validDate(calendarDate)) {
+    res.status(400).json({ error: "Choose a valid Philippines calendar date" });
+    return;
+  }
 
   const allowedStations = req.admin?.allowedStations ?? [];
   const conditions = [];
+  if (calendarDate) {
+    const dayStart = new Date(`${calendarDate}T00:00:00+08:00`);
+    const nextDayStart = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
+    conditions.push(
+      gte(transactionsTable.createdAt, dayStart),
+      lt(transactionsTable.createdAt, nextDayStart),
+    );
+  }
   if (requestedDates.length > 0) {
     const dateIntervals = requestedDates.map(date => businessDayBounds(date));
     const mergedIntervals: { start: Date; end: Date }[] = [];
@@ -885,6 +901,9 @@ router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Pro
   if (stationId !== undefined) conditions.push(eq(transactionsTable.stationId, stationId));
   if (type !== undefined) conditions.push(eq(transactionsTable.type, type));
   const where = and(...conditions);
+  const transactionOrder = calendarDate
+    ? [desc(sql`ABS(${transactionsTable.pointsEarned})`), desc(transactionsTable.createdAt)]
+    : [desc(transactionsTable.createdAt)];
 
   const [rows, countRows] = await Promise.all([
     db
@@ -910,7 +929,7 @@ router.get("/admin/transactions/search", requireAdminAuth, async (req, res): Pro
       .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
       .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
       .where(where)
-      .orderBy(desc(transactionsTable.createdAt))
+      .orderBy(...transactionOrder)
       .limit(limit)
       .offset(offset),
     db

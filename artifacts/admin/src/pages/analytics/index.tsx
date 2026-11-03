@@ -4,10 +4,17 @@ import { createPortal } from "react-dom";
 import { Layout } from "@/components/layout";
 import { TradingPerformanceChart } from "@/components/TradingPerformanceChart";
 import { getAdminAccessToken } from "@/lib/auth";
-import { useGetAdminAnalytics, useGetAdminFuelPointsCalendar } from "@workspace/api-client-react";
+import {
+  getListAdminTransactionsQueryKey,
+  useGetAdminAnalytics,
+  useGetAdminFuelPointsCalendar,
+  useListAdminTransactions,
+} from "@workspace/api-client-react";
+import type { ListAdminTransactionsParams } from "@workspace/api-client-react";
 import { useLocation } from "wouter";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
 import { formatPoints } from "@/lib/points";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import * as XLSX from "xlsx";
 import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check, ChevronLeft, ChevronRight, CalendarDays, FileSpreadsheet, Menu } from "lucide-react";
 import { formatDate, philippinesToday, resolvePeriod, shiftDate, type PeriodFilter } from "./periods";
@@ -173,6 +180,9 @@ export default function Analytics() {
   const [customTo, setCustomTo] = useState(today);
   const [calendarStationId, setCalendarStationId] = useState("all");
   const [calendarMonth, setCalendarMonth] = useState(philippinesCalendarMonth);
+  const [selectedCalendarDay, setSelectedCalendarDay] = useState<string | null>(null);
+  const [historyStationId, setHistoryStationId] = useState("all");
+  const [historyPage, setHistoryPage] = useState(0);
 
   const { from, to, granularity } = useMemo(() => resolvePeriod({
     periodFilter,
@@ -294,6 +304,26 @@ export default function Analytics() {
       refetchInterval: 5_000,
       refetchOnWindowFocus: true,
       staleTime: 0,
+    },
+  });
+  const dailyHistoryParams = useMemo<ListAdminTransactionsParams | undefined>(() => {
+    if (!selectedCalendarDay) return undefined;
+    return {
+      calendarDate: selectedCalendarDay,
+      ...(historyStationId !== "all" ? { stationId: Number(historyStationId) } : {}),
+      limit: 25,
+      offset: historyPage * 25,
+    };
+  }, [selectedCalendarDay, historyStationId, historyPage]);
+  const {
+    data: dailyHistoryData,
+    isLoading: isDailyHistoryLoading,
+    isError: isDailyHistoryError,
+    refetch: refetchDailyHistory,
+  } = useListAdminTransactions(dailyHistoryParams, {
+    query: {
+      queryKey: getListAdminTransactionsQueryKey(dailyHistoryParams),
+      enabled: dailyHistoryParams !== undefined,
     },
   });
 
@@ -858,7 +888,22 @@ export default function Analytics() {
                         <td className="px-4 py-3 text-right tabular-nums">{formatPoints(day.unleadedPointsEarned)}</td>
                         <td className="px-4 py-3 text-right tabular-nums">{formatPoints(day.dieselPointsEarned)}</td>
                         <td className="px-4 py-3 text-right tabular-nums text-amber-600">{formatPoints(day.pointsRedeemed)}</td>
-                        <td className="px-4 py-3 text-right tabular-nums font-bold text-emerald-600">{formatPoints(day.dailyTotalPoints)}</td>
+                        <td className="px-4 py-3 text-right tabular-nums font-bold text-emerald-600">
+                          <button
+                            type="button"
+                            data-testid={`button-calendar-day-history-${day.date}`}
+                            aria-label={`View transactions for ${formatCalendarDate(day.date)}`}
+                            title="View this day's transactions, highest points first"
+                            onClick={() => {
+                              setSelectedCalendarDay(day.date);
+                              setHistoryStationId(calendarStationId);
+                              setHistoryPage(0);
+                            }}
+                            className="rounded-lg px-2 py-1 font-bold text-emerald-600 underline decoration-dotted underline-offset-4 hover:bg-emerald-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                          >
+                            {formatPoints(day.dailyTotalPoints)}
+                          </button>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -879,11 +924,143 @@ export default function Analytics() {
             ) : null}
 
             <p className="text-[10px] text-muted-foreground">
-              Calendar totals refresh automatically every few seconds when transactions are added, changed, or removed.
+              Calendar totals refresh automatically. Select a daily total to view that date’s transactions, ordered from highest to lowest points.
             </p>
           </div>
         </section>
       </div>
+      <Dialog
+        open={selectedCalendarDay !== null}
+        onOpenChange={open => {
+          if (!open) setSelectedCalendarDay(null);
+        }}
+      >
+        <DialogContent className="max-h-[90dvh] max-w-5xl overflow-hidden p-0">
+          <DialogHeader className="border-b border-border/60 px-5 py-4 text-left">
+            <DialogTitle>
+              Transactions for {selectedCalendarDay ? formatCalendarDate(selectedCalendarDay) : ""}
+            </DialogTitle>
+            <DialogDescription>
+              Philippines calendar day · Highest point movements are listed first.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex min-h-0 flex-col gap-4 px-5 pb-5">
+            <div className="flex flex-col gap-1.5 sm:w-64">
+              <label htmlFor="calendar-history-station" className="text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                Station
+              </label>
+              <select
+                id="calendar-history-station"
+                data-testid="select-calendar-history-station"
+                value={historyStationId}
+                onChange={event => {
+                  setHistoryStationId(event.target.value);
+                  setHistoryPage(0);
+                }}
+                className="h-10 rounded-xl neumorphic-inset border-none bg-background px-3 text-sm font-semibold text-foreground"
+              >
+                {!scoped && <option value="all">All Stations</option>}
+                {stationList.map(station => (
+                  <option key={station.id} value={String(station.id)}>{station.name}</option>
+                ))}
+              </select>
+            </div>
+            <div className="max-h-[55dvh] overflow-auto rounded-2xl neumorphic-inset">
+              {isDailyHistoryLoading ? (
+                <div className="flex min-h-40 items-center justify-center text-sm text-muted-foreground" role="status">
+                  Loading daily transactions…
+                </div>
+              ) : isDailyHistoryError ? (
+                <div className="p-8 text-center text-sm text-destructive" role="alert">
+                  Could not load transactions for this date.
+                  <button type="button" onClick={() => void refetchDailyHistory()} className="ml-2 font-bold underline">
+                    Try again
+                  </button>
+                </div>
+              ) : !dailyHistoryData?.total ? (
+                <div className="p-8 text-center text-sm text-muted-foreground">
+                  No transactions found for this date and station.
+                </div>
+              ) : (
+                <table className="w-full min-w-[820px] border-collapse text-sm">
+                  <thead className="sticky top-0 bg-card">
+                    <tr className="border-b border-border/60 text-left">
+                      <th scope="col" className="px-4 py-3 font-bold text-muted-foreground">Customer</th>
+                      <th scope="col" className="px-4 py-3 font-bold text-muted-foreground">Type</th>
+                      <th scope="col" className="px-4 py-3 text-right font-bold text-muted-foreground">Points</th>
+                      <th scope="col" className="px-4 py-3 font-bold text-muted-foreground">Station / Staff</th>
+                      <th scope="col" className="px-4 py-3 font-bold text-muted-foreground">Time (PH)</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dailyHistoryData.transactions.map(transaction => {
+                      const earned = transaction.type === "earn";
+                      const points = Math.abs(transaction.pointsEarned);
+                      return (
+                        <tr key={transaction.id} className="border-b border-border/40 last:border-b-0 hover:bg-background/40">
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-foreground">{transaction.customerName || "Unknown customer"}</div>
+                            <div className="text-xs text-muted-foreground">{transaction.customerPhone || "No phone"}</div>
+                          </td>
+                          <td className="px-4 py-3">
+                            <span className={`rounded-full px-2 py-1 text-xs font-bold ${earned ? "bg-emerald-500/10 text-emerald-700" : "bg-amber-500/10 text-amber-700"}`}>
+                              {earned ? "Earn" : "Redeem"}
+                            </span>
+                          </td>
+                          <td className={`px-4 py-3 text-right font-mono font-bold tabular-nums ${earned ? "text-emerald-600" : "text-amber-700"}`}>
+                            {earned ? "+" : "−"}{formatPoints(points)}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-foreground">{transaction.stationName || `Station ${transaction.stationId}`}</div>
+                            <div className="text-xs text-muted-foreground">Staff: {transaction.staffName || "—"}</div>
+                          </td>
+                          <td className="whitespace-nowrap px-4 py-3 text-xs text-muted-foreground">
+                            {new Date(transaction.createdAt).toLocaleTimeString("en-PH", {
+                              timeZone: "Asia/Manila",
+                              hour: "numeric",
+                              minute: "2-digit",
+                            })}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+            {dailyHistoryData && dailyHistoryData.total > 25 && (
+              <div className="flex items-center justify-between gap-3">
+                <p className="text-xs text-muted-foreground">
+                  Showing {historyPage * 25 + 1}–{Math.min((historyPage + 1) * 25, dailyHistoryData.total)} of {dailyHistoryData.total}
+                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    aria-label="Previous transaction page"
+                    disabled={historyPage === 0}
+                    onClick={() => setHistoryPage(page => Math.max(0, page - 1))}
+                    className="grid h-9 w-9 place-items-center rounded-xl neumorphic text-foreground disabled:opacity-40"
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                  </button>
+                  <span className="text-xs text-muted-foreground">
+                    Page {historyPage + 1} of {Math.ceil(dailyHistoryData.total / 25)}
+                  </span>
+                  <button
+                    type="button"
+                    aria-label="Next transaction page"
+                    disabled={(historyPage + 1) * 25 >= dailyHistoryData.total}
+                    onClick={() => setHistoryPage(page => page + 1)}
+                    className="grid h-9 w-9 place-items-center rounded-xl neumorphic text-foreground disabled:opacity-40"
+                  >
+                    <ChevronRight className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </DialogContent>
+      </Dialog>
     </Layout>
   );
 }
