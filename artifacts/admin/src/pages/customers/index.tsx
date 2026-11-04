@@ -1240,7 +1240,10 @@ export default function Customers() {
                   <thead className="sticky top-0 z-10 bg-background">
                     <tr className="border-b border-border/60">
                       {["Activity", "Station", "Points", "Date & Time", "Staff", ...(isMaster ? ["Action"] : [])].map(label => (
-                        <th key={label} className="px-4 py-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">
+                        <th
+                          key={label}
+                          className={`px-4 py-3 text-xs font-bold uppercase tracking-wider text-muted-foreground ${label === "Action" ? "text-right" : ""}`}
+                        >
                           {label}
                         </th>
                       ))}
