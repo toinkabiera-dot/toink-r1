@@ -161,25 +161,15 @@ export default function StationDetail() {
       const start = datePreset === "all" ? customStart : dates?.start ?? "";
       const end   = datePreset === "all" ? customEnd   : dates?.end   ?? "";
 
-      let fuelUrl = `/api/fuel-levels/station/${stationId}/history?limit=1000`;
-      if (start) fuelUrl += `&startDate=${start}`;
-      if (end)   fuelUrl += `&endDate=${end}`;
-
       let txUrl = `/api/stations/${stationId}/transactions?limit=5000`;
       if (start) txUrl += `&dateFrom=${start}`;
       if (end)   txUrl += `&dateTo=${end}`;
 
-      const [fuelRes, txRes] = await Promise.all([fetch(fuelUrl), fetch(txUrl)]);
-      if (fuelRes.ok) setFuelLogs(await fuelRes.json());
-      if (txRes.ok)   setEarnTxLogs(await txRes.json());
+      const txRes = await fetch(txUrl);
+      if (txRes.ok) setEarnTxLogs(await txRes.json());
     } catch { /* ignore */ }
     setFuelLoading(false);
   }, [stationId, datePreset, customStart, customEnd]);
-
-  // Fetch whenever tab is active or filters change
-  useEffect(() => {
-    if (activeTab === "fuel") fetchFuelHistory();
-  }, [activeTab, fetchFuelHistory]);
 
   // ── Staff helpers ─────────────────────────────────────────────────────────────
   function generateUniquePin(exclude: string[] = []): string {
@@ -347,7 +337,6 @@ export default function StationDetail() {
               {[
                 { key: "staff",        label: "Staff Directory" },
                 { key: "transactions", label: "Transactions" },
-                { key: "fuel",         label: "Fuel Performance" },
               ].map(tab => (
                 <Button
                   key={tab.key}

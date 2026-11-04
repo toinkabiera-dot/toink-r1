@@ -1,6 +1,6 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { addFCMToken, getConfig, setFuelThreshold, getNotificationHistory } from "../lib/fcm";
+import { addFCMToken, getConfig, getNotificationHistory } from "../lib/fcm";
 import { requireAdminAuth } from "../middleware/adminAuth";
 
 const router = Router();
@@ -40,22 +40,8 @@ router.post("/notifications/fcm-token", (req, res) => {
 router.get("/notifications/settings", (_req, res) => {
   const cfg = getConfig();
   return res.json({
-    fuelThreshold: cfg.fuelThreshold,
     tokenCount: cfg.fcmTokens.length,
   });
-});
-
-/**
- * PUT /notifications/fuel-threshold
- * Admin updates the litre threshold below which a push alert fires.
- */
-router.put("/notifications/fuel-threshold", (req, res) => {
-  const value = Number(req.body.threshold);
-  if (isNaN(value) || value < 0) {
-    return res.status(400).json({ error: "threshold must be a non-negative number" });
-  }
-  setFuelThreshold(value);
-  return res.json({ ok: true, fuelThreshold: value });
 });
 
 export default router;

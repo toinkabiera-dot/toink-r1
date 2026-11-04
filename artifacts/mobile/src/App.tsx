@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Switch, Route, Router as WouterRouter } from "wouter";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -16,7 +17,6 @@ import EarnPoints from "@/pages/earn";
 import RedeemPoints from "@/pages/redeem";
 import Scan from "@/pages/scan";
 import TransactionHistory from "@/pages/transactions";
-import FuelLevel from "@/pages/fuel-level";
 import StationPerformance from "@/pages/performance";
 import Settings from "@/pages/settings";
 
@@ -48,7 +48,6 @@ function Router() {
         <Route path="/redeem/:customerId" component={RedeemPoints} />
         <Route path="/scan" component={Scan} />
         <Route path="/transactions" component={TransactionHistory} />
-        <Route path="/fuel-level" component={FuelLevel} />
         <Route path="/performance" component={StationPerformance} />
         <Route path="/settings" component={Settings} />
         <Route path="/" component={Login} />
@@ -59,6 +58,14 @@ function Router() {
 }
 
 function App() {
+  useEffect(() => {
+    try {
+      localStorage.removeItem("fuelLevelOfflineQueue");
+    } catch {
+      // Ignore unavailable browser storage.
+    }
+  }, []);
+
   return (
     <QueryClientProvider client={queryClient}>
       <TooltipProvider>

@@ -104,7 +104,7 @@ import { getStationSession } from '@/lib/session';
 import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCustomersQueryKey } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, Gauge, BarChart3, Zap } from 'lucide-react';
+import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, BarChart3, Zap } from 'lucide-react';
 
 export default function Dashboard() {
   const station = getStationSession();
@@ -204,7 +204,7 @@ export default function Dashboard() {
 
       {/* ── Shortcuts card (4 actions) — pure neumorphic / soft UI icons ── */}
       <div className="px-4 pb-3">
-        <div className="neumorphic rounded-3xl px-2 py-3 grid grid-cols-4">
+        <div className="neumorphic rounded-3xl px-2 py-3 grid grid-cols-3">
           {([
             {
               href: '/customers/new',
@@ -231,19 +231,6 @@ export default function Dashboard() {
                 }}
               />,
               label: 'History',
-            },
-            {
-              href: '/fuel-level',
-              icon: <Gauge
-                className="w-5 h-5"
-                style={{
-                  color: 'var(--muted-foreground)',
-                  opacity: 0.45,
-                  filter:
-                    'drop-shadow(-1px -1px 1.5px rgba(255,255,255,0.95)) drop-shadow(1px 1.5px 2.5px rgba(0,0,0,0.18))',
-                }}
-              />,
-              label: 'Fuel\nLevel',
             },
             {
               href: '/performance',

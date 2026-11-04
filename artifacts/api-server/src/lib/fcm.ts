@@ -15,7 +15,6 @@ export interface NotifHistoryItem {
 
 interface NotifConfig {
   fcmTokens: string[];
-  fuelThreshold: number; // litres
   history?: NotifHistoryItem[];
 }
 
@@ -23,7 +22,7 @@ function readConfig(): NotifConfig {
   try {
     return JSON.parse(fs.readFileSync(CONFIG_PATH, "utf-8")) as NotifConfig;
   } catch {
-    return { fcmTokens: [], fuelThreshold: 500, history: [] };
+    return { fcmTokens: [], history: [] };
   }
 }
 
@@ -62,16 +61,6 @@ export function addFCMToken(token: string): void {
     cfg.fcmTokens = [...cfg.fcmTokens, token];
     saveConfig(cfg);
   }
-}
-
-export function getFuelThreshold(): number {
-  return readConfig().fuelThreshold;
-}
-
-export function setFuelThreshold(value: number): void {
-  const cfg = readConfig();
-  cfg.fuelThreshold = value;
-  saveConfig(cfg);
 }
 
 /** Send a push notification to all registered admin browsers via FCM Legacy API. */

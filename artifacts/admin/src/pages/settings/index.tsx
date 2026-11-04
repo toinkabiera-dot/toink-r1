@@ -31,7 +31,6 @@ import {
   FileSpreadsheet,
   QrCode,
   Bell,
-  Gauge,
   MessageSquare,
   ShieldCheck,
   WifiOff,
@@ -198,18 +197,14 @@ interface SmsStatus {
 }
 
 function NotificationSettingsSection() {
-  const [threshold, setThreshold] = useState<string>("");
   const [pushStatus, setPushStatus] = useState<"idle" | "loading" | "enabled" | "denied" | "error">("idle");
   const [tokenCount, setTokenCount] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [saveMsg, setSaveMsg] = useState("");
   const [smsStatus, setSmsStatus] = useState<SmsStatus | null>(null);
 
   useEffect(() => {
     fetch("/api/notifications/settings")
       .then((r) => r.json())
-      .then((data: { fuelThreshold: number; tokenCount: number }) => {
-        setThreshold(String(data.fuelThreshold));
+      .then((data: { tokenCount: number }) => {
         setTokenCount(data.tokenCount);
         if (data.tokenCount > 0) setPushStatus("enabled");
       })
@@ -234,25 +229,6 @@ function NotificationSettingsSection() {
       }
     } catch {
       setPushStatus("error");
-    }
-  };
-
-  const handleSaveThreshold = async () => {
-    const val = parseFloat(threshold);
-    if (isNaN(val) || val < 0) { setSaveMsg("Enter a valid number (≥ 0)."); return; }
-    setSaving(true);
-    try {
-      await fetch("/api/notifications/fuel-threshold", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ threshold: val }),
-      });
-      setSaveMsg("✓ Threshold saved!");
-    } catch {
-      setSaveMsg("Failed to save. Try again.");
-    } finally {
-      setSaving(false);
-      setTimeout(() => setSaveMsg(""), 3500);
     }
   };
 
@@ -300,38 +276,6 @@ function NotificationSettingsSection() {
           ⚠️ Setup failed. Ensure <code className="bg-muted px-1 rounded text-[10px]">VITE_FIREBASE_VAPID_KEY</code> and <code className="bg-muted px-1 rounded text-[10px]">FCM_SERVER_KEY</code> are set.
         </p>
       )}
-
-      {/* Fuel threshold */}
-      <div className="space-y-2">
-        <Label className="text-sm font-semibold text-foreground flex items-center gap-1.5">
-          <Gauge className="w-4 h-4" /> Fuel Low Alert Threshold (litres)
-        </Label>
-        <div className="flex gap-2">
-          <Input
-            type="number"
-            min="0"
-            value={threshold}
-            onChange={(e) => setThreshold(e.target.value)}
-            placeholder="e.g. 500"
-            className="h-11 rounded-2xl neumorphic-inset border-none bg-background px-4 text-sm"
-          />
-          <Button
-            onClick={handleSaveThreshold}
-            disabled={saving}
-            className="h-11 rounded-2xl font-bold px-5 shrink-0"
-          >
-            {saving ? <Loader2 className="w-4 h-4 animate-spin" /> : "Save"}
-          </Button>
-        </div>
-        {saveMsg && (
-          <p className={`text-xs font-semibold px-1 ${saveMsg.startsWith("✓") ? "text-emerald-600" : "text-destructive"}`}>
-            {saveMsg}
-          </p>
-        )}
-        <p className="text-xs text-muted-foreground px-1">
-          Alert fires when any fuel type's ending level drops below this value.
-        </p>
-      </div>
 
       {/* Event triggers guide */}
       <div className="neumorphic-inset rounded-2xl px-4 py-3">

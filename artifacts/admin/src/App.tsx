@@ -17,7 +17,6 @@ import PointRates from "@/pages/point-rates/index";
 import Rewards from "@/pages/rewards/index";
 import Devices from "@/pages/devices/index";
 import Subaccounts from "@/pages/subaccounts/index";
-import FuelLevelDashboard from "@/pages/fuel-level/index";
 import { getAdminToken, removeAdminToken } from "@/lib/auth";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
 
@@ -79,7 +78,6 @@ function Router() {
       <Route path="/rewards" component={Rewards} />
       <Route path="/devices" component={Devices} />
       <Route path="/subaccounts" component={Subaccounts} />
-      <Route path="/fuel-level" component={FuelLevelDashboard} />
       <Route path="/settings" component={Settings} />
       <Route component={NotFound} />
     </Switch>

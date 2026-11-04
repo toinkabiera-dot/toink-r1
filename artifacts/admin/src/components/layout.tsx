@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
   LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift,
-  Smartphone, UserCog, Gauge, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu,
+  Smartphone, UserCog, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
@@ -52,7 +52,6 @@ export function Layout({ children }: LayoutProps) {
 
   const accountItems = [
     { href: "/point-rates",  label: "Points Rate",  icon: Zap,        permission: "adjustPointRates" },
-    { href: "/fuel-level",   label: "Fuel Level",   icon: Gauge },
     { href: "/devices",      label: "Devices",      icon: Smartphone },
     { href: "/settings",     label: "Settings",     icon: Settings,   masterOnly: true },
     { href: "/subaccounts",  label: "Sub-Accounts", icon: UserCog,    masterOnly: true },
