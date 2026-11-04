@@ -239,6 +239,14 @@ export interface VoidAdminTransactionResponse {
   newBalance: number;
 }
 
+export interface RestoreAdminTransactionResponse {
+  restored: boolean;
+  transactionId: number;
+  customerId: number;
+  pointsAdjustment: number;
+  newBalance: number;
+}
+
 export interface TransactionResult {
   transaction: Transaction;
   newBalance: number;

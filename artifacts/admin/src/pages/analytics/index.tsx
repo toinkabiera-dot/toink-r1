@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
-import { useGetAdminAnalytics, useVoidAdminTransaction } from "@workspace/api-client-react";
+import { useGetAdminAnalytics, useRestoreAdminTransaction, useVoidAdminTransaction } from "@workspace/api-client-react";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
 import { getAdminToken, useAuth } from "@/lib/auth";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -33,6 +33,7 @@ import {
   UserPlus,
   Loader2,
   Trash2,
+  Undo2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { formatDate, philippinesToday, resolvePeriod, shiftDate, type PeriodFilter } from "./periods";
@@ -210,6 +211,7 @@ export default function Analytics() {
   const [calendarStationId, setCalendarStationId] = useState<number | undefined>();
   const [historyDate, setHistoryDate] = useState<string | null>(null);
   const [pendingVoidTransaction, setPendingVoidTransaction] = useState<MonthlyDayTransaction | null>(null);
+  const [pendingRestoreTransaction, setPendingRestoreTransaction] = useState<MonthlyDayTransaction | null>(null);
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("today");
   const [periodOffset, setPeriodOffset] = useState(0);
   const [customMonth, setCustomMonth] = useState(today.slice(0, 7));
@@ -296,6 +298,19 @@ export default function Analytics() {
       },
       onError: () => {
         window.alert("The transaction could not be deleted. No changes were made.");
+      },
+    },
+  });
+  const restoreTransactionMutation = useRestoreAdminTransaction({
+    mutation: {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points-day"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-analytics"] });
+        setPendingRestoreTransaction(null);
+      },
+      onError: () => {
+        window.alert("The transaction could not be restored. No changes were made. A redeemed transaction may require enough points in the customer's balance.");
       },
     },
   });
@@ -756,7 +771,21 @@ export default function Analytics() {
                               {isMaster && (
                                 <td className="whitespace-nowrap text-right">
                                   {voided ? (
-                                    <span className="text-xs font-semibold text-muted-foreground">Deleted</span>
+                                    <div className="flex flex-col items-end gap-1">
+                                      <span className="text-xs font-semibold text-muted-foreground">Deleted</span>
+                                      <button
+                                        type="button"
+                                        className="inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                        disabled={restoreTransactionMutation.isPending}
+                                        aria-label={`Restore transaction ${transaction.id}`}
+                                        onClick={() => setPendingRestoreTransaction(transaction)}
+                                      >
+                                        {restoreTransactionMutation.isPending
+                                          ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                          : <Undo2 className="mr-1 h-3.5 w-3.5" />}
+                                        Restore
+                                      </button>
+                                    </div>
                                   ) : (
                                     <button
                                       type="button"
@@ -811,6 +840,36 @@ export default function Analytics() {
               >
                 {voidTransactionMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
                 Delete transaction
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
+        <AlertDialog
+          open={pendingRestoreTransaction !== null}
+          onOpenChange={open => {
+            if (!open && !restoreTransactionMutation.isPending) setPendingRestoreTransaction(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Restore this transaction?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This will restore the transaction to the active history and totals, and reapply its original point change to the customer’s balance. Restoring a redemption requires enough points in the customer’s current balance.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={restoreTransactionMutation.isPending}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={restoreTransactionMutation.isPending || !pendingRestoreTransaction}
+                onClick={event => {
+                  event.preventDefault();
+                  if (pendingRestoreTransaction) {
+                    restoreTransactionMutation.mutate({ id: pendingRestoreTransaction.id });
+                  }
+                }}
+              >
+                {restoreTransactionMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Restore transaction
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

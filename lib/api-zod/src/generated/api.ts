@@ -547,6 +547,23 @@ export const VoidAdminTransactionResponse = zod.object({
 
 
 /**
+ * Master-admin only. Restores a soft-voided ledger row, reapplies its points to the customer's current balance, and includes it in analytics totals.
+ * @summary Restore a voided transaction and reapply its customer point impact
+ */
+export const RestoreAdminTransactionParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const RestoreAdminTransactionResponse = zod.object({
+  "restored": zod.boolean(),
+  "transactionId": zod.number(),
+  "customerId": zod.number(),
+  "pointsAdjustment": zod.number(),
+  "newBalance": zod.number()
+})
+
+
+/**
  * @summary Transaction history for a station
  */
 export const GetStationTransactionsParams = zod.object({
@@ -682,6 +699,7 @@ export const GetAdminAnalyticsQueryParams = zod.object({
 export const GetAdminAnalyticsResponse = zod.object({
   "summary": zod.object({
   "totalSales": zod.number(),
+  "totalPointsEarned": zod.number().describe('Gross earned points for the selected scope and period, excluding voided transactions'),
   "totalPointsIssued": zod.number().describe('Net points for the selected scope and period (earned minus all redemptions plus signed admin adjustments)'),
   "totalPointsRedeemed": zod.number(),
   "newCustomers": zod.number()

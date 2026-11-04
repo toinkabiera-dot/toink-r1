@@ -704,6 +704,56 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /admin/transactions/{id}/restore:
+    post:
+      operationId: restoreAdminTransaction
+      tags: [admin, transactions]
+      summary: Restore a voided transaction and reapply its customer point impact
+      description: Master-admin only. Restores a soft-voided ledger row, reapplies its points to the customer's current balance, and includes it in analytics totals.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Transaction restored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RestoreAdminTransactionResponse"
+        "400":
+          description: Invalid transaction ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Master admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Transaction not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Transaction is not voided or restoring it would make the customer balance negative
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /stations/{stationId}/transactions:
     get:
       operationId: getStationTransactions
@@ -1379,6 +1429,21 @@ components:
       required: [voided, transactionId, customerId, pointsAdjustment, newBalance]
       properties:
         voided:
+          type: boolean
+        transactionId:
+          type: integer
+        customerId:
+          type: integer
+        pointsAdjustment:
+          type: number
+        newBalance:
+          type: number
+
+    RestoreAdminTransactionResponse:
+      type: object
+      required: [restored, transactionId, customerId, pointsAdjustment, newBalance]
+      properties:
+        restored:
           type: boolean
         transactionId:
           type: integer

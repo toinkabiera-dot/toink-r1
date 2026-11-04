@@ -1,6 +1,6 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray, exists, isNull } from "drizzle-orm";
+import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray, exists, isNull, isNotNull } from "drizzle-orm";
 import {
   SHIFT_HOURS,
   businessDateRange,
@@ -935,6 +935,124 @@ router.post("/admin/transactions/:id/void", requireAdminAuth, requireMasterAdmin
   } catch (error) {
     logger.error({ err: error, transactionId }, "Failed to void transaction");
     res.status(500).json({ error: "Transaction could not be voided. No changes were made." });
+  }
+});
+
+// ── Master-only restore of a soft-voided transaction ─────────────────────────
+// Reapply the original signed point impact while keeping the audit trail.
+router.post("/admin/transactions/:id/restore", requireAdminAuth, requireMasterAdmin, async (req, res): Promise<void> => {
+  const transactionId = Number(req.params.id);
+  if (!Number.isInteger(transactionId) || transactionId <= 0) {
+    res.status(400).json({ error: "A valid transaction ID is required" });
+    return;
+  }
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      const [transactionRow] = await tx
+        .select({
+          id: transactionsTable.id,
+          customerId: transactionsTable.customerId,
+          type: transactionsTable.type,
+          pointsEarned: transactionsTable.pointsEarned,
+          stationId: transactionsTable.stationId,
+          createdAt: transactionsTable.createdAt,
+          voidedAt: transactionsTable.voidedAt,
+        })
+        .from(transactionsTable)
+        .where(eq(transactionsTable.id, transactionId))
+        .limit(1);
+
+      if (!transactionRow) return { kind: "not_found" as const };
+      if (!transactionRow.voidedAt) return { kind: "not_voided" as const };
+
+      const [customer] = await tx
+        .select({ id: customersTable.id, fullName: customersTable.fullName })
+        .from(customersTable)
+        .where(eq(customersTable.id, transactionRow.customerId))
+        .limit(1);
+
+      if (!customer) return { kind: "customer_not_found" as const };
+
+      const [restoredRow] = await tx
+        .update(transactionsTable)
+        .set({ voidedAt: null, voidedBy: null })
+        .where(and(eq(transactionsTable.id, transactionId), isNotNull(transactionsTable.voidedAt)))
+        .returning({ id: transactionsTable.id });
+
+      if (!restoredRow) return { kind: "not_voided" as const };
+
+      // A restored redemption reapplies its negative point impact. Do not allow
+      // that adjustment to create a negative customer balance.
+      const balanceCondition = transactionRow.pointsEarned < 0
+        ? and(eq(customersTable.id, customer.id), gte(customersTable.points, Math.abs(transactionRow.pointsEarned)))
+        : eq(customersTable.id, customer.id);
+      const [updatedCustomer] = await tx
+        .update(customersTable)
+        .set({
+          points: sql`${customersTable.points} + ${transactionRow.pointsEarned}`,
+          lastUpdatedDate: new Date(),
+        })
+        .where(balanceCondition)
+        .returning({ points: customersTable.points });
+
+      if (!updatedCustomer) {
+        throw new Error("RESTORE_INSUFFICIENT_BALANCE");
+      }
+
+      await tx.insert(auditLogTable).values({
+        accountId: req.admin!.adminId,
+        accountUsername: req.admin!.username,
+        action: "restore_transaction",
+        entityType: "transaction",
+        entityIds: JSON.stringify([transactionRow.id]),
+        details: JSON.stringify({
+          customerId: customer.id,
+          customerName: customer.fullName,
+          stationId: transactionRow.stationId,
+          transactionType: transactionRow.type,
+          transactionCreatedAt: transactionRow.createdAt,
+          restoredPoints: transactionRow.pointsEarned,
+          pointsAdjustment: transactionRow.pointsEarned,
+          newBalance: updatedCustomer.points,
+        }),
+      });
+
+      return {
+        kind: "restored" as const,
+        customerId: customer.id,
+        pointsAdjustment: transactionRow.pointsEarned,
+        newBalance: updatedCustomer.points,
+      };
+    });
+
+    if (result.kind === "not_found") {
+      res.status(404).json({ error: "Transaction not found" });
+      return;
+    }
+    if (result.kind === "not_voided") {
+      res.status(409).json({ error: "This transaction is not deleted" });
+      return;
+    }
+    if (result.kind === "customer_not_found") {
+      res.status(409).json({ error: "The transaction's customer no longer exists" });
+      return;
+    }
+
+    res.json({
+      restored: true,
+      transactionId,
+      customerId: result.customerId,
+      pointsAdjustment: result.pointsAdjustment,
+      newBalance: result.newBalance,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === "RESTORE_INSUFFICIENT_BALANCE") {
+      res.status(409).json({ error: "This redemption cannot be restored because the customer does not have enough points." });
+      return;
+    }
+    logger.error({ err: error, transactionId }, "Failed to restore transaction");
+    res.status(500).json({ error: "Transaction could not be restored. No changes were made." });
   }
 });
 

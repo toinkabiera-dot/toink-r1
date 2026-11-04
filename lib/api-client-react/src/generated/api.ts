@@ -55,6 +55,7 @@ import type {
   PinVerifyInput,
   PinVerifyResult,
   RedeemInput,
+  RestoreAdminTransactionResponse,
   Staff,
   StaffInput,
   StaffUpdate,
@@ -2019,6 +2020,77 @@ export const useVoidAdminTransaction = <TError = ErrorType<ErrorResponse>,
         TContext
       > => {
       return useMutation(getVoidAdminTransactionMutationOptions(options));
+    }
+
+export const getRestoreAdminTransactionUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/transactions/${id}/restore`
+}
+
+/**
+ * Master-admin only. Restores a soft-voided ledger row, reapplies its points to the customer's current balance, and includes it in analytics totals.
+ * @summary Restore a voided transaction and reapply its customer point impact
+ */
+export const restoreAdminTransaction = async (id: number, options?: RequestInit): Promise<RestoreAdminTransactionResponse> => {
+
+  return customFetch<RestoreAdminTransactionResponse>(getRestoreAdminTransactionUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRestoreAdminTransactionMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreAdminTransaction>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restoreAdminTransaction>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['restoreAdminTransaction'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restoreAdminTransaction>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  restoreAdminTransaction(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestoreAdminTransactionMutationResult = NonNullable<Awaited<ReturnType<typeof restoreAdminTransaction>>>
+
+    export type RestoreAdminTransactionMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Restore a voided transaction and reapply its customer point impact
+ */
+export const useRestoreAdminTransaction = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreAdminTransaction>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof restoreAdminTransaction>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getRestoreAdminTransactionMutationOptions(options));
     }
 
 export const getGetStationTransactionsUrl = (stationId: number,
