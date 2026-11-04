@@ -157,7 +157,7 @@ export default function CustomerDetail() {
 
         <Button 
           onClick={() => handleAction('redeem')}
-          className="h-24 rounded-[24px] font-bold border-none flex flex-col items-center justify-center space-y-2 text-foreground bg-secondary shadow-neumorphic"
+          className="h-24 rounded-[24px] font-bold border-none flex flex-col items-center justify-center space-y-2 text-destructive-foreground bg-destructive hover:bg-destructive/90 shadow-[0_0_16px_rgba(239,68,68,0.28)]"
         >
           <Minus className="w-8 h-8 text-primary" />
           <span className="text-lg">Redeem</span>
