@@ -223,6 +223,18 @@ export interface Transaction {
   pointsEarned: number;
   balanceAfter: number;
   createdAt: string;
+  /** @nullable */
+  voidedAt?: string | null;
+  /** @nullable */
+  voidedBy?: number | null;
+}
+
+export interface VoidAdminTransactionResponse {
+  voided: boolean;
+  transactionId: number;
+  customerId: number;
+  pointsAdjustment: number;
+  newBalance: number;
 }
 
 export interface TransactionResult {

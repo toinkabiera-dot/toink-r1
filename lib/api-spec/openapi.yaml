@@ -654,6 +654,56 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /admin/transactions/{id}/void:
+    post:
+      operationId: voidAdminTransaction
+      tags: [admin, transactions]
+      summary: Void a transaction and reverse its customer point impact
+      description: Master-admin only. Keeps the ledger row for audit and excludes its points from the customer's current balance.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Transaction voided
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/VoidAdminTransactionResponse"
+        "400":
+          description: Invalid transaction ID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Master admin access required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: Transaction not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: Transaction was already voided
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /stations/{stationId}/transactions:
     get:
       operationId: getStationTransactions
@@ -1315,6 +1365,26 @@ components:
         createdAt:
           type: string
           format: date-time
+        voidedAt:
+          type: ["string", "null"]
+          format: date-time
+        voidedBy:
+          type: ["integer", "null"]
+
+    VoidAdminTransactionResponse:
+      type: object
+      required: [voided, transactionId, customerId, pointsAdjustment, newBalance]
+      properties:
+        voided:
+          type: boolean
+        transactionId:
+          type: integer
+        customerId:
+          type: integer
+        pointsAdjustment:
+          type: number
+        newBalance:
+          type: number
 
     TransactionResult:
       type: object

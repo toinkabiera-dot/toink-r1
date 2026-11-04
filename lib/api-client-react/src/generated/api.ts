@@ -65,7 +65,8 @@ import type {
   StationSummary,
   StationUpdate,
   Transaction,
-  TransactionResult
+  TransactionResult,
+  VoidAdminTransactionResponse
 } from './api.schemas';
 
 import { customFetch } from '../custom-fetch';
@@ -1948,6 +1949,77 @@ export function useGetAdminCustomerTransactions<TData = Awaited<ReturnType<typeo
 
 
 
+
+export const getVoidAdminTransactionUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/transactions/${id}/void`
+}
+
+/**
+ * Master-admin only. Keeps the ledger row for audit and excludes its points from the customer's current balance.
+ * @summary Void a transaction and reverse its customer point impact
+ */
+export const voidAdminTransaction = async (id: number, options?: RequestInit): Promise<VoidAdminTransactionResponse> => {
+
+  return customFetch<VoidAdminTransactionResponse>(getVoidAdminTransactionUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getVoidAdminTransactionMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof voidAdminTransaction>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof voidAdminTransaction>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['voidAdminTransaction'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof voidAdminTransaction>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  voidAdminTransaction(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type VoidAdminTransactionMutationResult = NonNullable<Awaited<ReturnType<typeof voidAdminTransaction>>>
+
+    export type VoidAdminTransactionMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Void a transaction and reverse its customer point impact
+ */
+export const useVoidAdminTransaction = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof voidAdminTransaction>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof voidAdminTransaction>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getVoidAdminTransactionMutationOptions(options));
+    }
 
 export const getGetStationTransactionsUrl = (stationId: number,
     params?: GetStationTransactionsParams,) => {

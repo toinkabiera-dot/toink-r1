@@ -427,7 +427,9 @@ export const EarnPointsResponse = zod.object({
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
   "balanceAfter": zod.number(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "voidedAt": zod.coerce.date().nullish(),
+  "voidedBy": zod.number().nullish()
 }),
   "newBalance": zod.number()
 })
@@ -461,7 +463,9 @@ export const RedeemPointsResponse = zod.object({
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
   "balanceAfter": zod.number(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "voidedAt": zod.coerce.date().nullish(),
+  "voidedBy": zod.number().nullish()
 }),
   "newBalance": zod.number()
 })
@@ -489,7 +493,9 @@ export const GetCustomerTransactionsResponseItem = zod.object({
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
   "balanceAfter": zod.number(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "voidedAt": zod.coerce.date().nullish(),
+  "voidedBy": zod.number().nullish()
 })
 export const GetCustomerTransactionsResponse = zod.array(GetCustomerTransactionsResponseItem)
 
@@ -516,9 +522,28 @@ export const GetAdminCustomerTransactionsResponseItem = zod.object({
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
   "balanceAfter": zod.number(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "voidedAt": zod.coerce.date().nullish(),
+  "voidedBy": zod.number().nullish()
 })
 export const GetAdminCustomerTransactionsResponse = zod.array(GetAdminCustomerTransactionsResponseItem)
+
+
+/**
+ * Master-admin only. Keeps the ledger row for audit and excludes its points from the customer's current balance.
+ * @summary Void a transaction and reverse its customer point impact
+ */
+export const VoidAdminTransactionParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const VoidAdminTransactionResponse = zod.object({
+  "voided": zod.boolean(),
+  "transactionId": zod.number(),
+  "customerId": zod.number(),
+  "pointsAdjustment": zod.number(),
+  "newBalance": zod.number()
+})
 
 
 /**
@@ -548,7 +573,9 @@ export const GetStationTransactionsResponseItem = zod.object({
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
   "balanceAfter": zod.number(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "voidedAt": zod.coerce.date().nullish(),
+  "voidedBy": zod.number().nullish()
 })
 export const GetStationTransactionsResponse = zod.array(GetStationTransactionsResponseItem)
 
@@ -594,7 +621,9 @@ export const GetAdminDashboardResponse = zod.object({
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
   "balanceAfter": zod.number(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "voidedAt": zod.coerce.date().nullish(),
+  "voidedBy": zod.number().nullish()
 })).optional()
 })
 

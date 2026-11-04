@@ -19,6 +19,7 @@ import {
   useListAdminCustomerNameEdits,
   useGetAdminCustomerTransactions,
   getGetAdminCustomerTransactionsQueryKey,
+  useVoidAdminTransaction,
   getListAdminCustomerNameEditsQueryKey,
   ListAdminCustomersSortBy,
   ListAdminCustomersSortDir,
@@ -337,6 +338,24 @@ export default function Customers() {
   const verifyPasswordMutation = useAdminVerifyPassword();
   const batchDeleteMutation = useAdminBatchDeleteCustomers();
   const batchPointsMutation = useAdminBatchAdjustPoints();
+  const voidTransactionMutation = useVoidAdminTransaction({
+    mutation: {
+      onSuccess: (result) => {
+        setActiveCustomer((current) =>
+          current?.id === result.customerId
+            ? { ...current, points: result.newBalance }
+            : current,
+        );
+        queryClient.invalidateQueries({
+          queryKey: getGetAdminCustomerTransactionsQueryKey(result.customerId),
+        });
+        queryClient.invalidateQueries({ queryKey: getListAdminCustomersQueryKey() });
+      },
+      onError: () => {
+        window.alert("The transaction could not be voided. No changes were made.");
+      },
+    },
+  });
 
   const params = useMemo(() => ({
     ...(selectedStationId !== undefined ? { stationId: selectedStationId } : {}),
@@ -1203,7 +1222,7 @@ export default function Customers() {
                 <table className="w-full min-w-[760px] text-left">
                   <thead className="sticky top-0 z-10 bg-background">
                     <tr className="border-b border-border/60">
-                      {["Activity", "Station", "Points", "Date & Time", "Staff"].map(label => (
+                      {["Activity", "Station", "Points", "Date & Time", "Staff", ...(isMaster ? ["Action"] : [])].map(label => (
                         <th key={label} className="px-4 py-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">
                           {label}
                         </th>
@@ -1213,26 +1232,41 @@ export default function Customers() {
                   <tbody>
                     {customerTransactions.map(transaction => {
                       const isEarn = transaction.type === "earn";
+                      const isVoided = Boolean(transaction.voidedAt);
                       const points = Math.abs(Number(transaction.pointsEarned));
                       return (
-                        <tr key={transaction.id} className="border-b border-border/30 last:border-0 hover:bg-primary/5">
+                        <tr
+                          key={transaction.id}
+                          className={isVoided
+                            ? "border-b border-border/30 last:border-0 bg-muted/50 text-muted-foreground"
+                            : "border-b border-border/30 last:border-0 hover:bg-primary/5"}
+                        >
                           <td className="px-4 py-3">
-                            <Badge
-                              variant="outline"
-                              className={isEarn
-                                ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                                : "border-amber-200 bg-amber-50 text-amber-700"}
-                            >
-                              {isEarn ? "Earned" : "Redeemed"}
-                            </Badge>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <Badge
+                                variant="outline"
+                                className={isVoided
+                                  ? "border-border bg-muted text-muted-foreground"
+                                  : isEarn
+                                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                    : "border-amber-200 bg-amber-50 text-amber-700"}
+                              >
+                                {isEarn ? "Earned" : "Redeemed"}
+                              </Badge>
+                              {isVoided && (
+                                <Badge variant="outline" className="border-border bg-muted text-muted-foreground">
+                                  Voided
+                                </Badge>
+                              )}
+                            </div>
                           </td>
-                          <td className="px-4 py-3 text-sm font-semibold text-foreground">
+                          <td className={`px-4 py-3 text-sm font-semibold ${isVoided ? "text-muted-foreground" : "text-foreground"}`}>
                             {stationNamesById.get(transaction.stationId) ?? `Station #${transaction.stationId}`}
                           </td>
-                          <td className={`px-4 py-3 font-mono text-sm font-black ${isEarn ? "text-emerald-600" : "text-amber-600"}`}>
+                          <td className={`px-4 py-3 font-mono text-sm font-black ${isVoided ? "text-muted-foreground line-through" : isEarn ? "text-emerald-600" : "text-amber-600"}`}>
                             {isEarn ? "+" : "−"}{points.toFixed(3)}
                           </td>
-                          <td className="px-4 py-3 whitespace-nowrap text-sm text-foreground">
+                          <td className={`px-4 py-3 whitespace-nowrap text-sm ${isVoided ? "text-muted-foreground" : "text-foreground"}`}>
                             {new Date(transaction.createdAt).toLocaleString("en-PH", {
                               timeZone: "Asia/Manila",
                               year: "numeric",
@@ -1242,9 +1276,38 @@ export default function Customers() {
                               minute: "2-digit",
                             })}
                           </td>
-                          <td className="px-4 py-3 text-sm text-foreground">
+                          <td className={`px-4 py-3 text-sm ${isVoided ? "text-muted-foreground" : "text-foreground"}`}>
                             {transaction.staffName || `Staff #${transaction.staffId}`}
                           </td>
+                          {isMaster && (
+                            <td className="px-4 py-3 text-right">
+                              {isVoided ? (
+                                <span className="text-xs font-semibold text-muted-foreground">Deleted</span>
+                              ) : (
+                                <Button
+                                  type="button"
+                                  variant="ghost"
+                                  size="sm"
+                                  disabled={voidTransactionMutation.isPending}
+                                  aria-label={`Delete ${isEarn ? "earned" : "redeemed"} transaction of ${points.toFixed(3)} points`}
+                                  onClick={() => {
+                                    const accepted = window.confirm(
+                                      `Delete this ${isEarn ? "earned" : "redeemed"} transaction of ${points.toFixed(3)} points for ${activeCustomer.fullName}? The transaction will remain in the audit history in grey, and its points will be reversed from the customer's balance.`,
+                                    );
+                                    if (accepted) {
+                                      voidTransactionMutation.mutate({ id: transaction.id });
+                                    }
+                                  }}
+                                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                                >
+                                  {voidTransactionMutation.isPending
+                                    ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                    : <Trash2 className="mr-1 h-3.5 w-3.5" />}
+                                  Delete
+                                </Button>
+                              )}
+                            </td>
+                          )}
                         </tr>
                       );
                     })}

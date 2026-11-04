@@ -1,5 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { pgTable, serial, text, integer, boolean, timestamp, real, unique } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, boolean, timestamp, real, unique, index, uniqueIndex } from "drizzle-orm/pg-core";
 export { unique };
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod/v4";
@@ -84,6 +84,9 @@ export const transactionsTable = pgTable("transactions", {
   // 'station_api' = station offline-sync API. NULL = legacy rows (pre-tagging;
   // all legacy redeems came from the mobile OTP flow).
   source: text("source"),
+  // Voided ledger entries remain visible for audit, but their point effect is reversed.
+  voidedAt: timestamp("voided_at"),
+  voidedBy: integer("voided_by"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
@@ -127,6 +130,7 @@ export const stationSettingsTable = pgTable("station_settings", {
   id: serial("id").primaryKey(),
   stationId: integer("station_id").references(() => stationsTable.id, { onDelete: "cascade" }).notNull().unique(),
   maxDevices: integer("max_devices").default(3).notNull(),
+  pointsPrice: real("points_price").default(0).notNull(),
 });
 
 export type StationSettings = typeof stationSettingsTable.$inferSelect;
@@ -241,3 +245,59 @@ export const deletedCustomersTable = pgTable("deleted_customers", {
 });
 
 export type DeletedCustomer = typeof deletedCustomersTable.$inferSelect;
+
+// Preserve existing operational tables that predate this schema snapshot.
+// Keeping them represented here prevents schema pushes from dropping their data.
+export const adminSessionsTable = pgTable("admin_sessions", {
+  id: serial("id").primaryKey(),
+  adminId: integer("admin_id").notNull(),
+  deviceId: text("device_id").notNull().default("admin-web"),
+  refreshTokenHash: text("refresh_token_hash").notNull().unique(),
+  expiresAt: timestamp("expires_at").notNull(),
+  lastUsedAt: timestamp("last_used_at").defaultNow().notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  isRevoked: boolean("is_revoked").default(false).notNull(),
+});
+
+export const earnApprovalsTable = pgTable("earn_approvals", {
+  id: serial("id").primaryKey(),
+  stationId: integer("station_id").references(() => stationsTable.id).notNull(),
+  customerId: integer("customer_id").references(() => customersTable.id).notNull(),
+  staffId: integer("staff_id").references(() => staffTable.id).notNull(),
+  fuelType: text("fuel_type").notNull(),
+  amount: real("amount").notNull(),
+  pointsEarned: real("points_earned").notNull(),
+  idempotencyKey: text("idempotency_key").unique(),
+  status: text("status").notNull().default("pending"),
+  matchedTransactionId: integer("matched_transaction_id").references(() => transactionsTable.id),
+  matchedApprovalId: integer("matched_approval_id"),
+  transactionId: integer("transaction_id").references(() => transactionsTable.id).unique(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  decidedAt: timestamp("decided_at"),
+  decidedById: integer("decided_by_id"),
+  decidedByUsername: text("decided_by_username"),
+  decidedByName: text("decided_by_name"),
+  decidedByType: text("decided_by_type"),
+});
+
+export const socialPostsTable = pgTable("social_posts", {
+  id: serial("id").primaryKey(),
+  postType: text("post_type").notNull().default("post"),
+  content: text("content").notNull().default(""),
+  mediaKey: text("media_key"),
+  mediaType: text("media_type"),
+  createdBy: text("created_by").notNull().default("HQ Admin"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, (table) => [
+  index("social_posts_created_at_idx").on(table.createdAt),
+]);
+
+export const socialPostLikesTable = pgTable("social_post_likes", {
+  id: serial("id").primaryKey(),
+  postId: integer("post_id").references(() => socialPostsTable.id, { onDelete: "cascade" }).notNull(),
+  visitorId: text("visitor_id").notNull(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  uniqueIndex("social_post_likes_post_visitor_idx").on(table.postId, table.visitorId),
+]);

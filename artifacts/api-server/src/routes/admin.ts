@@ -1,6 +1,6 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray, exists } from "drizzle-orm";
+import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray, exists, isNull } from "drizzle-orm";
 import {
   SHIFT_HOURS,
   businessDateRange,
@@ -85,6 +85,7 @@ router.get("/admin/analytics", async (req, res) => {
   const granLiteral = sql.raw(`'${gran}'`);
 
   const txnWhere = and(
+    isNull(transactionsTable.voidedAt),
     gte(transactionsTable.createdAt, fromDate),
     lte(transactionsTable.createdAt, toDate),
     ...(stationId ? [eq(transactionsTable.stationId, stationId)] : []),
@@ -198,7 +199,11 @@ router.get("/admin/analytics", async (req, res) => {
       allPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
       totalPointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type}='redeem' AND (${transactionsTable.source}='mobile_otp' OR ${transactionsTable.source} IS NULL) THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END),0)`,
     }).from(transactionsTable)
-      .where(and(gte(transactionsTable.createdAt, fromDate), lte(transactionsTable.createdAt, toDate)))
+      .where(and(
+        isNull(transactionsTable.voidedAt),
+        gte(transactionsTable.createdAt, fromDate),
+        lte(transactionsTable.createdAt, toDate),
+      ))
       .groupBy(transactionsTable.stationId, stTxnPeriod)
       .orderBy(transactionsTable.stationId, stTxnPeriod);
 
@@ -489,6 +494,8 @@ router.get("/admin/dashboard", requireAdminAuth, async (_req, res) => {
       pointsEarned: transactionsTable.pointsEarned,
       balanceAfter: transactionsTable.balanceAfter,
       createdAt: transactionsTable.createdAt,
+      voidedAt: transactionsTable.voidedAt,
+      voidedBy: transactionsTable.voidedBy,
       staffName: staffTable.fullName,
       customerName: customersTable.fullName,
       customerPhone: customersTable.phone,
@@ -673,6 +680,120 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
     .orderBy(desc(transactionsTable.createdAt));
 
   return res.json(rows);
+});
+
+// ── Master-only transaction void from customer history ───────────────────────
+// Keep the ledger entry for audit while reversing its current-balance impact.
+router.post("/admin/transactions/:id/void", requireAdminAuth, requireMasterAdmin, async (req, res): Promise<void> => {
+  const transactionId = Number(req.params.id);
+  if (!Number.isInteger(transactionId) || transactionId <= 0) {
+    res.status(400).json({ error: "A valid transaction ID is required" });
+    return;
+  }
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      const [transactionRow] = await tx
+        .select({
+          id: transactionsTable.id,
+          customerId: transactionsTable.customerId,
+          type: transactionsTable.type,
+          pointsEarned: transactionsTable.pointsEarned,
+          stationId: transactionsTable.stationId,
+          createdAt: transactionsTable.createdAt,
+          voidedAt: transactionsTable.voidedAt,
+        })
+        .from(transactionsTable)
+        .where(eq(transactionsTable.id, transactionId))
+        .limit(1);
+
+      if (!transactionRow) return { kind: "not_found" as const };
+      if (transactionRow.voidedAt) return { kind: "already_voided" as const };
+
+      const [customer] = await tx
+        .select({
+          id: customersTable.id,
+          fullName: customersTable.fullName,
+        })
+        .from(customersTable)
+        .where(eq(customersTable.id, transactionRow.customerId))
+        .limit(1);
+
+      if (!customer) return { kind: "customer_not_found" as const };
+
+      const voidedAt = new Date();
+      const [voidedRow] = await tx
+        .update(transactionsTable)
+        .set({ voidedAt, voidedBy: req.admin!.adminId })
+        .where(and(eq(transactionsTable.id, transactionId), isNull(transactionsTable.voidedAt)))
+        .returning({ id: transactionsTable.id });
+
+      if (!voidedRow) return { kind: "already_voided" as const };
+
+      // pointsEarned is positive for earns and negative for redemptions, so
+      // subtracting it reverses either kind exactly once.
+      const [updatedCustomer] = await tx
+        .update(customersTable)
+        .set({
+          points: sql`${customersTable.points} - ${transactionRow.pointsEarned}`,
+          lastUpdatedDate: new Date(),
+        })
+        .where(eq(customersTable.id, customer.id))
+        .returning({ points: customersTable.points });
+
+      if (!updatedCustomer) throw new Error("Customer point balance could not be updated");
+
+      const pointsAdjustment = -transactionRow.pointsEarned;
+      await tx.insert(auditLogTable).values({
+        accountId: req.admin!.adminId,
+        accountUsername: req.admin!.username,
+        action: "void_transaction",
+        entityType: "transaction",
+        entityIds: JSON.stringify([transactionRow.id]),
+        details: JSON.stringify({
+          customerId: customer.id,
+          customerName: customer.fullName,
+          stationId: transactionRow.stationId,
+          transactionType: transactionRow.type,
+          transactionCreatedAt: transactionRow.createdAt,
+          voidedPoints: transactionRow.pointsEarned,
+          pointsAdjustment,
+          newBalance: updatedCustomer.points,
+        }),
+      });
+
+      return {
+        kind: "voided" as const,
+        customerId: customer.id,
+        pointsAdjustment,
+        newBalance: updatedCustomer.points,
+      };
+    });
+
+    if (result.kind === "not_found") {
+      res.status(404).json({ error: "Transaction not found" });
+      return;
+    }
+    if (result.kind === "already_voided") {
+      res.status(409).json({ error: "This transaction has already been voided" });
+      return;
+    }
+    if (result.kind === "customer_not_found") {
+      res.status(409).json({ error: "The transaction's customer no longer exists" });
+      return;
+    }
+
+    res.json({
+      voided: true,
+      transactionId,
+      customerId: result.customerId,
+      pointsAdjustment: result.pointsAdjustment,
+      newBalance: result.newBalance,
+    });
+  } catch (error) {
+    logger.error({ err: error, transactionId }, "Failed to void transaction");
+    res.status(500).json({ error: "Transaction could not be voided. No changes were made." });
+  }
 });
 
 // ── Master-only transaction reversal (dashboard Live Feed) ──────────────────
@@ -951,6 +1072,7 @@ router.get("/admin/customers", async (req, res) => {
     .where(
       and(
         eq(transactionsTable.type, "earn"),
+        isNull(transactionsTable.voidedAt),
         gte(transactionsTable.createdAt, todayStart),
         sql`${transactionsTable.customerId} = ANY(${sql.raw(`ARRAY[${customerIds.join(",")}]::int[]`)})`,
       )
@@ -968,6 +1090,7 @@ router.get("/admin/customers", async (req, res) => {
     .where(
       and(
         eq(transactionsTable.type, "earn"),
+        isNull(transactionsTable.voidedAt),
         gte(transactionsTable.createdAt, todayStart),
         sql`${transactionsTable.customerId} = ANY(${sql.raw(`ARRAY[${customerIds.join(",")}]::int[]`)})`,
       )
