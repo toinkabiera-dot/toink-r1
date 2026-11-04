@@ -98,7 +98,7 @@ export function NotificationCenter() {
         if ("Notification" in window && Notification.permission === "granted") {
           for (const n of fresh.slice(0, 3)) {
             try {
-              new Notification(n.title, { body: n.body, icon: "/admin/admin-icon-192.png", tag: `r1-notif-${n.id}` });
+              new Notification(n.title, { body: n.body, icon: "/admin/r1-brand-icon-192.png", tag: `r1-notif-${n.id}` });
             } catch { /* ignore */ }
           }
         }
