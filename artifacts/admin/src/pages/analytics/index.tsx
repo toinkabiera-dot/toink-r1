@@ -754,7 +754,7 @@ export default function Analytics() {
                   <div className="history-summary">Active earned points: <strong>{fmtPts(activeEarnedTotal)}</strong></div>
                   <div className="history-table-wrap">
                     <table className="history-table">
-                      <thead><tr>{["Activity", "Customer", "Fuel", "Station", "Points", "Staff", "Time", ...(isMaster ? ["Action"] : [])].map(label => <th key={label} className={label === "Action" ? "history-action-column" : ""}>{label}</th>)}</tr></thead>
+                      <thead><tr>{["Activity", "Customer", "Fuel", "Station", "Points", "Staff", "Time", ...(isMaster ? ["Action"] : [])].map(label => <th key={label} className={label === "Action" ? "history-action-column text-center" : ""}>{label}</th>)}</tr></thead>
                       <tbody>
                         {historyRowsSorted.map(transaction => {
                           const voided = Boolean(transaction.voidedAt);
