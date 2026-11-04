@@ -149,7 +149,7 @@ export function Layout({ children }: LayoutProps) {
           MOBILE — fixed top bar (unchanged)
           ══════════════════════════════════════════════════════════════════ */}
       <header className="md:hidden fixed top-0 left-0 right-0 z-40 h-14 bg-card border-b border-border/50 shadow-sm flex items-center px-4 gap-3">
-        <img src="/admin/r1-logo-header.png?v=20261103" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
+        <img src="/admin/r1-logo-header.png?v=20261104-logo" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
         <h1 className="text-base font-bold text-foreground flex-1">HQ Admin</h1>
         <button
           onClick={handleRefresh}
@@ -190,7 +190,7 @@ export function Layout({ children }: LayoutProps) {
               sidebarExpanded ? "opacity-100 max-w-full" : "opacity-0 max-w-0"
             }`}
           >
-            <img src="/admin/r1-logo-header.png?v=20261103" alt="R1 Loyalty" className="w-8 h-8 object-contain shrink-0" />
+            <img src="/admin/r1-logo-header.png?v=20261104-logo" alt="R1 Loyalty" className="w-8 h-8 object-contain shrink-0" />
             <div className="min-w-0">
               <h1 className="text-sm font-bold text-foreground whitespace-nowrap leading-tight">R1 Loyalty</h1>
               <p className="text-[10px] text-muted-foreground whitespace-nowrap">{fullName}</p>
@@ -205,7 +205,7 @@ export function Layout({ children }: LayoutProps) {
               sidebarExpanded ? "opacity-0 pointer-events-none" : "opacity-100"
             }`}
           >
-            <img src="/admin/r1-logo-header.png?v=20261103" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
+            <img src="/admin/r1-logo-header.png?v=20261104-logo" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
           </button>
         </div>
 

@@ -173,7 +173,7 @@ export default function Dashboard() {
             className="neumorphic w-10 h-10 rounded-full flex items-center justify-center overflow-hidden cursor-pointer select-none"
             onClick={handleLogoTap}
           >
-            <img src="/r1-logo.png" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
+            <img src="/r1-logo.png?v=20261104-logo" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
           </div>
         </div>
       </div>

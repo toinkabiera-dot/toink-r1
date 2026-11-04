@@ -100,25 +100,19 @@ async function downloadQR(qrValue: string, name: string) {
   ctx.fillText('Ndf and sons corp.', 0, 0);
   ctx.restore();
 
-  // ── R1 Logo — circular clip, top-center ───────────────────────────────────
-  const LOGO_D = 180;
-  const logoX = (W - LOGO_D) / 2;
+  // ── R1 shield logo — top-center ────────────────────────────────────────────
+  const LOGO_W = 194, LOGO_H = 180;
+  const logoX = (W - LOGO_W) / 2;
   const logoY = 22;
   try {
-    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png');
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(logoX + LOGO_D / 2, logoY + LOGO_D / 2, LOGO_D / 2, 0, Math.PI * 2);
-    ctx.closePath();
-    ctx.clip();
-    ctx.drawImage(logo, logoX, logoY, LOGO_D, LOGO_D);
-    ctx.restore();
+    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png?v=20261104-logo');
+    ctx.drawImage(logo, logoX, logoY, LOGO_W, LOGO_H);
   } catch {
     // Logo load failed — draw a placeholder circle
     ctx.save();
     ctx.fillStyle = '#CC0000';
     ctx.beginPath();
-    ctx.arc(logoX + LOGO_D / 2, logoY + LOGO_D / 2, LOGO_D / 2, 0, Math.PI * 2);
+    ctx.arc(W / 2, logoY + LOGO_H / 2, LOGO_H / 2, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
   }
@@ -262,22 +256,20 @@ async function downloadAsImage(name: string, qrCode: string, stationName: string
   raised(24, 24, W - 48, H - 48, 28);
 
   // ── R1 Logo ────────────────────────────────────────────────────────────────
-  const LR = 64, LCX = W / 2, LCY = 24 + 72;
-  // raised circle frame
-  raised(LCX - LR - 10, LCY - LR - 10, (LR + 10) * 2, (LR + 10) * 2, LR + 10);
-  ctx.save();
-  ctx.beginPath(); ctx.arc(LCX, LCY, LR, 0, Math.PI * 2); ctx.clip();
+  const LCX = W / 2, LCY = 24 + 72;
+  const LOGO_W = 138, LOGO_H = 128;
+  // Raised shield-shaped logo area
+  raised(LCX - 75, LCY - 75, 150, 150, 20);
   try {
-    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png');
-    ctx.drawImage(logo, LCX - LR, LCY - LR, LR * 2, LR * 2);
+    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png?v=20261104-logo');
+    ctx.drawImage(logo, LCX - LOGO_W / 2, LCY - LOGO_H / 2, LOGO_W, LOGO_H);
   } catch {
     ctx.fillStyle = PRIMARY;
-    ctx.fillRect(LCX - LR, LCY - LR, LR * 2, LR * 2);
+    ctx.fillRect(LCX - LOGO_W / 2, LCY - LOGO_H / 2, LOGO_W, LOGO_H);
   }
-  ctx.restore();
 
   // ── Customer name ──────────────────────────────────────────────────────────
-  const nameY = LCY + LR + 36;
+  const nameY = LCY + LOGO_H / 2 + 36;
   ctx.fillStyle = INK;
   ctx.font = 'bold 30px sans-serif';
   ctx.textAlign = 'center';
@@ -455,7 +447,7 @@ function HomeTab() {
       {selected && (
         <div className="neumorphic p-6 flex flex-col items-center gap-5">
           {/* Logo */}
-          <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="w-16 h-16 object-contain drop-shadow-md" />
+          <img src={import.meta.env.BASE_URL + 'r1-logo.png?v=20261104-logo'} alt="R1 Loyalty" className="w-16 h-16 object-contain drop-shadow-md" />
 
           {/* Customer full name */}
           <p className="text-xl font-bold text-foreground text-center">{selected.full_name}</p>
@@ -566,7 +558,7 @@ function RewardsTab() {
     return () => { document.body.style.overflow = ''; };
   }, [zoomedImg]);
 
-  const logoSrc = import.meta.env.BASE_URL + 'r1-logo.png';
+  const logoSrc = import.meta.env.BASE_URL + 'r1-logo.png?v=20261104-logo';
 
   return (
     <div className="flex flex-col gap-5 pb-2">
@@ -574,7 +566,7 @@ function RewardsTab() {
       {/* ── Page header ── */}
       <div className="text-center pt-2">
         <div className="flex items-center justify-center gap-2 mb-1">
-          <img src={logoSrc} alt="R1" className="w-7 h-7 rounded-full object-cover ring-2 ring-primary/20" />
+          <img src={logoSrc} alt="R1" className="w-7 h-7 object-contain" />
           <h2 className="text-xl font-bold text-foreground">R1 Loyalty Rewards</h2>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -604,8 +596,8 @@ function RewardsTab() {
                 {/* ── Instagram-style post header ── */}
                 <div className="flex items-center gap-3 px-4 py-3 border-b border-muted/30">
                   {/* Avatar */}
-                  <div className="w-9 h-9 rounded-full overflow-hidden ring-2 ring-primary/25 shrink-0">
-                    <img src={logoSrc} alt="R1 Loyalty" className="w-full h-full object-cover" />
+                  <div className="w-9 h-9 shrink-0">
+                    <img src={logoSrc} alt="R1 Loyalty" className="w-full h-full object-contain" />
                   </div>
                   {/* Title / subtitle */}
                   <div className="flex-1 min-w-0">
@@ -699,7 +691,7 @@ function RewardsTab() {
           </button>
           {/* Top label */}
           <div className="absolute top-5 left-0 right-0 flex items-center justify-center gap-2 px-16">
-            <img src={logoSrc} alt="" className="w-6 h-6 rounded-full object-cover" />
+            <img src={logoSrc} alt="" className="w-6 h-6 object-contain" />
             <span className="text-white/80 text-sm font-bold">R1 Loyalty Rewards</span>
           </div>
           {/* Image */}
@@ -981,7 +973,7 @@ export default function App() {
     <div className="min-h-[100dvh] flex flex-col bg-background max-w-md mx-auto relative">
       {/* Header */}
       <header className="neumorphic rounded-none rounded-b-3xl px-5 py-4 flex items-center gap-3 sticky top-0 z-10">
-        <img src={import.meta.env.BASE_URL + 'r1-logo.png'} alt="R1 Loyalty" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" />
+        <img src={import.meta.env.BASE_URL + 'r1-logo.png?v=20261104-logo'} alt="R1 Loyalty" className="w-9 h-9 object-contain shrink-0 drop-shadow-md" />
         <div className="flex-1">
           <h1 className="text-base font-bold text-foreground leading-tight">R1 Loyalty</h1>
           <p className="text-xs text-muted-foreground leading-tight">Customer Portal</p>

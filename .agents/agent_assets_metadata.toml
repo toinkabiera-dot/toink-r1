@@ -7,3 +7,18 @@ uri = "file://attached_assets/sample-a-cardlist.png"
 type = "image"
 title = "Option A — Card list + in-app reader"
 description = "Tap a card → full post opens inside the app with a back button"
+logical_id = "70a83bd3-7882-4e07-b566-b9d9d1323b64"
+
+[[outputs]]
+id = "CLmLcKydArc_Zwt1coSmt"
+uri = "file://attached_assets/r1_logo_no_bg.png"
+type = "image"
+title = "R1 logo with transparent background"
+description = "Checkerboard background removed; the new shield logo is applied across admin, mobile, and customer web."
+logical_id = "b7f07bd7-0526-4299-a23d-fc5277410740"
+content_hash = "sha256:a6456459b1b4f4402253d90076aa7b6cc47f2ce08abbc1bd68ba0da0ff7f4c14"
+size = 193929
+mtime_ms = 1793794263274
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:951325e9-e98c-4b79-8ad7-0705c30515ab/b7f07bd7-0526-4299-a23d-fc5277410740/4ddd80f7-59cb-48ab-a184-8a52b908c67e"
+storage_version_token = "1793794503284935"
+content_type = "image/png"

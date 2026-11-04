@@ -101,7 +101,7 @@ export default function Settings() {
 
           <div className="px-5 py-4 border-t border-border/40 flex items-center gap-4">
             <img
-              src="/r1-logo.png"
+              src="/r1-logo.png?v=20261104-logo"
               alt="R1 Loyalty"
               className="w-12 h-12 object-contain drop-shadow-md shrink-0"
             />

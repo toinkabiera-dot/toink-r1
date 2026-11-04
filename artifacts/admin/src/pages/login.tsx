@@ -86,7 +86,7 @@ export default function Login() {
   return (
     <div className="min-h-screen bg-background flex flex-col items-center justify-center p-4">
       <div className="w-full max-w-md neumorphic p-8 md:p-12 flex flex-col items-center">
-        <img src="/admin/r1-logo-header.png?v=20261103" alt="R1 Loyalty" className="w-20 h-20 object-contain drop-shadow-md mb-6" />
+        <img src="/admin/r1-logo-header.png?v=20261104-logo" alt="R1 Loyalty" className="w-20 h-20 object-contain drop-shadow-md mb-6" />
         
         <h1 className="text-3xl font-bold text-foreground mb-2">HQ Command</h1>
         <p className="text-muted-foreground mb-8 text-center">Enter your credentials to access the command center.</p>

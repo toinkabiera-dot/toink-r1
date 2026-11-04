@@ -73,7 +73,7 @@ export function Layout({ children }: { children: React.ReactNode }) {
     return (
       <div className="min-h-[100dvh] flex flex-col items-center justify-center bg-background gap-5">
         <div className="neumorphic w-24 h-24 rounded-full flex items-center justify-center">
-          <img src="/r1-logo.png" alt="R1 Loyalty" className="w-16 h-16 object-contain animate-pulse" />
+          <img src="/r1-logo.png?v=20261104-logo" alt="R1 Loyalty" className="w-16 h-16 object-contain animate-pulse" />
         </div>
         <div className="text-center space-y-1">
           <p className="text-base font-black text-foreground">R1 Loyalty</p>
