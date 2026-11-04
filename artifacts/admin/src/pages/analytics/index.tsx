@@ -2,11 +2,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
-import { useGetAdminAnalytics } from "@workspace/api-client-react";
+import { useGetAdminAnalytics, useVoidAdminTransaction } from "@workspace/api-client-react";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
-import { getAdminToken } from "@/lib/auth";
+import { getAdminToken, useAuth } from "@/lib/auth";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import * as XLSX from "xlsx";
 import {
@@ -21,6 +21,8 @@ import {
   Fuel,
   Coins,
   UserPlus,
+  Loader2,
+  Trash2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { formatDate, philippinesToday, resolvePeriod, shiftDate, type PeriodFilter } from "./periods";
@@ -185,6 +187,8 @@ function CumulativeTrend({ days, month }: { days: MonthlyPointsDay[]; month: str
 }
 
 export default function Analytics() {
+  const queryClient = useQueryClient();
+  const { isMaster } = useAuth();
   const [, setLocation] = useLocation();
   const [selectedStationId, setSelectedStationId] = useState<number | undefined>();
   const [stationDropOpen, setStationDropOpen] = useState(false);
@@ -270,6 +274,18 @@ export default function Analytics() {
     },
     refetchOnWindowFocus: true,
     staleTime: 0,
+  });
+  const voidTransactionMutation = useVoidAdminTransaction({
+    mutation: {
+      onSuccess: () => {
+        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points-day"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-analytics"] });
+      },
+      onError: () => {
+        window.alert("The transaction could not be deleted. No changes were made.");
+      },
+    },
   });
   const calendarRows = useMemo(() => {
     const [year, month] = calendarMonth.split("-").map(Number);
@@ -700,7 +716,7 @@ export default function Analytics() {
                   <div className="history-summary">Active earned points: <strong>{fmtPts(activeEarnedTotal)}</strong></div>
                   <div className="history-table-wrap">
                     <table className="history-table">
-                      <thead><tr>{["Activity", "Customer", "Fuel", "Station", "Points", "Staff", "Time"].map(label => <th key={label}>{label}</th>)}</tr></thead>
+                     <thead><tr>{["Activity", "Customer", "Fuel", "Station", "Points", "Staff", "Time", ...(isMaster ? ["Action"] : [])].map(label => <th key={label}>{label}</th>)}</tr></thead>
                       <tbody>
                         {historyQuery.data.rows.map(transaction => {
                           const voided = Boolean(transaction.voidedAt);
@@ -714,6 +730,31 @@ export default function Analytics() {
                               <td className={`points-cell whitespace-nowrap font-mono font-bold ${voided ? "" : earned ? "text-emerald-700" : "text-amber-700"}`}>{earned ? "+" : "−"}{Math.abs(Number(transaction.pointsEarned) || 0).toFixed(3)}</td>
                               <td>{transaction.staffName ?? "—"}</td>
                               <td className="whitespace-nowrap">{new Date(transaction.createdAt).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })}</td>
+                              {isMaster && (
+                                <td className="whitespace-nowrap text-right">
+                                  {voided ? (
+                                    <span className="text-xs font-semibold text-muted-foreground">Deleted</span>
+                                  ) : (
+                                    <button
+                                      type="button"
+                                      className="inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                      disabled={voidTransactionMutation.isPending}
+                                      aria-label={`Delete transaction ${transaction.id}`}
+                                      onClick={() => {
+                                        const accepted = window.confirm(
+                                          "Delete only this transaction? It will remain visible in grey, and its points will be reversed from the customer balance and excluded from totals.",
+                                        );
+                                        if (accepted) voidTransactionMutation.mutate({ id: transaction.id });
+                                      }}
+                                    >
+                                      {voidTransactionMutation.isPending
+                                        ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                        : <Trash2 className="mr-1 h-3.5 w-3.5" />}
+                                      Delete
+                                    </button>
+                                  )}
+                                </td>
+                              )}
                             </tr>
                           );
                         })}
