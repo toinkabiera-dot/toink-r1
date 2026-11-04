@@ -374,14 +374,25 @@ export default function Analytics() {
     if (value <= today.slice(0, 7)) setCalendarMonth(value);
   };
   const exportExcel = () => {
-    const rows = calendarRows.map(day => ({
-      Date: phDateLabel(day.date),
-      "Premium Points Earned": day.premium,
-      "Unleaded Points Earned": day.unleaded,
-      "Diesel Points Earned": day.diesel,
-      "Points Redeemed": day.pointsRedeemed,
-      "Daily Total Points": day.total,
-    }));
+    const monthlyTotals = calendarQuery.data?.monthlyTotals;
+    const rows = [
+      ...calendarRows.map(day => ({
+        Date: phDateLabel(day.date),
+        "Premium Points Earned": day.premium,
+        "Unleaded Points Earned": day.unleaded,
+        "Diesel Points Earned": day.diesel,
+        "Points Redeemed": day.pointsRedeemed,
+        "Daily Total Points": day.total,
+      })),
+      {
+        Date: "Monthly Total",
+        "Premium Points Earned": monthlyTotals?.premium ?? 0,
+        "Unleaded Points Earned": monthlyTotals?.unleaded ?? 0,
+        "Diesel Points Earned": monthlyTotals?.diesel ?? 0,
+        "Points Redeemed": monthlyTotals?.pointsRedeemed ?? 0,
+        "Daily Total Points": monthlyTotals?.monthlyTotalPoints ?? 0,
+      },
+    ];
     const worksheet = XLSX.utils.json_to_sheet(rows);
     const workbook = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(workbook, worksheet, "Monthly Points");
