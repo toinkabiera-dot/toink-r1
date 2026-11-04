@@ -103,8 +103,8 @@ export function Layout({ children }: LayoutProps) {
             : "justify-center py-2.5"
           }
           ${isActive
-            ? "bg-primary text-white shadow-sm"
-            : "text-muted-foreground hover:bg-secondary/60 hover:text-foreground"
+            ? "bg-primary text-white shadow-[inset_2px_2px_5px_rgba(0,0,0,.12),0_5px_12px_rgba(29,111,105,.24)]"
+            : "text-muted-foreground hover:bg-secondary/70 hover:text-foreground hover:shadow-[3px_3px_8px_rgba(92,119,128,.12),-3px_-3px_8px_rgba(255,255,255,.8)]"
           }`}
       >
         {/* Active left-accent bar */}
@@ -142,7 +142,7 @@ export function Layout({ children }: LayoutProps) {
   );
 
   return (
-    <div className="min-h-screen bg-background flex flex-col md:flex-row">
+    <div className="min-h-[100dvh] bg-background flex flex-col md:flex-row">
 
       {/* ══════════════════════════════════════════════════════════════════════
           MOBILE — fixed top bar (unchanged)

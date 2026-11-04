@@ -1,5 +1,5 @@
 /*Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera*/
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap');
 @import "tailwindcss";
 @import "tw-animate-css";
 @plugin "@tailwindcss/typography";
@@ -41,15 +41,15 @@
   --color-destructive-foreground: hsl(var(--destructive-foreground));
   --color-destructive-border: var(--destructive-border);
 
-  --font-sans: 'Inter', sans-serif;
+  --font-sans: 'DM Sans', sans-serif;
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
   
-  --shadow-neumorphic: 8px 8px 16px #d1d5db, -8px -8px 16px #ffffff;
-  --shadow-neumorphic-inset: inset 8px 8px 16px #d1d5db, inset -8px -8px 16px #ffffff;
+  --shadow-neumorphic: 9px 10px 22px rgba(92, 119, 128, .16), -8px -8px 20px rgba(255,255,255,.9);
+  --shadow-neumorphic-inset: inset 4px 5px 10px rgba(92, 119, 128, .12), inset -4px -4px 10px rgba(255,255,255,.85);
 }
 
 :root {
@@ -119,22 +119,23 @@
 }
 
 .neumorphic {
-  background: linear-gradient(150deg, hsl(var(--card)), hsl(195 32% 97%));
-  border: 1px solid hsl(var(--border));
-  border-radius: 18px;
-  box-shadow: 0 5px 14px rgba(46, 70, 80, 0.075), 0 1px 3px rgba(46, 70, 80, 0.055);
+  background: linear-gradient(145deg, hsl(195 32% 98%), hsl(194 30% 93%));
+  border: 1px solid rgba(255,255,255,.82);
+  border-radius: 20px;
+  box-shadow: var(--shadow-neumorphic);
 }
 
 .neumorphic-inset {
-  background: hsl(var(--background));
-  border: 1px solid hsl(var(--border));
+  background: linear-gradient(145deg, hsl(194 29% 92%), hsl(195 28% 96%));
+  border: 1px solid rgba(163,185,190,.28);
   border-radius: 14px;
-  box-shadow: inset 0 1px 3px rgba(46, 70, 80, 0.055);
+  box-shadow: var(--shadow-neumorphic-inset);
 }
 
 main h1 {
-  color: #263945;
-  letter-spacing: -0.035em;
+  color: #203d49;
+  letter-spacing: -0.045em;
+  font-family: 'Outfit', sans-serif;
 }
 
 @import "./modal-perf.css";
@@ -199,6 +200,147 @@ main .neumorphic {
 }
 main .neumorphic:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(46, 70, 80, 0.1), 0 2px 5px rgba(46, 70, 80, 0.06);
+  box-shadow: 12px 14px 26px rgba(92, 119, 128, .19), -8px -8px 20px rgba(255,255,255,.95);
+}
+
+/* R1 tactile workspace — shared treatment for every route */
+:root {
+  --background: 195 29% 94%;
+  --card: 195 34% 97%;
+  --popover: 195 34% 97%;
+  --border: 195 20% 85%;
+  --input: 195 20% 85%;
+  --muted: 194 24% 89%;
+  --secondary: 194 24% 89%;
+  --accent: 185 32% 87%;
+  --foreground: 202 36% 20%;
+  --card-foreground: 202 36% 20%;
+  --popover-foreground: 202 36% 20%;
+  --muted-foreground: 200 18% 39%;
+  --primary: 176 55% 29%;
+  --primary-foreground: 0 0% 100%;
+  --ring: 176 55% 36%;
+  --radius: 1.15rem;
+  color-scheme: light;
+}
+
+body {
+  min-height: 100dvh;
+  background:
+    radial-gradient(ellipse at 8% 0%, rgba(255,255,255,.88), transparent 36rem),
+    hsl(var(--background));
+  font-family: 'DM Sans', sans-serif;
+  letter-spacing: -.008em;
+}
+
+h1, h2, h3, [class*="text-3xl"], [class*="text-2xl"] {
+  font-family: 'Outfit', sans-serif;
+}
+
+button, a, input, select, textarea {
+  -webkit-tap-highlight-color: transparent;
+}
+
+button:not(:disabled), a {
+  transition: color .18s ease, background-color .18s ease, border-color .18s ease, box-shadow .18s ease, transform .18s ease;
+}
+
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
+  outline: 3px solid rgba(39, 139, 129, .55) !important;
+  outline-offset: 3px;
+}
+
+input, select, textarea, [role="combobox"] {
+  color: hsl(var(--foreground));
+}
+
+main {
+  isolation: isolate;
+}
+
+main .neumorphic {
+  transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+}
+
+main .neumorphic-inset {
+  box-shadow: var(--shadow-neumorphic-inset);
+}
+
+/* Raised controls and active states remain legible and tactile */
+button.neumorphic, a.neumorphic, .neumorphic button:not([class*="bg-primary"]) {
+  box-shadow: 4px 5px 10px rgba(92,119,128,.12), -4px -4px 10px rgba(255,255,255,.8);
+}
+button.neumorphic:active, .neumorphic button:active {
+  transform: translateY(1px);
+  box-shadow: inset 2px 3px 6px rgba(92,119,128,.16), inset -2px -2px 5px rgba(255,255,255,.8);
+}
+
+/* Desktop navigation is a lifted rail; mobile navigation floats above content. */
+@media (min-width: 768px) {
+  aside {
+    background: linear-gradient(180deg, hsl(195 34% 97%), hsl(194 28% 93%)) !important;
+    border-right: 1px solid rgba(255,255,255,.75) !important;
+    box-shadow: 8px 0 24px rgba(71,101,111,.08);
+  }
+}
+
+@media (max-width: 767px) {
+  main {
+    padding-left: 1rem !important;
+    padding-right: 1rem !important;
+    padding-top: 4.75rem !important;
+    padding-bottom: 6rem !important;
+  }
+  body {
+    overflow-x: hidden;
+  }
+  body > #root header.md\:hidden {
+    background: rgba(241, 247, 248, .94);
+    backdrop-filter: blur(16px);
+    box-shadow: 0 5px 18px rgba(57, 87, 97, .1);
+  }
+  nav.md\:hidden.fixed {
+    margin: 0 10px max(9px, env(safe-area-inset-bottom));
+    border: 1px solid rgba(255,255,255,.9);
+    border-radius: 20px;
+    background: rgba(241, 247, 248, .96);
+    box-shadow: 0 8px 24px rgba(55,85,95,.16), inset 0 1px 0 rgba(255,255,255,.9);
+    overflow: hidden;
+  }
+  nav.md\:hidden.fixed > div {
+    height: 62px;
+  }
+  nav.md\:hidden.fixed a, nav.md\:hidden.fixed button {
+    min-width: 0;
+  }
+  nav.md\:hidden.fixed span {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* Dense data remains navigable on phones without crushing columns. */
+table {
+  border-color: rgba(128,158,166,.24);
+}
+th {
+  color: #506973;
+}
+td {
+  color: #304b56;
+}
+.overflow-x-auto, [class*="table-wrap"] {
+  -webkit-overflow-scrolling: touch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+  }
 }
 
