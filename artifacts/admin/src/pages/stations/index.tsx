@@ -189,7 +189,7 @@ export default function Stations() {
                 setFormData({ name: "", username: "", password: "" });
                 setIsCreateOpen(true);
               }}
-              className="h-12 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold px-6 shadow-[0_4px_10px_rgba(245,56,56,0.3)]"
+              className="h-12 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold px-6 shadow-[0_4px_10px_rgba(46,126,120,0.2)]"
             >
               <Plus className="mr-2 h-5 w-5" /> Add Station
             </Button>

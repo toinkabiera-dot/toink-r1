@@ -141,7 +141,7 @@ export default function Login() {
 
             <Button 
               type="submit" 
-              className="w-full h-14 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold text-lg shadow-[0_8px_20px_rgba(245,56,56,0.4)] hover:shadow-[0_4px_10px_rgba(245,56,56,0.4)] transition-all mt-4"
+              className="w-full h-14 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold text-lg shadow-[0_8px_20px_rgba(46,126,120,0.22)] hover:shadow-[0_4px_10px_rgba(46,126,120,0.2)] transition-all mt-4"
               disabled={loginMutation.isPending || submitting}
             >
               {(loginMutation.isPending || submitting) ? "Authenticating..." : "Access Command Center"}

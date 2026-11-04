@@ -331,7 +331,7 @@ export default function StationDetail() {
         ) : station ? (
           <div className="neumorphic p-4 md:p-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4 md:gap-6 relative overflow-hidden">
             <div className="flex items-center gap-4 md:gap-6 z-10 relative">
-              <div className="w-14 h-14 md:w-20 md:h-20 rounded-2xl md:rounded-3xl neumorphic-inset flex items-center justify-center text-primary font-bold text-2xl md:text-3xl shadow-[0_4px_10px_rgba(245,56,56,0.2)]">
+              <div className="w-14 h-14 md:w-20 md:h-20 rounded-2xl md:rounded-3xl neumorphic-inset flex items-center justify-center text-primary font-bold text-2xl md:text-3xl shadow-[0_4px_10px_rgba(46,126,120,0.15)]">
                 {station.name.charAt(0)}
               </div>
               <div>

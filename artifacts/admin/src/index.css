@@ -53,61 +53,59 @@
 }
 
 :root {
-  /* Background #F2F3F5 -> 220 13% 95% */
-  --background: 220 13% 95%;
-  /* Text color #33363F -> 225 10% 22% */
-  --foreground: 225 10% 22%;
+  /* Cool teal-gray surfaces matching the Analytics workspace */
+  --background: 195 27% 95%;
+  --foreground: 202 34% 21%;
 
-  /* Card background #F8F9FA -> 210 16% 98% */
-  --card: 210 16% 98%;
-  --card-foreground: 225 10% 22%;
+  --card: 195 40% 99%;
+  --card-foreground: 202 34% 21%;
 
-  --popover: 210 16% 98%;
-  --popover-foreground: 225 10% 22%;
+  --popover: 195 40% 99%;
+  --popover-foreground: 202 34% 21%;
 
-  /* Primary red #F53838 -> 0 90% 59% */
-  --primary: 0 90% 59%;
+  /* Analytics teal accent */
+  --primary: 176 52% 33%;
   --primary-foreground: 0 0% 100%;
 
-  --secondary: 220 13% 90%;
-  --secondary-foreground: 225 10% 22%;
+  --secondary: 195 27% 92%;
+  --secondary-foreground: 202 34% 21%;
 
-  --muted: 220 13% 90%;
-  --muted-foreground: 215 14% 34%;
+  --muted: 195 27% 92%;
+  --muted-foreground: 201 11% 48%;
 
-  --accent: 220 13% 90%;
-  --accent-foreground: 225 10% 22%;
+  --accent: 190 34% 91%;
+  --accent-foreground: 202 34% 21%;
 
   --destructive: 0 84.2% 60.2%;
   --destructive-foreground: 0 0% 98%;
 
-  --border: 214.3 31.8% 91.4%;
-  --input: 214.3 31.8% 91.4%;
-  --ring: 0 90% 59%;
+  --border: 198 21% 89%;
+  --input: 198 21% 89%;
+  --ring: 176 52% 40%;
 
-  --radius: 1.5rem; /* 24px */
+  --radius: 1rem;
 }
 
 .dark {
-  --background: 220 13% 95%;
-  --foreground: 225 10% 22%;
-  --card: 210 16% 98%;
-  --card-foreground: 225 10% 22%;
-  --popover: 210 16% 98%;
-  --popover-foreground: 225 10% 22%;
-  --primary: 0 90% 59%;
+  --background: 195 27% 95%;
+  --foreground: 202 34% 21%;
+  --card: 195 40% 99%;
+  --card-foreground: 202 34% 21%;
+  --popover: 195 40% 99%;
+  --popover-foreground: 202 34% 21%;
+  --primary: 176 52% 33%;
   --primary-foreground: 0 0% 100%;
-  --secondary: 220 13% 90%;
-  --secondary-foreground: 225 10% 22%;
-  --muted: 220 13% 90%;
-  --muted-foreground: 215 14% 34%;
-  --accent: 220 13% 90%;
-  --accent-foreground: 225 10% 22%;
+  --secondary: 195 27% 92%;
+  --secondary-foreground: 202 34% 21%;
+  --muted: 195 27% 92%;
+  --muted-foreground: 201 11% 48%;
+  --accent: 190 34% 91%;
+  --accent-foreground: 202 34% 21%;
   --destructive: 0 84.2% 60.2%;
   --destructive-foreground: 0 0% 98%;
-  --border: 214.3 31.8% 91.4%;
-  --input: 214.3 31.8% 91.4%;
-  --ring: 0 90% 59%;
+  --border: 198 21% 89%;
+  --input: 198 21% 89%;
+  --ring: 176 52% 40%;
 }
 
 @layer base {
@@ -121,11 +119,22 @@
 }
 
 .neumorphic {
-  @apply bg-card shadow-neumorphic rounded-3xl border border-transparent;
+  background: linear-gradient(150deg, hsl(var(--card)), hsl(195 32% 97%));
+  border: 1px solid hsl(var(--border));
+  border-radius: 18px;
+  box-shadow: 0 5px 14px rgba(46, 70, 80, 0.075), 0 1px 3px rgba(46, 70, 80, 0.055);
 }
 
 .neumorphic-inset {
-  @apply bg-background shadow-neumorphic-inset rounded-3xl border border-transparent;
+  background: hsl(var(--background));
+  border: 1px solid hsl(var(--border));
+  border-radius: 14px;
+  box-shadow: inset 0 1px 3px rgba(46, 70, 80, 0.055);
+}
+
+main h1 {
+  color: #263945;
+  letter-spacing: -0.035em;
 }
 
 @import "./modal-perf.css";
@@ -189,9 +198,7 @@ main .neumorphic {
     box-shadow 0.3s cubic-bezier(0.4, 0, 0.2, 1);
 }
 main .neumorphic:hover {
-  transform: translateY(-3px) scale(1.01);
-  box-shadow:
-    12px 12px 28px #c5c9d1,
-    -12px -12px 28px #ffffff;
+  transform: translateY(-2px);
+  box-shadow: 0 8px 20px rgba(46, 70, 80, 0.1), 0 2px 5px rgba(46, 70, 80, 0.06);
 }
 

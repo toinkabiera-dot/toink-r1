@@ -165,7 +165,7 @@ export function Layout({ children }: LayoutProps) {
       <aside
         className={`
           hidden md:flex flex-col z-20
-          bg-white border-r border-border/30
+          bg-card border-r border-border/70
           h-screen sticky top-0
           transition-[width] duration-300 ease-in-out
           overflow-hidden
@@ -369,7 +369,7 @@ export function Layout({ children }: LayoutProps) {
       {/* ══════════════════════════════════════════════════════════════════════
           Main content
           ══════════════════════════════════════════════════════════════════ */}
-      <main className="flex-1 min-w-0 p-6 md:p-10 max-w-7xl mx-auto w-full pt-20 md:pt-10 pb-28 md:pb-10">
+      <main className="flex-1 min-w-0 p-5 md:p-8 lg:p-9 max-w-7xl mx-auto w-full pt-20 md:pt-8 pb-28 md:pb-8">
         {children}
       </main>
 
