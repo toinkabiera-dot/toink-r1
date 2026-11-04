@@ -212,14 +212,15 @@ main .neumorphic:hover {
   --input: 195 20% 85%;
   --muted: 194 24% 89%;
   --secondary: 194 24% 89%;
-  --accent: 185 32% 87%;
+   --accent: 350 75% 95%;
+   --accent-foreground: 350 65% 32%;
   --foreground: 202 36% 20%;
   --card-foreground: 202 36% 20%;
   --popover-foreground: 202 36% 20%;
   --muted-foreground: 200 18% 39%;
-  --primary: 176 55% 29%;
+   --primary: 351 81% 49%;
   --primary-foreground: 0 0% 100%;
-  --ring: 176 55% 36%;
+   --ring: 351 81% 49%;
   --radius: 1.15rem;
   color-scheme: light;
 }
