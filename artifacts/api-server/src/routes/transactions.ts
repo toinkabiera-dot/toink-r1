@@ -1,10 +1,15 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { eq, desc, and, gte, lte, sql, isNull } from "drizzle-orm";
+import { eq, desc, and, gte, gt, lte, sql, isNull } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable, pointRatesTable, duplicateAlertsTable } from "@workspace/db";
 import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
 import { requireStation } from "../middleware/requireStation";
 import { sendPushNotification } from "../lib/fcm";
+import {
+  approvePendingDuplicateAlert,
+  restoreDeletedDuplicateAlert,
+  softDeletePendingDuplicateAlert,
+} from "../lib/duplicate-alert-review";
 
 const router = Router();
 
@@ -189,39 +194,51 @@ router.post("/station/duplicate-alerts/:alertId/approve", requireStation, async 
   if (!Number.isInteger(alertId) || alertId <= 0) return res.status(400).json({ error: "Invalid alert ID" });
 
   const result = await db.transaction(async (tx) => {
-    const [alert] = await tx.select().from(duplicateAlertsTable)
-      .where(and(eq(duplicateAlertsTable.id, alertId), eq(duplicateAlertsTable.stationId, stationId), eq(duplicateAlertsTable.status, "pending")))
-      .for("update").limit(1);
-    if (!alert) return { kind: "not_found" as const };
-    if (alert.staffId === null) return { kind: "staff_not_found" as const };
-    const [customer] = await tx.update(customersTable)
-      .set({
-        points: sql`${customersTable.points} + ${alert.points}`,
-        lastUpdatedDate: new Date(),
-      })
-      .where(eq(customersTable.id, alert.customerId))
-      .returning();
-    if (!customer) return { kind: "customer_not_found" as const };
-    const [transaction] = await tx.insert(transactionsTable).values({
-      stationId, customerId: alert.customerId, staffId: alert.staffId,
-      type: "earn", fuelType: alert.fuelType, amount: alert.amount,
-      pointsEarned: alert.points, balanceAfter: customer.points,
-      idempotencyKey: alert.idempotencyKey,
-      createdAt: alert.createdAt,
-    }).returning({ id: transactionsTable.id });
-    await tx.delete(duplicateAlertsTable).where(eq(duplicateAlertsTable.id, alert.id));
-    return {
-      kind: "approved" as const,
-      transactionId: transaction.id,
-      newBalance: customer.points,
-      points: alert.points,
-      customerName: alert.customerName,
-    };
+    return approvePendingDuplicateAlert({
+      findPendingAlertForUpdate: async (reviewStationId, reviewAlertId) => {
+        const [alert] = await tx.select().from(duplicateAlertsTable)
+          .where(and(
+            eq(duplicateAlertsTable.id, reviewAlertId),
+            eq(duplicateAlertsTable.stationId, reviewStationId),
+            eq(duplicateAlertsTable.status, "pending"),
+          ))
+          .for("update").limit(1);
+        return alert;
+      },
+      addCustomerPoints: async (customerId, points) => {
+        const [customer] = await tx.update(customersTable)
+          .set({
+            points: sql`${customersTable.points} + ${points}`,
+            lastUpdatedDate: new Date(),
+          })
+          .where(eq(customersTable.id, customerId))
+          .returning({ points: customersTable.points });
+        return customer?.points;
+      },
+      insertEarnTransaction: async (alert, balanceAfter) => {
+        const [transaction] = await tx.insert(transactionsTable).values({
+          stationId,
+          customerId: alert.customerId,
+          staffId: alert.staffId!,
+          type: "earn",
+          fuelType: alert.fuelType,
+          amount: alert.amount,
+          pointsEarned: alert.points,
+          balanceAfter,
+          idempotencyKey: alert.idempotencyKey,
+          createdAt: alert.createdAt,
+        }).returning({ id: transactionsTable.id });
+        return transaction.id;
+      },
+      removeAlert: async (reviewAlertId) => {
+        await tx.delete(duplicateAlertsTable).where(eq(duplicateAlertsTable.id, reviewAlertId));
+      },
+    }, stationId, alertId);
   });
   if (result.kind === "not_found") return res.status(404).json({ error: "Pending duplicate alert not found" });
   if (result.kind === "staff_not_found") return res.status(409).json({ error: "Staff record no longer exists" });
   if (result.kind === "customer_not_found") return res.status(409).json({ error: "Customer no longer exists" });
-  if (result.points > 500) {
+  if (result.kind === "approved" && result.points > 500) {
     sendPushNotification(
       "Large points addition",
       `${result.customerName} received ${result.points} points at station ${stationId}.`,
@@ -234,34 +251,43 @@ router.post("/station/duplicate-alerts/:alertId/approve", requireStation, async 
 router.post("/station/duplicate-alerts/:alertId/delete", requireStation, async (req, res) => {
   const alertId = Number(req.params.alertId);
   if (!Number.isInteger(alertId) || alertId <= 0) return res.status(400).json({ error: "Invalid alert ID" });
-  const [alert] = await db.update(duplicateAlertsTable)
-    .set({ status: "deleted", deletedAt: new Date() })
-    .where(and(
-      eq(duplicateAlertsTable.id, alertId),
-      eq(duplicateAlertsTable.stationId, req.verifiedStation!.stationId),
-      eq(duplicateAlertsTable.status, "pending"),
-    ))
-    .returning({ id: duplicateAlertsTable.id });
-  if (!alert) return res.status(404).json({ error: "Pending duplicate alert not found" });
+  const deleted = await softDeletePendingDuplicateAlert({
+    softDeletePendingAlert: async (stationId, reviewAlertId) => {
+      const [alert] = await db.update(duplicateAlertsTable)
+        .set({ status: "deleted", deletedAt: new Date() })
+        .where(and(
+          eq(duplicateAlertsTable.id, reviewAlertId),
+          eq(duplicateAlertsTable.stationId, stationId),
+          eq(duplicateAlertsTable.status, "pending"),
+        ))
+        .returning({ id: duplicateAlertsTable.id });
+      return !!alert;
+    },
+  }, req.verifiedStation!.stationId, alertId);
+  if (!deleted) return res.status(404).json({ error: "Pending duplicate alert not found" });
   return res.json({ ok: true });
 });
 
 router.post("/station/duplicate-alerts/:alertId/restore", requireStation, async (req, res) => {
   const alertId = Number(req.params.alertId);
   if (!Number.isInteger(alertId) || alertId <= 0) return res.status(400).json({ error: "Invalid alert ID" });
-  const [alert] = await db.update(duplicateAlertsTable)
-    .set({ status: "pending", deletedAt: null })
-    .where(and(
-      eq(duplicateAlertsTable.id, alertId),
-      eq(duplicateAlertsTable.stationId, req.verifiedStation!.stationId),
-      eq(duplicateAlertsTable.status, "deleted"),
-      sql`${duplicateAlertsTable.deletedAt} > NOW() - INTERVAL '30 days'`,
-    ))
-    .returning({ id: duplicateAlertsTable.id });
-  if (!alert) return res.status(404).json({ error: "Deleted alert not found or retention period expired" });
+  const restored = await restoreDeletedDuplicateAlert({
+    restoreDeletedAlertBefore: async (stationId, reviewAlertId, cutoff) => {
+      const [alert] = await db.update(duplicateAlertsTable)
+        .set({ status: "pending", deletedAt: null })
+        .where(and(
+          eq(duplicateAlertsTable.id, reviewAlertId),
+          eq(duplicateAlertsTable.stationId, stationId),
+          eq(duplicateAlertsTable.status, "deleted"),
+          gt(duplicateAlertsTable.deletedAt, cutoff),
+        ))
+        .returning({ id: duplicateAlertsTable.id });
+      return !!alert;
+    },
+  }, req.verifiedStation!.stationId, alertId);
+  if (!restored) return res.status(404).json({ error: "Deleted alert not found or retention period expired" });
   return res.json({ ok: true });
 });
-
 router.post("/customers/:customerId/redeem", requireStation, async (req, res) => {
   const customerId = parseInt(String(req.params.customerId), 10);
   if (isNaN(customerId)) return res.status(400).json({ error: "Invalid customerId" });
@@ -409,6 +435,57 @@ router.get("/stations/:stationId/transactions", async (req, res) => {
     limit?: string;
     dateFrom?: string;
     dateTo?: string;
+  };
+
+  const limit = limitStr ? parseInt(limitStr) : 500;
+
+  const conditions = [eq(transactionsTable.stationId, stationId)];
+  if (dateFrom) {
+    const from = new Date(dateFrom);
+    from.setHours(0, 0, 0, 0);
+    if (!isNaN(from.getTime())) conditions.push(gte(transactionsTable.createdAt, from));
+  }
+  if (dateTo) {
+    const to = new Date(dateTo);
+    to.setHours(23, 59, 59, 999);
+    if (!isNaN(to.getTime())) conditions.push(lte(transactionsTable.createdAt, to));
+  }
+
+  const rows = await db
+    .select({
+      id: transactionsTable.id,
+      stationId: transactionsTable.stationId,
+      customerId: transactionsTable.customerId,
+      staffId: transactionsTable.staffId,
+      type: transactionsTable.type,
+      fuelType: transactionsTable.fuelType,
+      amount: transactionsTable.amount,
+      pointsEarned: transactionsTable.pointsEarned,
+      balanceAfter: transactionsTable.balanceAfter,
+      createdAt: transactionsTable.createdAt,
+      staffName: staffTable.fullName,
+      customerName: customersTable.fullName,
+      customerPhone: customersTable.phone,
+      customerQrCode: customersTable.qrCode,
+    })
+    .from(transactionsTable)
+    .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+    .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
+    .where(and(...conditions))
+    .orderBy(desc(transactionsTable.createdAt))
+    .limit(limit);
+
+  return res.json(rows);
+});
+
+// ── Station Performance Tracking ─────────────────────────────────────────────
+// Returns this station's own transaction totals, filterable by date range,
+// staff member, and customer. All data is scoped strictly to this stationId.
+router.get("/stations/:stationId/performance", async (req, res) => {
+  const stationId = parseInt(req.params.stationId);
+  if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
+
+  const { dateFrom, dateTo, staffId: staffIdStr, customerId: customerIdStr } = req.query as {
   };
 
   const limit = limitStr ? parseInt(limitStr) : 500;
