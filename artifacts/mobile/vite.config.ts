@@ -22,11 +22,12 @@ function swVersionPlugin(): Plugin {
       server.middlewares.use((req, res, next) => {
         if (req.url && (req.url === "/mobile/sw.js" || req.url === "/sw.js")) {
           try {
-            const content = readFileSync(swSrc, "utf-8").replace(
+            const content = readFileSync(swSrc, "utf-8").replaceAll(
               "__CACHE_VERSION__",
               version,
             );
             res.setHeader("Content-Type", "application/javascript");
+            res.setHeader("Cache-Control", "no-store");
             res.setHeader("Service-Worker-Allowed", "/mobile/");
             res.end(content);
           } catch {
@@ -45,7 +46,7 @@ function swVersionPlugin(): Plugin {
         "dist/public/sw.js",
       );
       try {
-        const content = readFileSync(outSw, "utf-8").replace(
+        const content = readFileSync(outSw, "utf-8").replaceAll(
           "__CACHE_VERSION__",
           version,
         );

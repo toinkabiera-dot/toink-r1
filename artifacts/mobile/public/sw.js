@@ -66,6 +66,14 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
+  // Vite development modules use stable, unhashed URLs. Never serve them from
+  // the PWA cache or an old dashboard can survive source updates.
+  const pathname = new URL(request.url).pathname;
+  if (/\/(?:src|@vite|@id|@fs|node_modules\/\.vite)\//.test(pathname)) {
+    event.respondWith(fetch(request));
+    return;
+  }
+
   // Static assets: cache-first, fall back to network (and cache the result).
   event.respondWith(
     caches.match(request).then(
