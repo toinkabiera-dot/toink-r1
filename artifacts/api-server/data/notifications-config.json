@@ -1,5 +1,20 @@
 {
   "fcmTokens": [],
   "fuelThreshold": 800,
-  "history": []
+  "history": [
+    {
+      "id": 2,
+      "title": "📱 New Device Logged In",
+      "body": "A new device connected to station \"mine\" (Windows PC).",
+      "type": "new_device",
+      "timestamp": 1793762933261
+    },
+    {
+      "id": 1,
+      "title": "⛽ New Station Added",
+      "body": "Station \"mine\" has been added to the system.",
+      "type": "new_station",
+      "timestamp": 1793762918236
+    }
+  ]
 }
