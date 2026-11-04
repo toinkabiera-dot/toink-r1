@@ -1628,7 +1628,7 @@ components:
 
     AdminNotificationAlert:
       type: object
-      required: [id, type, stationId, stationName, customerName, customerPhone, staffName, points, createdAt, status]
+      required: [id, type, stationId, customerId, stationName, customerName, customerPhone, staffName, points, createdAt, status]
       properties:
         id:
           type: string
@@ -1636,6 +1636,8 @@ components:
           type: string
           enum: [duplicate, high_points]
         stationId:
+          type: integer
+        customerId:
           type: integer
         stationName:
           type: ["string", "null"]

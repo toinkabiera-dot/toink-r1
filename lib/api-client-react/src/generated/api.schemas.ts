@@ -285,6 +285,7 @@ export interface AdminNotificationAlert {
   id: string;
   type: AdminNotificationAlertType;
   stationId: number;
+  customerId: number;
   /** @nullable */
   stationName: string | null;
   /** @nullable */

@@ -187,7 +187,14 @@ function Modal({
 export default function Customers() {
   const queryClient = useQueryClient();
 
-  const [searchTerm, setSearchTerm] = useState("");
+  const [searchTerm, setSearchTerm] = useState(
+    () => new URLSearchParams(window.location.search).get("search") ?? "",
+  );
+  const [requestedHistoryCustomerId] = useState(() => {
+    const value = Number(new URLSearchParams(window.location.search).get("customerId"));
+    return Number.isInteger(value) && value > 0 ? value : null;
+  });
+  const requestedHistoryHandled = useRef(false);
   const [selectedStationId, setSelectedStationId] = useState<number | undefined>(undefined);
   const [sortBy, setSortBy] = useState<ListAdminCustomersSortBy>("name");
   const [sortDir, setSortDir] = useState<ListAdminCustomersSortDir>("asc");
@@ -421,6 +428,15 @@ export default function Customers() {
     setActiveCustomer(c);
     setModalMode("history");
   };
+  useEffect(() => {
+    if (!requestedHistoryCustomerId || requestedHistoryHandled.current || isLoading) return;
+    requestedHistoryHandled.current = true;
+    const customer = customers?.find(row => row.id === requestedHistoryCustomerId);
+    if (customer) {
+      setActiveCustomer(customer as AdminCustomerRow);
+      setModalMode("history");
+    }
+  }, [customers, isLoading, requestedHistoryCustomerId]);
   const openEdit = (c: AdminCustomerRow) => {
     setActiveCustomer(c);
     setEditName(c.fullName);

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Link } from "wouter";
 import { useGetAdminNotificationAlerts, getGetAdminNotificationAlertsQueryKey } from "@workspace/api-client-react";
 import { AlertTriangle, BellRing, CircleAlert, Star } from "lucide-react";
 import { Layout } from "@/components/layout";
@@ -103,34 +104,41 @@ export default function Notifications() {
             {alerts.map(alert => {
               const duplicate = alert.type === "duplicate";
               const Icon = duplicate ? AlertTriangle : Star;
+              const customerSearch = alert.customerPhone || alert.customerName || "";
               return (
-                <article key={alert.id} className="neumorphic rounded-2xl p-4 md:p-5">
-                  <div className="flex items-start gap-3">
-                    <div className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${duplicate ? "bg-amber-500/10 text-amber-700" : "bg-primary/10 text-primary"}`}>
-                      <Icon className="h-5 w-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="font-bold text-foreground">
-                          {duplicate ? "Possible duplicate entry" : "Large points addition"}
-                        </h2>
-                        <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${duplicate ? "bg-amber-500/10 text-amber-700" : "bg-primary/10 text-primary"}`}>
-                          {duplicate ? alert.status : "over 500"}
-                        </span>
+                <Link
+                  key={alert.id}
+                  href={`/customers?customerId=${alert.customerId}&search=${encodeURIComponent(customerSearch)}`}
+                  className="block rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                >
+                  <article className="neumorphic rounded-2xl p-4 transition-shadow hover:shadow-md md:p-5">
+                    <div className="flex items-start gap-3">
+                      <div className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${duplicate ? "bg-amber-500/10 text-amber-700" : "bg-primary/10 text-primary"}`}>
+                        <Icon className="h-5 w-5" />
                       </div>
-                      <p className="mt-1 text-sm text-muted-foreground">
-                        {alert.customerName ?? "Unknown customer"}
-                        {alert.customerPhone ? ` · ${alert.customerPhone}` : ""}
-                        {" · "}{alert.points.toLocaleString("en-PH", { maximumFractionDigits: 3 })} points
-                      </p>
-                      <p className="mt-1 text-xs text-muted-foreground">
-                        {alert.stationName ?? `Station ${alert.stationId}`}
-                        {alert.staffName ? ` · Added by ${alert.staffName}` : ""}
-                        {" · "}{formatTime(alert.createdAt)}
-                      </p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h2 className="font-bold text-foreground">
+                            {duplicate ? "Possible duplicate entry" : "Large points addition"}
+                          </h2>
+                          <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${duplicate ? "bg-amber-500/10 text-amber-700" : "bg-primary/10 text-primary"}`}>
+                            {duplicate ? alert.status : "over 500"}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {alert.customerName ?? "Unknown customer"}
+                          {alert.customerPhone ? ` · ${alert.customerPhone}` : ""}
+                          {" · "}{alert.points.toLocaleString("en-PH", { maximumFractionDigits: 3 })} points
+                        </p>
+                        <p className="mt-1 text-xs text-muted-foreground">
+                          {alert.stationName ?? `Station ${alert.stationId}`}
+                          {alert.staffName ? ` · Added by ${alert.staffName}` : ""}
+                          {" · "}{formatTime(alert.createdAt)}
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                </article>
+                  </article>
+                </Link>
               );
             })}
           </div>

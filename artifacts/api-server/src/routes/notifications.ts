@@ -27,6 +27,7 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
     db.select({
       id: duplicateAlertsTable.id,
       stationId: duplicateAlertsTable.stationId,
+      customerId: duplicateAlertsTable.customerId,
       stationName: stationsTable.name,
       customerName: duplicateAlertsTable.customerName,
       customerPhone: customersTable.phone,
@@ -44,6 +45,7 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
     db.select({
       id: transactionsTable.id,
       stationId: transactionsTable.stationId,
+      customerId: transactionsTable.customerId,
       stationName: stationsTable.name,
       customerName: customersTable.fullName,
       customerPhone: customersTable.phone,
@@ -70,6 +72,7 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
       id: `duplicate-${row.id}`,
       type: "duplicate" as const,
       stationId: row.stationId,
+      customerId: row.customerId,
       stationName: row.stationName,
       customerName: row.customerName,
       customerPhone: row.customerPhone,
@@ -82,6 +85,7 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
       id: `high-points-${row.id}`,
       type: "high_points" as const,
       stationId: row.stationId,
+      customerId: row.customerId,
       stationName: row.stationName,
       customerName: row.customerName,
       customerPhone: row.customerPhone,

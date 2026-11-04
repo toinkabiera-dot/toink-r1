@@ -613,6 +613,7 @@ export const GetAdminNotificationAlertsResponseItem = zod.object({
   "id": zod.string(),
   "type": zod.enum(['duplicate', 'high_points']),
   "stationId": zod.number(),
+  "customerId": zod.number(),
   "stationName": zod.string().nullable(),
   "customerName": zod.string().nullable(),
   "customerPhone": zod.string().nullable(),
