@@ -67,10 +67,15 @@ export function Layout({ children }: LayoutProps) {
 
   const visibleMainItems    = mainNavItems.filter(filterItem);
   const visibleAccountItems = accountItems.filter(filterItem);
+  const mobileAccountItems = [
+    ...visibleAccountItems,
+    ...visibleMainItems.filter(item => item.href === "/transactions"),
+  ];
 
   const isOnAccountPage = visibleAccountItems.some(
     item => location === item.href || location.startsWith(`${item.href}/`),
   );
+  const isOnMobileAccountPage = isOnAccountPage || location === "/transactions" || location.startsWith("/transactions/");
 
   useEffect(() => {
     if (isOnAccountPage) setAccountGroupOpen(true);
@@ -383,7 +388,6 @@ export function Layout({ children }: LayoutProps) {
             [
               { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, isAccount: false },
               { href: "/stations",  label: "Stations",  icon: Store,           isAccount: false },
-              { href: "/transactions", label: "Transactions", icon: ClipboardList, isAccount: false },
               { href: "/customers", label: "Customers", icon: Users,           isAccount: false },
               { href: "/analytics", label: "Analytics", icon: BarChart3,       isAccount: false },
               { href: "/notifications", label: "Notifications", icon: BellRing, isAccount: false },
@@ -392,7 +396,7 @@ export function Layout({ children }: LayoutProps) {
           ).map((item) => {
             const Icon = item.icon;
             const isActive = item.isAccount
-              ? (accountSheetOpen || isOnAccountPage)
+              ? (accountSheetOpen || isOnMobileAccountPage)
               : (location === item.href || location.startsWith(`${item.href}/`));
 
             return item.isAccount ? (
@@ -447,7 +451,7 @@ export function Layout({ children }: LayoutProps) {
                 Account
               </p>
               <div className="grid grid-cols-3 gap-3">
-                {visibleAccountItems.map((item) => {
+                {mobileAccountItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = location === item.href || location.startsWith(`${item.href}/`);
                   return (
