@@ -175,8 +175,8 @@ function CumulativeTrend({ days, month }: { days: MonthlyPointsDay[]; month: str
           <svg className="trend-svg" viewBox={`0 0 ${chartWidth} ${chartHeight}`} role="img" aria-label={`Cumulative earned points for ${phMonthLabel(month)}`}>
             <defs>
               <linearGradient id="trend-fill" x1="0" x2="0" y1="0" y2="1">
-                <stop offset="0%" stopColor="#53b69b" stopOpacity=".26" />
-                <stop offset="100%" stopColor="#53b69b" stopOpacity=".025" />
+                <stop offset="0%" stopColor="#e31837" stopOpacity=".22" />
+                <stop offset="100%" stopColor="#e31837" stopOpacity=".02" />
               </linearGradient>
             </defs>
             {[0, 1, 2, 3].map(line => {
@@ -184,8 +184,8 @@ function CumulativeTrend({ days, month }: { days: MonthlyPointsDay[]; month: str
               return <line key={line} x1={left} x2={chartWidth - right} y1={y} y2={y} stroke="#d9e2e6" strokeDasharray="2 5" />;
             })}
             <path d={area} fill="url(#trend-fill)" />
-            <path d={path} fill="none" stroke="#33977d" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
-            {points.length > 0 && <circle cx={points[points.length - 1].x} cy={points[points.length - 1].y} r="4" fill="#33977d" stroke="#f8fbfa" strokeWidth="2" />}
+            <path d={path} fill="none" stroke="#e31837" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+            {points.length > 0 && <circle cx={points[points.length - 1].x} cy={points[points.length - 1].y} r="4" fill="#e31837" stroke="#f8fbfa" strokeWidth="2" />}
             {tickIndexes.map(index => {
               const point = points[index];
               return <text key={index} x={point?.x ?? 0} y={chartHeight - 5} textAnchor={index === 0 ? "start" : index === days.length - 1 ? "end" : "middle"} className="trend-axis-label">{Number(days[index]?.date.slice(-2))}</text>;
@@ -389,7 +389,7 @@ export default function Analytics() {
   };
   const metrics = [
     { label: "Total liters sold", value: fmtLiters(summary?.totalSales ?? 0), detail: "Unleaded · Diesel · Premium", icon: Droplets, tone: "#3088a2" },
-    { label: "Points earned", value: fmtPts(summary?.totalPointsEarned ?? 0), detail: "Total earned · redemptions not deducted", icon: Coins, tone: "#328f79" },
+    { label: "Points earned", value: fmtPts(summary?.totalPointsEarned ?? 0), detail: "Total earned · redemptions not deducted", icon: Coins, tone: "#e31837" },
     { label: "Points redeemed", value: fmtPts(summary?.totalPointsRedeemed ?? 0), detail: "Mobile-web redemptions · view details", icon: ArrowDownCircle, tone: "#c18a3e", onClick: () => setLocation("/analytics/redemptions") },
     { label: "New customers", value: fmtCount(summary?.newCustomers ?? 0), detail: "All-time total · period filter not applied", icon: UserPlus, tone: "#5b78a8" },
   ];
@@ -398,7 +398,7 @@ export default function Analytics() {
     <Layout>
       <div className="analytics-page">
         <style>{`
-          .analytics-page{--ink:#243743;--sub:#6d7e87;--line:#dce5e9;--panel:#f8fbfc;--wash:#edf3f5;--accent:#287e79;color:var(--ink);display:flex;flex-direction:column;gap:14px;padding-bottom:22px}
+          .analytics-page{--ink:#243743;--sub:#6d7e87;--line:#dce5e9;--panel:#f8fbfc;--wash:#edf3f5;--accent:#e31837;color:var(--ink);display:flex;flex-direction:column;gap:14px;padding-bottom:22px}
           .analytics-page *{box-sizing:border-box}
           .analytics-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:1px 2px 4px}
           .analytics-heading h1{font-size:22px;line-height:1.1;letter-spacing:-.035em;font-weight:760;color:#263945}
@@ -411,10 +411,10 @@ export default function Analytics() {
           .filter-label,.metric-label,.station-eyebrow{font-size:8px;line-height:1.25;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#73838b}
           .filter-control{height:35px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #dce6e9;background:#f9fcfd;border-radius:11px;padding:0 10px;color:#344a55;font-size:11px;font-weight:650;box-shadow:0 2px 5px rgba(52,75,85,.06)}
           .filter-control:hover{border-color:#bacdd1}
-          .filter-control:focus-visible,.analytics-page button:focus-visible,.analytics-page input:focus-visible,.analytics-page select:focus-visible{outline:2px solid #4b9b91;outline-offset:2px}
+          .filter-control:focus-visible,.analytics-page button:focus-visible,.analytics-page input:focus-visible,.analytics-page select:focus-visible{outline:2px solid #e31837;outline-offset:2px}
           .period-switch{height:35px;display:flex;align-items:center;gap:2px;padding:3px;background:#e8eff1;border-radius:11px;overflow:auto}
           .period-switch button{height:29px;flex:1;white-space:nowrap;padding:0 8px;border-radius:8px;font-size:9px;font-weight:700;color:#718087}
-          .period-switch button.is-active{color:#246e6c;background:#fbfdfd;box-shadow:0 1px 4px #607b851b}
+          .period-switch button.is-active{color:#c5122e;background:#fbfdfd;box-shadow:0 1px 4px #607b851b}
           .filter-extra{grid-column:1/-1}
           .filter-extra input{height:35px;border:1px solid #dce6e9;background:#f9fcfd;border-radius:10px;padding:0 9px;font-size:11px;color:#334751}
           .date-browse{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #e4ecee;padding-top:8px}
@@ -440,17 +440,17 @@ export default function Analytics() {
           .section-title{font-size:14px;font-weight:750;letter-spacing:-.02em;color:#2b404a}
           .section-subtitle{font-size:9px;line-height:1.5;color:#798991;margin-top:3px}
           .section-title-row{display:flex;align-items:center;gap:7px}
-          .section-title-row svg{color:#438e87}
+          .section-title-row svg{color:#c5122e}
           .trend-topline{display:flex;justify-content:space-between;align-items:center;margin:10px 2px 0}
-          .trend-legend{font-size:9px;font-weight:650;color:#50897d;display:flex;align-items:center;gap:6px}
-          .trend-legend i{width:7px;height:7px;background:#3a9a80;border-radius:50%}
-          .trend-total{font:700 10px ui-monospace,SFMono-Regular,Menlo,monospace;color:#388a78}
+          .trend-legend{font-size:9px;font-weight:650;color:#c5122e;display:flex;align-items:center;gap:6px}
+          .trend-legend i{width:7px;height:7px;background:#e31837;border-radius:50%}
+          .trend-total{font:700 10px ui-monospace,SFMono-Regular,Menlo,monospace;color:#c5122e}
           .trend-total small{font:500 8px ui-sans-serif,system-ui;color:#7b8a8f}
           .trend-frame{min-height:135px;margin-top:4px}
           .trend-svg{display:block;width:100%;height:135px;overflow:visible}
           .trend-axis-label{font:8px ui-sans-serif,system-ui;fill:#75858c}
           .trend-empty{height:140px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;color:#788990;font-size:10px}
-          .trend-empty-mark{width:35px;height:35px;border-radius:12px;background:#eaf1f1;color:#579384;display:grid;place-items:center}
+          .trend-empty-mark{width:35px;height:35px;border-radius:12px;background:#fbe9ed;color:#c5122e;display:grid;place-items:center}
           .trend-note{font-size:8px;color:#829198;padding-top:1px}
           .station-summary-grid{display:grid;grid-template-columns:1fr;gap:9px}
           .station-card{min-width:0;padding:11px 12px;border:1px solid #dfe8eb;border-radius:15px;background:linear-gradient(145deg,#fbfdfe,#f3f7f8);box-shadow:0 3px 10px rgba(46,70,80,.055)}
@@ -468,8 +468,8 @@ export default function Analytics() {
           .calendar-month-control{display:flex;align-items:center;gap:4px}
           .calendar-month-control input{width:100%;min-width:0;height:34px;border:1px solid #dce6e9;background:#f9fcfd;border-radius:10px;padding:0 7px;font-size:10px;font-weight:650;color:#344a55}
           .calendar-tools .icon-control{width:30px;height:34px}
-          .export-button{height:34px;width:100%;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid #d5e3e4;background:#e9f2f1;color:#367b74;border-radius:10px;font-size:9px;font-weight:750}
-          .export-button:hover{background:#dfecea}
+          .export-button{height:34px;width:100%;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid #f2cbd2;background:#fff2f4;color:#c5122e;border-radius:10px;font-size:9px;font-weight:750}
+          .export-button:hover{background:#fbe5e9}
           .export-button:disabled{cursor:not-allowed;opacity:.5}
           .calendar-status{padding:18px 12px;color:#74858c;font-size:10px;text-align:center}
           .calendar-error{color:#ad4b4b}
@@ -477,7 +477,7 @@ export default function Analytics() {
           .calendar-day-card{border:1px solid #e0e8eb;background:#f8fbfc;border-radius:12px;overflow:hidden}
           .calendar-day-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px;border-bottom:1px solid #e8eef0}
           .calendar-day-date{font-size:9px;font-weight:750;color:#425660}
-          .calendar-day-total{border:0;background:transparent;color:#2e827a;font:750 10px ui-monospace,SFMono-Regular,Menlo,monospace;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+          .calendar-day-total{border:0;background:transparent;color:#c5122e;font:750 10px ui-monospace,SFMono-Regular,Menlo,monospace;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
           .calendar-day-fuels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 4px;padding:7px 8px}
           .calendar-fuel{min-width:0}
           .calendar-fuel span{display:block;font-size:7px;color:#839197}
@@ -488,14 +488,14 @@ export default function Analytics() {
           .calendar-table th{padding:8px 9px;font-size:8px;text-transform:uppercase;letter-spacing:.08em;color:#75858c;font-weight:800;border-bottom:1px solid #dce6e9;white-space:nowrap}
           .calendar-table td{padding:7px 9px;border-bottom:1px solid #e8eef0;font-size:9px;color:#53656e}
           .calendar-table tbody tr:last-child td{border-bottom:0}
-          .calendar-table tfoot{position:sticky;bottom:0;background:#eaf2f1}
-          .calendar-table tfoot th,.calendar-table tfoot td{font-weight:800;color:#344b55;border-top:2px solid #c9dfda}
+          .calendar-table tfoot{position:sticky;bottom:0;background:#fff0f2}
+          .calendar-table tfoot th,.calendar-table tfoot td{font-weight:800;color:#344b55;border-top:2px solid #f1c5ce}
           .calendar-table tbody tr:hover{background:#f3f8f8}
           .calendar-table td:first-child{white-space:nowrap;font-weight:650;color:#465a64}
-          .daily-total-button{border:0;background:transparent;color:#2e827a;font:750 9px ui-monospace,SFMono-Regular,Menlo,monospace;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;padding:3px}
+          .daily-total-button{border:0;background:transparent;color:#c5122e;font:750 9px ui-monospace,SFMono-Regular,Menlo,monospace;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;padding:3px}
           .dialog-description{font-size:10px;line-height:1.5;color:#74848b}
-          .history-summary{margin:10px 0;padding:9px 10px;background:#edf5f3;border:1px solid #dbe9e5;border-radius:10px;font-size:10px;font-weight:700;color:#435b5d}
-          .history-summary strong{font:750 11px ui-monospace,SFMono-Regular,Menlo,monospace;color:#31806e}
+          .history-summary{margin:10px 0;padding:9px 10px;background:#fff1f3;border:1px solid #f2d9de;border-radius:10px;font-size:10px;font-weight:700;color:#435b5d}
+          .history-summary strong{font:750 11px ui-monospace,SFMono-Regular,Menlo,monospace;color:#c5122e}
           .history-table-wrap{overflow:auto;border:1px solid #e1e9eb;border-radius:11px}
           .history-table{width:100%;min-width:720px;border-collapse:collapse;text-align:left}
           .history-table th{position:sticky;top:0;background:#f0f5f6;padding:8px 9px;font-size:8px;text-transform:uppercase;letter-spacing:.07em;color:#75858c;white-space:nowrap}
@@ -504,7 +504,7 @@ export default function Analytics() {
           .history-table tr.voided-row td{color:#89969b}
           .history-table tr.voided-row td.points-cell{text-decoration:line-through}
           .history-error{display:flex;justify-content:center;align-items:center;gap:8px;padding:25px;color:#9d4e4e;font-size:10px}
-          .retry-button{border:1px solid #d6e1e3;background:#f5f9fa;border-radius:8px;padding:5px 8px;color:#47756f;font-weight:700}
+          .retry-button{border:1px solid #f2cbd2;background:#fff2f4;border-radius:8px;padding:5px 8px;color:#c5122e;font-weight:700}
           @media(min-width:640px){
             .analytics-page{gap:17px}
             .analytics-heading h1{font-size:26px}

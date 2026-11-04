@@ -53,7 +53,7 @@
 }
 
 :root {
-  /* Cool teal-gray surfaces matching the Analytics workspace */
+  /* Cool gray surfaces with the R1 red brand accent */
   --background: 195 27% 95%;
   --foreground: 202 34% 21%;
 
@@ -63,8 +63,8 @@
   --popover: 195 40% 99%;
   --popover-foreground: 202 34% 21%;
 
-  /* Analytics teal accent */
-  --primary: 176 52% 33%;
+  /* R1 red brand accent */
+  --primary: 351 81% 49%;
   --primary-foreground: 0 0% 100%;
 
   --secondary: 195 27% 92%;
@@ -73,15 +73,15 @@
   --muted: 195 27% 92%;
   --muted-foreground: 201 11% 48%;
 
-  --accent: 190 34% 91%;
-  --accent-foreground: 202 34% 21%;
+  --accent: 350 75% 95%;
+  --accent-foreground: 350 65% 32%;
 
   --destructive: 0 84.2% 60.2%;
   --destructive-foreground: 0 0% 98%;
 
   --border: 198 21% 89%;
   --input: 198 21% 89%;
-  --ring: 176 52% 40%;
+  --ring: 351 81% 49%;
 
   --radius: 1rem;
 }
@@ -93,19 +93,19 @@
   --card-foreground: 202 34% 21%;
   --popover: 195 40% 99%;
   --popover-foreground: 202 34% 21%;
-  --primary: 176 52% 33%;
+  --primary: 351 81% 49%;
   --primary-foreground: 0 0% 100%;
   --secondary: 195 27% 92%;
   --secondary-foreground: 202 34% 21%;
   --muted: 195 27% 92%;
   --muted-foreground: 201 11% 48%;
-  --accent: 190 34% 91%;
-  --accent-foreground: 202 34% 21%;
+  --accent: 350 75% 95%;
+  --accent-foreground: 350 65% 32%;
   --destructive: 0 84.2% 60.2%;
   --destructive-foreground: 0 0% 98%;
   --border: 198 21% 89%;
   --input: 198 21% 89%;
-  --ring: 176 52% 40%;
+  --ring: 351 81% 49%;
 }
 
 @layer base {

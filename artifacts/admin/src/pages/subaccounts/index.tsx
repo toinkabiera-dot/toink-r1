@@ -695,7 +695,7 @@ export default function SubaccountsPage() {
                         size="sm"
                         variant="outline"
                         onClick={() => setRestoreTarget(c)}
-                        className="rounded-xl h-9 text-emerald-600 border-emerald-200 hover:bg-emerald-50"
+                        className="rounded-xl h-9 text-primary border-primary/30 hover:bg-primary/10"
                       >
                         <RotateCcw className="w-3.5 h-3.5 mr-1" /> Restore
                       </Button>
@@ -822,7 +822,7 @@ export default function SubaccountsPage() {
             <Button
               onClick={handleRestore}
               disabled={restoring}
-              className="flex-1 h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+              className="flex-1 h-11 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold"
             >
               {restoring ? <Loader2 className="w-4 h-4 animate-spin mr-2" /> : <RotateCcw className="w-4 h-4 mr-2" />}
               Restore Customer

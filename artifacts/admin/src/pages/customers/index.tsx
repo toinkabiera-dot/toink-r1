@@ -130,7 +130,7 @@ function KebabMenu({
       {open && (
         <div className="absolute right-0 top-9 z-50 w-44 neumorphic rounded-2xl overflow-hidden py-1.5 bg-background shadow-xl">
           {item(<Pencil className="w-4 h-4" />, "Edit", () => onEdit(customer))}
-          {item(<PlusCircle className="w-4 h-4 text-emerald-600" />, "Add Points", () => onAdd(customer))}
+          {item(<PlusCircle className="w-4 h-4 text-primary" />, "Add Points", () => onAdd(customer))}
           {item(<MinusCircle className="w-4 h-4 text-amber-600" />, "Minus Points", () => onMinus(customer))}
           <div className="my-1 border-t border-border/40" />
           {item(<Trash2 className="w-4 h-4" />, "Delete", () => onDelete(customer), true)}
@@ -659,7 +659,7 @@ export default function Customers() {
           <button
             onClick={handleExportExcel}
             disabled={exportLoading}
-            className="hidden sm:flex items-center gap-2 h-10 px-4 rounded-2xl neumorphic text-sm font-semibold text-foreground hover:text-green-600 disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
+            className="hidden sm:flex items-center gap-2 h-10 px-4 rounded-2xl neumorphic text-sm font-semibold text-foreground hover:text-primary disabled:opacity-50 disabled:cursor-not-allowed transition-colors shrink-0"
             title={selectedStationId !== undefined ? "Export filtered station's customers to Excel" : "Export all customers to Excel"}
           >
             {exportLoading
@@ -804,7 +804,7 @@ export default function Customers() {
               <Button
                 disabled={selectedIds.size === 0}
                 onClick={() => openBatchAction("add")}
-                className="h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                className="h-11 rounded-2xl bg-primary hover:bg-primary/90 text-white font-semibold"
               >
                 <PlusCircle className="w-4 h-4 mr-2" />
                 Add Points
@@ -1389,7 +1389,7 @@ export default function Customers() {
               <Button
                 onClick={() => handleAdjust(1)}
                 disabled={isBusy}
-                className="flex-1 h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold"
+                className="flex-1 h-11 rounded-2xl bg-primary hover:bg-primary/90 text-white font-bold"
               >
                 {adjustMutation.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "Add Points"}
               </Button>
@@ -1560,7 +1560,7 @@ export default function Customers() {
                 onClick={handleBatchPointsSubmit}
                 disabled={isBatchBusy}
                 className={`flex-1 h-11 rounded-2xl text-white font-bold ${
-                  batchAction === "add" ? "bg-emerald-600 hover:bg-emerald-700" : "bg-amber-500 hover:bg-amber-600"
+                  batchAction === "add" ? "bg-primary hover:bg-primary/90" : "bg-amber-500 hover:bg-amber-600"
                 }`}
               >
                 {isBatchBusy ? <Loader2 className="w-4 h-4 animate-spin" /> : batchAction === "add" ? "Add Points" : "Deduct Points"}
