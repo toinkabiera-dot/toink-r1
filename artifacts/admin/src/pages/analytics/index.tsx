@@ -754,7 +754,7 @@ export default function Analytics() {
                   <div className="history-summary">Active earned points: <strong>{fmtPts(activeEarnedTotal)}</strong></div>
                   <div className="history-table-wrap">
                     <table className="history-table">
-                     <thead><tr>{["Activity", "Customer", "Fuel", "Station", "Points", "Staff", "Time", ...(isMaster ? ["Action"] : [])].map(label => <th key={label}>{label}</th>)}</tr></thead>
+                      <thead><tr>{["Activity", "Customer", "Fuel", "Station", "Points", "Staff", "Time", ...(isMaster ? ["Action"] : [])].map(label => <th key={label} className={label === "Action" ? "history-action-column" : ""}>{label}</th>)}</tr></thead>
                       <tbody>
                         {historyRowsSorted.map(transaction => {
                           const voided = Boolean(transaction.voidedAt);
@@ -769,13 +769,13 @@ export default function Analytics() {
                               <td>{transaction.staffName ?? "—"}</td>
                               <td className="whitespace-nowrap">{new Date(transaction.createdAt).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })}</td>
                               {isMaster && (
-                                <td className="whitespace-nowrap text-right">
+                                <td className="history-action-column whitespace-nowrap text-center">
                                   {voided ? (
-                                    <div className="flex flex-col items-end gap-1">
+                                    <div className="flex flex-col items-center gap-1">
                                       <span className="text-xs font-semibold text-muted-foreground">Deleted</span>
                                       <button
                                         type="button"
-                                        className="inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                      className="mx-auto inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
                                         disabled={restoreTransactionMutation.isPending}
                                         aria-label={`Restore transaction ${transaction.id}`}
                                         onClick={() => setPendingRestoreTransaction(transaction)}
@@ -789,7 +789,7 @@ export default function Analytics() {
                                   ) : (
                                     <button
                                       type="button"
-                                      className="inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
+                                      className="mx-auto inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
                                       disabled={voidTransactionMutation.isPending}
                                       aria-label={`Delete transaction ${transaction.id}`}
                                       onClick={() => setPendingVoidTransaction(transaction)}
