@@ -104,7 +104,7 @@ import { getStationSession } from '@/lib/session';
 import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCustomersQueryKey, useGetStationDuplicateAlerts } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, BarChart3, Zap, Bell } from 'lucide-react';
+import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, BarChart3, Wifi, Bell } from 'lucide-react';
 
 export default function Dashboard() {
   const station = getStationSession();
@@ -167,7 +167,7 @@ export default function Dashboard() {
             }`}
             title={netStatus === 'offline' ? 'No internet connection' : netStatus === 'poor' ? 'Poor connection' : 'Connected'}
           >
-            <Zap className="w-4 h-4 text-white" />
+            <Wifi className="w-4 h-4 text-white" />
           </div>
           <div
             className="neumorphic w-10 h-10 rounded-full flex items-center justify-center overflow-hidden cursor-pointer select-none"

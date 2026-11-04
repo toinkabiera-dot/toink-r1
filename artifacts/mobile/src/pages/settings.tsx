@@ -118,7 +118,7 @@ export default function Settings() {
             </div>
             <div>
               <p className="text-sm font-semibold text-foreground">Developer</p>
-              <p className="text-xs text-muted-foreground">clarks blank abiera</p>
+              <p className="text-xs text-muted-foreground">CLVRK</p>
             </div>
           </div>
 
