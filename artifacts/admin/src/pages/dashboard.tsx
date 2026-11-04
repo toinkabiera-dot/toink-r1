@@ -148,16 +148,16 @@ function FuelCard({
   const animatedPoints = useCountUp(displayPoints);
 
   return (
-    <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
+    <div className="neumorphic p-3 sm:p-6 flex flex-col justify-between h-[112px] sm:h-32 relative overflow-hidden">
       <div className="flex justify-between items-start relative z-10">
-        <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider leading-tight pr-2">
+        <p className="text-[9px] sm:text-sm font-medium text-muted-foreground uppercase tracking-wider leading-tight pr-1 sm:pr-2">
           {title}
         </p>
         <div className="flex items-center gap-1.5 shrink-0">
           {premiumX1View !== undefined && onToggleView && (
             <button
               onClick={onToggleView}
-              className={`text-[10px] font-bold px-2 py-0.5 rounded-lg border transition-all ${
+              className={`text-[9px] sm:text-[10px] font-bold px-1.5 sm:px-2 py-0.5 rounded-lg border transition-all ${
                 premiumX1View
                   ? "bg-muted text-muted-foreground border-border hover:border-primary hover:text-primary"
                   : "bg-primary text-white border-primary"
@@ -167,13 +167,13 @@ function FuelCard({
               {premiumX1View ? "×1 View" : "Actual"}
             </button>
           )}
-          <Icon className={`w-5 h-5 ${color}`} />
+          <Icon className={`w-4 h-4 sm:w-5 sm:h-5 ${color}`} />
         </div>
       </div>
-      <p className="text-2xl font-black text-foreground relative z-10 leading-tight truncate">
+      <p className="text-xl sm:text-2xl font-black text-foreground relative z-10 leading-tight truncate">
         {fmtL(animatedLiters)}
       </p>
-      <p className="text-[10px] text-muted-foreground relative z-10">
+      <p className="text-[9px] sm:text-[10px] text-muted-foreground relative z-10">
         {premiumX1View !== undefined
           ? `${premiumX1View ? "×1 View" : "Actual"} · ${Math.round(animatedPoints).toLocaleString()} pts`
           : `${Math.round(animatedPoints).toLocaleString()} pts total`}
@@ -257,7 +257,7 @@ function LiveFeed() {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-center justify-between gap-2">
-        <h2 className="text-2xl font-bold text-foreground">Live Feed</h2>
+        <h2 className="text-xl md:text-2xl font-bold text-foreground">Live Feed</h2>
         <span className="flex items-center gap-1 text-[11px] text-muted-foreground bg-green-100 border border-green-200 rounded-full px-2 py-0.5">
           <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse inline-block" />
           auto-refresh
@@ -513,16 +513,16 @@ export default function Dashboard() {
 
   return (
     <Layout>
-      <div className="flex flex-col gap-8">
+      <div className="flex flex-col gap-5 md:gap-8">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Command Center</h1>
-          <p className="text-muted-foreground mt-1">Network performance overview</p>
+          <h1 className="text-2xl md:text-3xl font-bold text-foreground">Command Center</h1>
+          <p className="text-xs md:text-sm text-muted-foreground mt-1">Network performance overview</p>
         </div>
 
-        {/* ── Existing 4 KPI cards (unchanged) ─────────────────────── */}
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
+        {/* ── Network KPI cards ─────────────────────────────────────── */}
+        <div className="grid grid-cols-2 md:grid-cols-2 xl:grid-cols-4 gap-3 md:gap-6">
           {loadingDashboard ? (
-            Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-32 neumorphic rounded-3xl" />)
+            Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-[88px] sm:h-32 neumorphic rounded-3xl" />)
           ) : dashboard ? (
             <>
               <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" />
@@ -535,39 +535,24 @@ export default function Dashboard() {
 
         {/* ── Fuel Sales KPI cards with date + station filter ──────── */}
         <div className="flex flex-col gap-3">
-          {/* Row 1: section header + date pills */}
           <div className="flex items-center justify-between gap-3 flex-wrap">
             <div>
-              <h2 className="text-xl font-bold text-foreground">Fuel Sales</h2>
+              <h2 className="text-base md:text-xl font-bold text-foreground">Fuel Sales</h2>
               <p className="text-xs text-muted-foreground mt-0.5">Liters sold by fuel type</p>
-            </div>
-            <div className="flex gap-0.5 neumorphic-inset rounded-xl p-0.5">
-              {DATE_PRESETS.map(p => (
-                <button
-                  key={p.key}
-                  onClick={() => setFuelPreset(p.key)}
-                  className={`px-2.5 py-1.5 rounded-lg text-[10px] font-bold transition-all ${
-                    fuelPreset === p.key
-                      ? "bg-primary text-white shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
             </div>
           </div>
 
-          {/* Row 2: station multi-select filter */}
-          {stations.length > 0 && (
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-bold text-muted-foreground uppercase tracking-wider shrink-0">
-                Stations:
-              </span>
+          <div className="neumorphic rounded-2xl p-3 sm:p-4 grid grid-cols-2 gap-3">
+            {stations.length > 0 && (
+              <div className="min-w-0">
+                <span className="text-[8px] sm:text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                  Station
+                </span>
+                <div className="mt-1 flex items-center gap-1.5 overflow-x-auto pb-1 sm:flex-wrap sm:overflow-visible">
               {/* All Stations pill */}
               <button
                 onClick={selectAll}
-                className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                className={`flex shrink-0 items-center gap-1 px-2 py-1.5 rounded-lg text-[9px] sm:text-[11px] font-bold border transition-all ${
                   allSelected
                     ? "bg-primary text-white border-primary"
                     : "bg-transparent text-muted-foreground border-border hover:border-primary hover:text-primary"
@@ -587,7 +572,7 @@ export default function Dashboard() {
                   <button
                     key={st.id}
                     onClick={() => toggleStation(st.id)}
-                    className={`flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-all ${
+                    className={`flex shrink-0 items-center gap-1 px-2 py-1.5 rounded-lg text-[9px] sm:text-[11px] font-bold border transition-all ${
                       checked
                         ? "bg-primary/10 text-primary border-primary"
                         : "bg-transparent text-muted-foreground border-border hover:border-primary hover:text-primary"
@@ -606,13 +591,34 @@ export default function Dashboard() {
                   </button>
                 );
               })}
+                </div>
+              </div>
+            )}
+            <div className={`min-w-0 ${stations.length === 0 ? "col-span-2" : ""}`}>
+              <span className="text-[8px] sm:text-[10px] font-bold text-muted-foreground uppercase tracking-wider">
+                Period
+              </span>
+              <div className="mt-1 flex w-full gap-0.5 neumorphic-inset rounded-xl p-0.5">
+                {DATE_PRESETS.map(p => (
+                  <button
+                    key={p.key}
+                    onClick={() => setFuelPreset(p.key)}
+                    className={`min-w-0 flex-1 px-1 py-1.5 rounded-lg text-[9px] sm:text-[10px] font-bold transition-all ${
+                      fuelPreset === p.key
+                        ? "bg-primary text-white shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+              </div>
             </div>
-          )}
+          </div>
 
-          {/* 3 cards */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 md:gap-6">
             {loadingFuelStats ? (
-              Array(3).fill(0).map((_, i) => <Skeleton key={i} className="h-32 neumorphic rounded-3xl" />)
+              Array(3).fill(0).map((_, i) => <Skeleton key={i} className={`h-[112px] sm:h-32 neumorphic rounded-3xl ${i === 2 ? "col-span-2 md:col-span-1" : ""}`} />)
             ) : (
               <>
                 <FuelCard
@@ -633,28 +639,30 @@ export default function Dashboard() {
                   color="text-green-500"
                   accentBg="bg-green-500"
                 />
-                <FuelCard
-                  title="Diesel Sales"
-                  liters={fuelStats?.diesel ?? 0}
-                  points={fuelStats?.dieselPoints ?? 0}
-                  icon={Gauge}
-                  color="text-amber-500"
-                  accentBg="bg-amber-500"
-                />
+                <div className="col-span-2 md:col-span-1">
+                  <FuelCard
+                    title="Diesel Sales"
+                    liters={fuelStats?.diesel ?? 0}
+                    points={fuelStats?.dieselPoints ?? 0}
+                    icon={Gauge}
+                    color="text-amber-500"
+                    accentBg="bg-amber-500"
+                  />
+                </div>
               </>
             )}
           </div>
         </div>
 
         {/* ── Sales Trend chart (full-width, Chart.js trading style) ── */}
-        <div className="neumorphic p-6 flex flex-col gap-4">
+        <div className="neumorphic p-4 md:p-6 flex flex-col gap-4">
           <div>
             <h2 className="text-lg font-bold text-foreground">Sales Trend Over Time</h2>
             <p className="text-xs text-muted-foreground mt-0.5">Monthly network fuel sales · hover for fuel and station details</p>
           </div>
 
           {loadingDashboard ? (
-            <Skeleton className="h-[470px] w-full rounded-2xl" />
+            <Skeleton className="h-[320px] md:h-[470px] w-full rounded-2xl" />
           ) : (
             <TradingSalesChart
               data={dashboard?.monthlySalesHistory ?? []}
@@ -664,16 +672,16 @@ export default function Dashboard() {
         </div>
 
         {/* ── Station Performance + Live Feed (unchanged) ───────────── */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 md:gap-8">
           <div className="lg:col-span-2 flex flex-col gap-6">
-            <h2 className="text-2xl font-bold text-foreground">Station Performance</h2>
+            <h2 className="text-xl md:text-2xl font-bold text-foreground">Station Performance</h2>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {loadingStations ? (
                 Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-48 neumorphic rounded-3xl" />)
               ) : stationsSummary?.map(station => (
                 <div
                   key={station.stationId}
-                  className="neumorphic p-6 flex flex-col cursor-pointer hover:-translate-y-1 transition-transform"
+                  className="neumorphic p-4 md:p-6 flex flex-col cursor-pointer hover:-translate-y-1 transition-transform"
                   onClick={() => setLocation(`/stations/${station.stationId}`)}
                 >
                   <div className="flex justify-between items-center mb-4">
@@ -712,13 +720,22 @@ function KpiCard({ title, value, icon: Icon, color }: { title: string; value: nu
   const animated = useCountUp(num);
   const display = typeof value === "number" ? Math.round(animated).toLocaleString() : value;
   return (
-    <div className="neumorphic p-6 flex flex-col justify-between h-32 relative overflow-hidden">
-      <div className="flex justify-between items-start relative z-10">
+    <div className="neumorphic p-3 sm:p-6 flex flex-col justify-center sm:justify-between h-[88px] sm:h-32 relative overflow-hidden">
+      <div className="flex sm:hidden items-center gap-2 relative z-10 min-w-0">
+        <div className="w-9 h-9 shrink-0 rounded-xl bg-secondary flex items-center justify-center">
+          <Icon className={`w-4 h-4 ${color}`} />
+        </div>
+        <div className="min-w-0">
+          <p className="text-[8px] font-semibold text-muted-foreground uppercase tracking-wider leading-tight">{title}</p>
+          <p className="text-xl font-bold text-foreground leading-tight truncate">{display}</p>
+        </div>
+      </div>
+      <div className="hidden sm:flex justify-between items-start relative z-10">
         <p className="text-sm font-medium text-muted-foreground uppercase tracking-wider">{title}</p>
         <Icon className={`w-5 h-5 ${color}`} />
       </div>
-      <p className="text-3xl font-bold text-foreground relative z-10">{display}</p>
-      <Icon className={`absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
+      <p className="hidden sm:block text-3xl font-bold text-foreground relative z-10">{display}</p>
+      <Icon className={`hidden sm:block absolute -right-4 -bottom-4 w-24 h-24 opacity-5 ${color}`} />
     </div>
   );
 }
