@@ -310,7 +310,7 @@ export default function Dashboard() {
           </Button>
         </div>
 
-        <div className="space-y-3 pb-8">
+        <div className="space-y-2 pb-8">
           {isLoading ? (
             <>
               {Array.from({ length: 6 }).map((_, i) => <CustomerSkeleton key={i} />)}
@@ -319,7 +319,7 @@ export default function Dashboard() {
             <div className="text-center p-8 text-muted-foreground">No customers found.</div>
           ) : (
             customers?.map((c: any) => (
-              <Link key={c.id} href={`/customers/${c.id}`}>
+              <Link key={c.id} href={`/customers/${c.id}`} className="block">
                 <div className="neumorphic rounded-2xl px-4 py-3.5 flex items-center justify-between active:neumorphic-inset transition-all cursor-pointer">
                   <div className="flex items-center gap-3">
                     {/* Avatar with gradient circle */}

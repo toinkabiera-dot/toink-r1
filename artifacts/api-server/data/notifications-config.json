@@ -3,6 +3,13 @@
   "fuelThreshold": 800,
   "history": [
     {
+      "id": 3,
+      "title": "📱 New Device Logged In",
+      "body": "A new device connected to station \"mine\" (Linux).",
+      "type": "new_device",
+      "timestamp": 1793778406823
+    },
+    {
       "id": 2,
       "title": "📱 New Device Logged In",
       "body": "A new device connected to station \"mine\" (Windows PC).",
