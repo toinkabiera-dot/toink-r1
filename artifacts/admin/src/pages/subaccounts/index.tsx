@@ -1,5 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -8,7 +8,7 @@ import { useToast } from "@/hooks/use-toast";
 import {
   Loader2, UserCog, Plus, Pencil, Trash2, X,
   ShieldCheck, LogOut, KeyRound, Wifi, WifiOff,
-  Activity, RotateCcw, UserMinus, AlertTriangle,
+  Activity, RotateCcw, UserMinus, AlertTriangle, Menu,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
@@ -114,6 +114,8 @@ export default function SubaccountsPage() {
   const { toast } = useToast();
   const { data: stations } = useListStations({});
   const [activeTab, setActiveTab] = useState<"admin" | "stations" | "audit" | "deleted">("admin");
+  const [tabMenuOpen, setTabMenuOpen] = useState(false);
+  const tabMenuRef = useRef<HTMLDivElement>(null);
 
   // ── Admin accounts state ─────────────────────────────────────────────
   const [accounts, setAccounts] = useState<AdminAccount[]>([]);
@@ -161,6 +163,22 @@ export default function SubaccountsPage() {
     if (activeTab === "audit"    && isMaster) fetchAuditLog();
     if (activeTab === "deleted"  && isMaster) fetchDeletedCustomers();
   }, [activeTab]);
+
+  useEffect(() => {
+    if (!tabMenuOpen) return;
+    const closeOnOutsideClick = (event: MouseEvent) => {
+      if (!tabMenuRef.current?.contains(event.target as Node)) setTabMenuOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setTabMenuOpen(false);
+    };
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("mousedown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [tabMenuOpen]);
 
   // ── Admin account helpers ─────────────────────────────────────────────
 
@@ -377,6 +395,16 @@ export default function SubaccountsPage() {
     try { return JSON.parse(acc.permissionsJson); } catch { return {}; }
   }
 
+  const tabItems = [
+    { id: "admin" as const, label: "Admin Accounts", icon: UserCog },
+    { id: "stations" as const, label: "Station Passwords", icon: KeyRound },
+    ...(isMaster ? [
+      { id: "audit" as const, label: "Activity Log", icon: Activity },
+      { id: "deleted" as const, label: "Deleted Customers", icon: UserMinus },
+    ] : []),
+  ];
+  const activeTabItem = tabItems.find(item => item.id === activeTab) ?? tabItems[0];
+
   // ── Render ────────────────────────────────────────────────────────────
 
   return (
@@ -410,55 +438,52 @@ export default function SubaccountsPage() {
           </p>
         </div>
 
-        {/* Tabs */}
-        <div className="flex flex-wrap gap-1 neumorphic-inset rounded-2xl p-1 w-fit">
-          <button
-            onClick={() => setActiveTab("admin")}
-            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-              activeTab === "admin"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
+        {/* Section menu */}
+        <div ref={tabMenuRef} className="relative w-fit">
+          <Button
+            type="button"
+            variant="outline"
+            aria-label={`Open account sections. Current section: ${activeTabItem.label}`}
+            aria-haspopup="menu"
+            aria-expanded={tabMenuOpen}
+            onClick={() => setTabMenuOpen(open => !open)}
+            className="h-12 gap-3 rounded-2xl px-4 font-semibold"
           >
-            <UserCog className="w-4 h-4 inline mr-2" />
-            Admin Accounts
-          </button>
-          <button
-            onClick={() => setActiveTab("stations")}
-            className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-              activeTab === "stations"
-                ? "bg-primary text-primary-foreground shadow-sm"
-                : "text-muted-foreground hover:text-foreground"
-            }`}
-          >
-            <KeyRound className="w-4 h-4 inline mr-2" />
-            Station Passwords
-          </button>
-          {isMaster && (
-            <button
-              onClick={() => setActiveTab("audit")}
-              className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                activeTab === "audit"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
+            <Menu className="h-5 w-5" />
+            <activeTabItem.icon className="h-4 w-4 text-primary" />
+            <span>{activeTabItem.label}</span>
+          </Button>
+          {tabMenuOpen && (
+            <div
+              id="subaccounts-section-menu"
+              role="menu"
+              aria-label="Account sections"
+              className="absolute left-0 top-full z-50 mt-2 min-w-60 rounded-2xl border border-border/60 bg-background p-2 shadow-xl"
             >
-              <Activity className="w-4 h-4 inline mr-2" />
-              Activity Log
-            </button>
-          )}
-          {isMaster && (
-            <button
-              onClick={() => setActiveTab("deleted")}
-              className={`px-5 py-2.5 rounded-xl text-sm font-semibold transition-all ${
-                activeTab === "deleted"
-                  ? "bg-primary text-primary-foreground shadow-sm"
-                  : "text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <UserMinus className="w-4 h-4 inline mr-2" />
-              Deleted Customers
-            </button>
+              {tabItems.map(item => {
+                const Icon = item.icon;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    role="menuitem"
+                    aria-current={activeTab === item.id ? "page" : undefined}
+                    onClick={() => {
+                      setActiveTab(item.id);
+                      setTabMenuOpen(false);
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition-colors ${
+                      activeTab === item.id
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:bg-secondary hover:text-foreground"
+                    }`}
+                  >
+                    <Icon className="h-4 w-4" />
+                    {item.label}
+                  </button>
+                );
+              })}
+            </div>
           )}
         </div>
 
