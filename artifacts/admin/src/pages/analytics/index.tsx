@@ -319,6 +319,17 @@ export default function Analytics() {
   const activeEarnedTotal = (historyQuery.data?.rows ?? []).reduce(
     (sum, row) => sum + (!row.voidedAt && row.type === "earn" ? Math.max(0, Number(row.pointsEarned) || 0) : 0), 0,
   );
+  const historyRowsSorted = useMemo(() => {
+    const priority = (row: MonthlyDayTransaction) =>
+      row.type === "earn" ? (row.voidedAt ? 1 : 0) : 2;
+    return [...(historyQuery.data?.rows ?? [])].sort((a, b) => {
+      const priorityDiff = priority(a) - priority(b);
+      if (priorityDiff !== 0) return priorityDiff;
+      const pointsDiff = Math.abs(Number(b.pointsEarned) || 0) - Math.abs(Number(a.pointsEarned) || 0);
+      if (pointsDiff !== 0) return pointsDiff;
+      return new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime();
+    });
+  }, [historyQuery.data?.rows]);
   const summary = data?.summary;
   const periodLabel = from === to ? formatDate(to) : `${formatDate(from)} – ${formatDate(to)}`;
   const cutoffLabel = `${formatDate(shiftDate(from, -1))}, 1:00 PM – ${formatDate(to)}, 1:00 PM`;
@@ -712,7 +723,7 @@ export default function Analytics() {
           <DialogContent className="max-h-[90dvh] max-w-5xl overflow-hidden border border-border/70 bg-card p-0">
             <DialogHeader className="px-4 pt-4 sm:px-5 sm:pt-5">
               <DialogTitle className="text-base">Transactions — {historyDate ? phDateLabel(historyDate) : ""}</DialogTitle>
-              <p className="dialog-description">Voided transactions remain visible in grey and are excluded from active earned points.</p>
+              <p className="dialog-description">Active earns are sorted from highest to lowest points. Voided earns stay visible in grey, and redemptions remain listed after earns.</p>
             </DialogHeader>
             <div className="max-h-[68dvh] overflow-auto px-4 pb-4 sm:px-5 sm:pb-5">
               {historyQuery.isLoading ? (
@@ -730,7 +741,7 @@ export default function Analytics() {
                     <table className="history-table">
                      <thead><tr>{["Activity", "Customer", "Fuel", "Station", "Points", "Staff", "Time", ...(isMaster ? ["Action"] : [])].map(label => <th key={label}>{label}</th>)}</tr></thead>
                       <tbody>
-                        {historyQuery.data.rows.map(transaction => {
+                        {historyRowsSorted.map(transaction => {
                           const voided = Boolean(transaction.voidedAt);
                           const earned = transaction.type === "earn";
                           return (
