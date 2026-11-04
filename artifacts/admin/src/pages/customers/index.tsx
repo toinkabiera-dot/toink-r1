@@ -164,8 +164,8 @@ function Modal({
   }, [open, onClose]);
 
   if (!open) return null;
-  return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+  return createPortal(
+    <div className="fixed inset-0 z-[110] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/30 backdrop-blur-sm" onClick={onClose} />
       <div className={`relative z-10 w-full ${maxWidthClass} max-h-[90vh] overflow-hidden neumorphic rounded-3xl p-6 bg-background`}>
         <div className="flex items-center justify-between mb-5">
@@ -179,7 +179,8 @@ function Modal({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
