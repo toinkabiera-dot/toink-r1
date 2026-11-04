@@ -139,6 +139,8 @@ export interface AdminPointsAdjust {
 
 export interface AnalyticsSummary {
   totalSales: number;
+  /** Gross earned points for the selected scope and period, excluding voided transactions */
+  totalPointsEarned: number;
   /** Net points for the selected scope and period (earned minus all redemptions plus signed admin adjustments) */
   totalPointsIssued: number;
   totalPointsRedeemed: number;

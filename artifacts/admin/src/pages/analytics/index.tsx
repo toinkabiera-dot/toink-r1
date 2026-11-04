@@ -1,53 +1,84 @@
-//Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useState, useMemo, useEffect, useRef } from "react";
+// Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
-import { TradingPerformanceChart } from "@/components/TradingPerformanceChart";
 import { useGetAdminAnalytics } from "@workspace/api-client-react";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
 import { getAdminToken } from "@/lib/auth";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import * as XLSX from "xlsx";
-import { Droplets, Coins, ArrowDownCircle, UserPlus, ChevronDown, Check, ChevronLeft, ChevronRight, CalendarDays, FileDown } from "lucide-react";
+import {
+  ArrowDownCircle,
+  CalendarDays,
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Droplets,
+  FileDown,
+  Fuel,
+  Coins,
+  UserPlus,
+} from "lucide-react";
+import type { LucideIcon } from "lucide-react";
 import { formatDate, philippinesToday, resolvePeriod, shiftDate, type PeriodFilter } from "./periods";
 
-// ─── Color palette for stations ───────────────────────────────────────────────
-const STATION_COLORS = [
-  "#F53838", "#3B82F6", "#10B981", "#F59E0B",
-  "#8B5CF6", "#EC4899", "#06B6D4", "#84CC16",
-];
+const STATION_COLORS = ["#d84e4c", "#3283c8", "#249b7a", "#d38a36", "#7868aa", "#b95b83", "#449cad", "#8e9b3d"];
+const FUEL_COLORS = { premium: "#c8504e", unleaded: "#3d87c6", diesel: "#398e7a" };
 
-// ─── Formatters ───────────────────────────────────────────────────────────────
-function fmtMoney(v: number): string {
+function fmtMoney(v: number) {
   return `₱${v.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
-function fmtLiters(v: number): string {
+function fmtLiters(v: number) {
   return v.toLocaleString(undefined, { maximumFractionDigits: 2 });
 }
-function fmtPts(v: number): string {
-  return v.toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
+function fmtPts(v: number) {
+  return (Number(v) || 0).toLocaleString(undefined, { minimumFractionDigits: 3, maximumFractionDigits: 3 });
 }
-function fmtCount(v: number): string {
+function fmtCount(v: number) {
   return Math.round(v).toLocaleString();
 }
-function phDateLabel(date: string): string {
+function phDateLabel(date: string) {
   return new Date(`${date}T12:00:00+08:00`).toLocaleDateString("en-PH", {
     timeZone: "Asia/Manila", weekday: "short", month: "short", day: "numeric", year: "numeric",
   });
 }
+function phMonthLabel(month: string) {
+  return new Date(`${month}-01T12:00:00+08:00`).toLocaleDateString("en-PH", {
+    timeZone: "Asia/Manila", month: "long", year: "numeric",
+  });
+}
+function fmtPeriod(isoStr: string, gran: string) {
+  const d = new Date(isoStr);
+  if (isNaN(d.getTime())) return isoStr;
+  if (gran === "year") return String(d.getUTCFullYear());
+  if (gran === "month") return d.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
+  if (gran === "week") return `W${Math.ceil(d.getUTCDate() / 7)} ${d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}`;
+  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
+}
+
 interface MonthlyPointsDay {
   date: string;
   premium: number;
   unleaded: number;
   diesel: number;
+  pointsRedeemed: number;
+  dailyTotalPoints: number;
   total: number;
 }
 interface MonthlyPointsResponse {
   month: string;
   stationList: { id: number; name: string }[];
   days: MonthlyPointsDay[];
+  monthlyTotals: {
+    premium: number;
+    unleaded: number;
+    diesel: number;
+    pointsRedeemed: number;
+    monthlyTotalPoints: number;
+  };
 }
 interface MonthlyDayTransaction {
   id: number;
@@ -63,136 +94,150 @@ interface MonthlyDayTransaction {
   customerPhone: string | null;
   staffName: string | null;
 }
-function fmtPeriod(isoStr: string, gran: string): string {
-  const d = new Date(isoStr);
-  if (isNaN(d.getTime())) return isoStr;
-  if (gran === "year") return String(d.getUTCFullYear());
-  if (gran === "month") return d.toLocaleDateString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
-  if (gran === "week") return `W${Math.ceil(d.getUTCDate() / 7)} ${d.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" })}`;
-  return d.toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
-}
 
-// ─── Summary Card ─────────────────────────────────────────────────────────────
-function SummaryCard({
-  label, value, sub, icon: Icon, color, onClick,
-}: {
-  label: string; value: string; sub?: string;
-  icon: React.ElementType; color: string; onClick?: () => void;
+function Metric({ label, value, detail, icon: Icon, tone, onClick }: {
+  label: string;
+  value: string;
+  detail: string;
+  icon: LucideIcon;
+  tone: string;
+  onClick?: () => void;
 }) {
   return (
-    <div
-      className={`neumorphic p-5 flex items-center gap-4 ${onClick ? "cursor-pointer hover:shadow-lg transition-shadow" : ""}`}
+    <button
+      type="button"
       onClick={onClick}
-      role={onClick ? "button" : undefined}
-      tabIndex={onClick ? 0 : undefined}
-      onKeyDown={onClick ? (e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick(); } }) : undefined}
+      disabled={!onClick}
+      className={`analytics-metric ${onClick ? "analytics-metric-action" : ""}`}
+      data-testid={`metric-${label.toLowerCase().replaceAll(" ", "-")}`}
     >
-      <div className={`w-12 h-12 rounded-2xl neumorphic-inset flex items-center justify-center shrink-0`} style={{ color }}>
-        <Icon className="w-6 h-6" />
-      </div>
-      <div className="min-w-0">
-        <p className="text-xs font-bold uppercase tracking-wider text-muted-foreground">{label}</p>
-        <p className="text-2xl font-black text-foreground leading-tight truncate">{value}</p>
-        {sub && <p className="text-xs text-muted-foreground font-medium">{sub}</p>}
-      </div>
+      <span className="metric-icon" style={{ color: tone }}><Icon size={19} strokeWidth={2.1} /></span>
+      <span className="metric-copy">
+        <span className="metric-label">{label}</span>
+        <strong className="metric-value">{value}</strong>
+        <span className="metric-detail">{detail}</span>
+      </span>
+      {onClick && <ChevronRight className="metric-chevron" size={16} />}
+    </button>
+  );
+}
+
+function CumulativeTrend({ days, month }: { days: MonthlyPointsDay[]; month: string }) {
+  const cumulative = useMemo(() => {
+    let running = 0;
+    return days.map(day => {
+      running += Number(day.total) || 0;
+      return { ...day, cumulative: running };
+    });
+  }, [days]);
+  const max = Math.max(...cumulative.map(day => day.cumulative), 0);
+  const chartWidth = 720;
+  const chartHeight = 170;
+  const left = 10;
+  const right = 10;
+  const top = 12;
+  const bottom = 28;
+  const usableWidth = chartWidth - left - right;
+  const usableHeight = chartHeight - top - bottom;
+  const points = cumulative.map((day, i) => ({
+    x: left + (cumulative.length <= 1 ? 0 : (i / (cumulative.length - 1)) * usableWidth),
+    y: top + usableHeight - (max > 0 ? day.cumulative / max : 0) * usableHeight,
+  }));
+  const path = points.map((point, i) => `${i === 0 ? "M" : "L"} ${point.x} ${point.y}`).join(" ");
+  const area = points.length ? `${path} L ${points[points.length - 1].x} ${top + usableHeight} L ${points[0].x} ${top + usableHeight} Z` : "";
+  const tickIndexes = [...new Set([0, Math.floor((days.length - 1) / 3), Math.floor((days.length - 1) * 2 / 3), days.length - 1])].filter(index => index >= 0);
+  return (
+    <div className="trend-frame">
+      {max <= 0 ? (
+        <div className="trend-empty">
+          <span className="trend-empty-mark"><Coins size={20} /></span>
+          <span>No earned points recorded for {phMonthLabel(month)}.</span>
+        </div>
+      ) : (
+        <>
+          <div className="trend-topline">
+            <span className="trend-legend"><i />Cumulative points given</span>
+            <span className="trend-total">{fmtPts(max)} <small>pts</small></span>
+          </div>
+          <svg className="trend-svg" viewBox={`0 0 ${chartWidth} ${chartHeight}`} role="img" aria-label={`Cumulative earned points for ${phMonthLabel(month)}`}>
+            <defs>
+              <linearGradient id="trend-fill" x1="0" x2="0" y1="0" y2="1">
+                <stop offset="0%" stopColor="#53b69b" stopOpacity=".26" />
+                <stop offset="100%" stopColor="#53b69b" stopOpacity=".025" />
+              </linearGradient>
+            </defs>
+            {[0, 1, 2, 3].map(line => {
+              const y = top + (usableHeight / 3) * line;
+              return <line key={line} x1={left} x2={chartWidth - right} y1={y} y2={y} stroke="#d9e2e6" strokeDasharray="2 5" />;
+            })}
+            <path d={area} fill="url(#trend-fill)" />
+            <path d={path} fill="none" stroke="#33977d" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+            {points.length > 0 && <circle cx={points[points.length - 1].x} cy={points[points.length - 1].y} r="4" fill="#33977d" stroke="#f8fbfa" strokeWidth="2" />}
+            {tickIndexes.map(index => {
+              const point = points[index];
+              return <text key={index} x={point?.x ?? 0} y={chartHeight - 5} textAnchor={index === 0 ? "start" : index === days.length - 1 ? "end" : "middle"} className="trend-axis-label">{Number(days[index]?.date.slice(-2))}</text>;
+            })}
+          </svg>
+        </>
+      )}
     </div>
   );
 }
 
-// ─── Main component ───────────────────────────────────────────────────────────
 export default function Analytics() {
   const [, setLocation] = useLocation();
-  const [selectedStationId, setSelectedStationId] = useState<number | undefined>(undefined);
+  const [selectedStationId, setSelectedStationId] = useState<number | undefined>();
   const [stationDropOpen, setStationDropOpen] = useState(false);
   const stationTriggerRef = useRef<HTMLButtonElement>(null);
   const stationMenuRef = useRef<HTMLDivElement>(null);
-  const [dropdownPos, setDropdownPos] = useState<{ top: number; left: number; width: number }>({ top: 0, left: 0, width: 220 });
-
-  const openStationDropdown = () => {
-    if (stationTriggerRef.current) {
-      const rect = stationTriggerRef.current.getBoundingClientRect();
-      setDropdownPos({
-        top: rect.bottom + window.scrollY + 6,
-        left: rect.left + window.scrollX,
-        width: Math.max(rect.width, 220),
-      });
-    }
-    setStationDropOpen(o => !o);
-  };
-
-  useEffect(() => {
-    if (!stationDropOpen) return;
-    const handler = (e: MouseEvent) => {
-      const target = e.target as Node;
-      const insideTrigger = stationTriggerRef.current?.contains(target);
-      const insideMenu = stationMenuRef.current?.contains(target);
-      if (!insideTrigger && !insideMenu) setStationDropOpen(false);
-    };
-    document.addEventListener("mousedown", handler);
-    return () => document.removeEventListener("mousedown", handler);
-  }, [stationDropOpen]);
+  const [dropdownPos, setDropdownPos] = useState({ top: 0, left: 0, width: 220 });
   const today = philippinesToday();
   const [calendarMonth, setCalendarMonth] = useState(today.slice(0, 7));
-  const [calendarStationId, setCalendarStationId] = useState<number | undefined>(undefined);
+  const [calendarStationId, setCalendarStationId] = useState<number | undefined>();
   const [historyDate, setHistoryDate] = useState<string | null>(null);
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("today");
   const [periodOffset, setPeriodOffset] = useState(0);
   const [customMonth, setCustomMonth] = useState(today.slice(0, 7));
   const [customFrom, setCustomFrom] = useState(today);
   const [customTo, setCustomTo] = useState(today);
-  const [hiddenSeries, setHiddenSeries] = useState<Record<string, boolean>>({ newCustomers: true });
+
+  const openStationDropdown = () => {
+    if (stationTriggerRef.current) {
+      const rect = stationTriggerRef.current.getBoundingClientRect();
+      setDropdownPos({ top: rect.bottom + window.scrollY + 6, left: rect.left + window.scrollX, width: Math.max(rect.width, 220) });
+    }
+    setStationDropOpen(open => !open);
+  };
+  useEffect(() => {
+    if (!stationDropOpen) return;
+    const handler = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (!stationTriggerRef.current?.contains(target) && !stationMenuRef.current?.contains(target)) setStationDropOpen(false);
+    };
+    document.addEventListener("mousedown", handler);
+    return () => document.removeEventListener("mousedown", handler);
+  }, [stationDropOpen]);
 
   const { from, to, granularity } = useMemo(() => resolvePeriod({
-    periodFilter,
-    periodOffset,
-    customMonth,
-    customFrom,
-    customTo,
+    periodFilter, periodOffset, customMonth, customFrom, customTo,
   }), [periodFilter, periodOffset, customMonth, customFrom, customTo]);
-
   const queryParams = useMemo(() => ({
     ...(selectedStationId !== undefined ? { stationId: selectedStationId } : {}),
     from, to, granularity,
   }), [selectedStationId, from, to, granularity]);
-
-  const { data, isLoading } = useGetAdminAnalytics(queryParams, {
-    query: {
-      queryKey: ["admin-analytics", queryParams],
-      refetchInterval: 2_000,
-      refetchOnWindowFocus: true,
-      staleTime: 0,
-    },
+  const { data, isLoading, isError, refetch } = useGetAdminAnalytics(queryParams, {
+    query: { queryKey: ["admin-analytics", queryParams], refetchInterval: 2_000, refetchOnWindowFocus: true, staleTime: 0 },
   });
-
-  const chartData = useMemo(() => {
-    if (!data?.series?.length) return [];
-    const byPeriod = new Map<string, Record<string, number>>();
-    data.series.forEach(pt => {
-      byPeriod.set(pt.period, {
-        totalSales: pt.totalSales,
-        totalPointsIssued: pt.totalPointsIssued,
-        totalPointsRedeemed: pt.totalPointsRedeemed,
-        newCustomers: pt.newCustomers,
-      });
-    });
-    if (!selectedStationId && data.stationSeries?.length) {
-      data.stationSeries.forEach(st => {
-        st.data.forEach(pt => {
-          if (!byPeriod.has(pt.period)) byPeriod.set(pt.period, { totalSales: 0, totalPointsIssued: 0, totalPointsRedeemed: 0, newCustomers: 0 });
-          const row = byPeriod.get(pt.period)!;
-          row[`st_${st.stationId}_sales`] = pt.totalSales;
-          row[`st_${st.stationId}_pts`] = pt.totalPointsIssued;
-        });
-      });
-    }
-    return [...byPeriod.entries()]
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([period, vals]) => ({ period, label: fmtPeriod(period, granularity), ...vals }));
-  }, [data, selectedStationId, granularity]);
-
   const stationList = scopeStations(data?.stationList ?? []);
-  const selectedStation = stationList.find(s => s.id === selectedStationId);
-  const calendarStationFilter = calendarStationId ?? (isStationScoped() ? selectedStationId : undefined);
+  const selectedStation = stationList.find(station => station.id === selectedStationId);
+  const scoped = isStationScoped();
+  useEffect(() => {
+    if (scoped && stationList.length && (selectedStationId === undefined || !stationList.some(station => station.id === selectedStationId))) {
+      setSelectedStationId(stationList[0].id);
+    }
+  }, [scoped, stationList, selectedStationId]);
+  const calendarStationFilter = calendarStationId ?? (scoped ? selectedStationId : undefined);
+
   const calendarQuery = useQuery<MonthlyPointsResponse>({
     queryKey: ["admin-monthly-points", calendarMonth, calendarStationFilter],
     queryFn: async () => {
@@ -232,527 +277,449 @@ export default function Analytics() {
     const count = new Date(Date.UTC(year, month, 0)).getUTCDate();
     return Array.from({ length: count }, (_, index) => {
       const date = `${calendarMonth}-${String(index + 1).padStart(2, "0")}`;
-      return byDate.get(date) ?? { date, premium: 0, unleaded: 0, diesel: 0, total: 0 };
+      return byDate.get(date) ?? {
+        date,
+        premium: 0,
+        unleaded: 0,
+        diesel: 0,
+        pointsRedeemed: 0,
+        dailyTotalPoints: 0,
+        total: 0,
+      };
     });
   }, [calendarMonth, calendarQuery.data]);
   const activeEarnedTotal = (historyQuery.data?.rows ?? []).reduce(
-    (sum, row) => sum + (!row.voidedAt && row.type === "earn" ? Math.max(0, Number(row.pointsEarned) || 0) : 0),
-    0,
+    (sum, row) => sum + (!row.voidedAt && row.type === "earn" ? Math.max(0, Number(row.pointsEarned) || 0) : 0), 0,
   );
-
-  // Scoped sub-admins may not view the cross-station "All Stations" aggregate:
-  // force selection onto one of their allowed stations.
-  const scoped = isStationScoped();
-  useEffect(() => {
-    if (!scoped || stationList.length === 0) return;
-    if (selectedStationId === undefined || !stationList.some(s => s.id === selectedStationId)) {
-      setSelectedStationId(stationList[0].id);
-    }
-  }, [scoped, stationList, selectedStationId]);
-
-  const toggleSeries = (key: string) => setHiddenSeries(h => ({ ...h, [key]: !h[key] }));
-
   const summary = data?.summary;
-  const summaryCards = [
-    {
-      label: "Total Liters Sold",
-      value: fmtLiters(summary?.totalSales ?? 0),
-      sub: "Unleaded · Diesel · Premium equally",
-      icon: Droplets,
-      color: "#06B6D4",
-    },
-    {
-      label: "Net Points Issued",
-      value: fmtPts(summary?.totalPointsIssued ?? 0),
-      sub: "Earned − all redeemed ± admin adjustments",
-      icon: Coins,
-      color: "#10B981",
-    },
-    {
-      label: "Points Redeemed",
-      value: fmtPts(summary?.totalPointsRedeemed ?? 0),
-      sub: "Mobile-web redemptions · click for details",
-      icon: ArrowDownCircle,
-      color: "#F59E0B",
-      onClick: () => setLocation("/analytics/redemptions"),
-    },
-    {
-      label: "New Customers",
-      value: fmtCount(summary?.newCustomers ?? 0),
-      sub: "All-time total · period filter not applied",
-      icon: UserPlus,
-      color: "#3B82F6",
-    },
-  ];
-
-  const PRESETS: { key: PeriodFilter; label: string }[] = [
+  const periodLabel = from === to ? formatDate(to) : `${formatDate(from)} – ${formatDate(to)}`;
+  const cutoffLabel = `${formatDate(shiftDate(from, -1))}, 1:00 PM – ${formatDate(to)}, 1:00 PM`;
+  const presets: { key: PeriodFilter; label: string }[] = [
     { key: "today", label: "Today" },
     { key: "yesterday", label: "Yesterday" },
     { key: "weekly", label: "Weekly" },
     { key: "monthly", label: "Monthly" },
-    { key: "customMonth", label: "Custom Month" },
-    { key: "customRange", label: "Custom Date Range" },
+    { key: "customMonth", label: "Month" },
+    { key: "customRange", label: "Range" },
   ];
+  const stationSummaries = (data?.stationSeries ?? []).map((station, index) => ({
+    station,
+    color: STATION_COLORS[index % STATION_COLORS.length],
+    totals: station.data.reduce((acc, point) => ({
+      totalSales: acc.totalSales + point.totalSales,
+      totalPointsIssued: acc.totalPointsIssued + point.totalPointsIssued,
+      totalPointsRedeemed: acc.totalPointsRedeemed + point.totalPointsRedeemed,
+      newCustomers: acc.newCustomers + point.newCustomers,
+    }), { totalSales: 0, totalPointsIssued: 0, totalPointsRedeemed: 0, newCustomers: 0 }),
+  }));
 
-  const periodLabel = from === to ? formatDate(to) : `${formatDate(from)} – ${formatDate(to)}`;
-  const cutoffLabel = `${formatDate(shiftDate(from, -1))}, 1:00 PM – ${formatDate(to)}, 1:00 PM`;
-
-  const selectPeriodFilter = (next: PeriodFilter) => {
-    setPeriodFilter(next);
-    setPeriodOffset(0);
+  const changeCalendarMonth = (amount: number) => {
+    const [year, month] = calendarMonth.split("-").map(Number);
+    const next = new Date(Date.UTC(year, month - 1 + amount, 1));
+    const value = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`;
+    if (value <= today.slice(0, 7)) setCalendarMonth(value);
   };
+  const exportExcel = () => {
+    const rows = calendarRows.map(day => ({
+      Date: phDateLabel(day.date),
+      "Premium Points Earned": day.premium,
+      "Unleaded Points Earned": day.unleaded,
+      "Diesel Points Earned": day.diesel,
+      "Points Redeemed": day.pointsRedeemed,
+      "Daily Total Points": day.total,
+    }));
+    const worksheet = XLSX.utils.json_to_sheet(rows);
+    const workbook = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(workbook, worksheet, "Monthly Points");
+    XLSX.writeFile(workbook, `r1-monthly-points-${calendarMonth}.xlsx`);
+  };
+  const metrics = [
+    { label: "Total liters sold", value: fmtLiters(summary?.totalSales ?? 0), detail: "Unleaded · Diesel · Premium", icon: Droplets, tone: "#3088a2" },
+    { label: "Points earned", value: fmtPts(summary?.totalPointsEarned ?? 0), detail: "Total earned · redemptions not deducted", icon: Coins, tone: "#328f79" },
+    { label: "Points redeemed", value: fmtPts(summary?.totalPointsRedeemed ?? 0), detail: "Mobile-web redemptions · view details", icon: ArrowDownCircle, tone: "#c18a3e", onClick: () => setLocation("/analytics/redemptions") },
+    { label: "New customers", value: fmtCount(summary?.newCustomers ?? 0), detail: "All-time total · period filter not applied", icon: UserPlus, tone: "#5b78a8" },
+  ];
 
   return (
     <Layout>
-      <div className="flex flex-col gap-6">
-        {/* Header */}
-        <div>
-          <h1 className="text-3xl font-bold text-foreground">Analytics</h1>
-          <p className="text-muted-foreground mt-1">Sales & loyalty performance across all stations</p>
-        </div>
+      <div className="analytics-page">
+        <style>{`
+          .analytics-page{--ink:#243743;--sub:#6d7e87;--line:#dce5e9;--panel:#f8fbfc;--wash:#edf3f5;--accent:#287e79;color:var(--ink);display:flex;flex-direction:column;gap:14px;padding-bottom:22px}
+          .analytics-page *{box-sizing:border-box}
+          .analytics-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding:1px 2px 4px}
+          .analytics-heading h1{font-size:22px;line-height:1.1;letter-spacing:-.035em;font-weight:760;color:#263945}
+          .analytics-heading p{font-size:11px;color:var(--sub);margin-top:4px}
+          .live-indicator{font-size:9px;font-weight:700;letter-spacing:.09em;text-transform:uppercase;color:#318675;display:flex;align-items:center;gap:6px;white-space:nowrap}
+          .live-indicator i{width:6px;height:6px;border-radius:50%;background:#48aa8c}
+          .analytics-panel{background:linear-gradient(150deg,#fbfdfe,#f2f7f8);border:1px solid #dfe8eb;border-radius:17px;box-shadow:0 5px 14px rgba(46,70,80,.075),0 1px 3px rgba(46,70,80,.055)}
+          .analytics-filters{padding:12px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+          .filter-field{display:flex;flex-direction:column;gap:5px;min-width:0}
+          .filter-label,.metric-label,.station-eyebrow{font-size:8px;line-height:1.25;font-weight:800;text-transform:uppercase;letter-spacing:.1em;color:#73838b}
+          .filter-control{height:35px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;border:1px solid #dce6e9;background:#f9fcfd;border-radius:11px;padding:0 10px;color:#344a55;font-size:11px;font-weight:650;box-shadow:0 2px 5px rgba(52,75,85,.06)}
+          .filter-control:hover{border-color:#bacdd1}
+          .filter-control:focus-visible,.analytics-page button:focus-visible,.analytics-page input:focus-visible,.analytics-page select:focus-visible{outline:2px solid #4b9b91;outline-offset:2px}
+          .period-switch{height:35px;display:flex;align-items:center;gap:2px;padding:3px;background:#e8eff1;border-radius:11px;overflow:auto}
+          .period-switch button{height:29px;flex:1;white-space:nowrap;padding:0 8px;border-radius:8px;font-size:9px;font-weight:700;color:#718087}
+          .period-switch button.is-active{color:#246e6c;background:#fbfdfd;box-shadow:0 1px 4px #607b851b}
+          .filter-extra{grid-column:1/-1}
+          .filter-extra input{height:35px;border:1px solid #dce6e9;background:#f9fcfd;border-radius:10px;padding:0 9px;font-size:11px;color:#334751}
+          .date-browse{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;border-top:1px solid #e4ecee;padding-top:8px}
+          .date-browse-label{font-size:8px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:#839098}
+          .date-browse-controls{display:flex;align-items:center;gap:9px}
+          .icon-control{height:29px;width:29px;border:1px solid #dce6e9;background:#f9fcfd;border-radius:9px;display:grid;place-items:center;color:#60737d}
+          .icon-control:disabled{opacity:.35}
+          .date-browse-text{text-align:center;min-width:130px;font-size:10px;font-weight:750;color:#344a55}
+          .date-browse-text small{display:block;font-size:8px;font-weight:500;color:#829098;margin-top:2px}
+          .analytics-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+          .analytics-metric{position:relative;min-width:0;display:flex;align-items:flex-start;gap:9px;text-align:left;padding:11px 9px;border-radius:15px;border:1px solid #dfe8eb;background:linear-gradient(145deg,#fbfdfe,#f2f7f8);box-shadow:0 4px 12px rgba(46,70,80,.075)}
+          .analytics-metric-action{cursor:pointer}
+          .analytics-metric-action:hover{border-color:#b9d0d2}
+          .analytics-metric:disabled{opacity:1}
+          .metric-icon{height:30px;width:30px;flex:0 0 30px;border-radius:10px;background:#e9f0f2;display:grid;place-items:center}
+          .metric-copy{min-width:0;display:flex;flex-direction:column;gap:3px}
+          .metric-label{font-size:7px;letter-spacing:.08em}
+          .metric-value{font-size:16px;line-height:1.1;letter-spacing:-.025em;color:#263b46;overflow:hidden;text-overflow:ellipsis}
+          .metric-detail{font-size:8px;line-height:1.3;color:#7a8990}
+          .metric-chevron{position:absolute;right:7px;top:10px;color:#98a8ac}
+          .section-panel{padding:14px 13px}
+          .section-head{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+          .section-title{font-size:14px;font-weight:750;letter-spacing:-.02em;color:#2b404a}
+          .section-subtitle{font-size:9px;line-height:1.5;color:#798991;margin-top:3px}
+          .section-title-row{display:flex;align-items:center;gap:7px}
+          .section-title-row svg{color:#438e87}
+          .trend-topline{display:flex;justify-content:space-between;align-items:center;margin:10px 2px 0}
+          .trend-legend{font-size:9px;font-weight:650;color:#50897d;display:flex;align-items:center;gap:6px}
+          .trend-legend i{width:7px;height:7px;background:#3a9a80;border-radius:50%}
+          .trend-total{font:700 10px ui-monospace,SFMono-Regular,Menlo,monospace;color:#388a78}
+          .trend-total small{font:500 8px ui-sans-serif,system-ui;color:#7b8a8f}
+          .trend-frame{min-height:135px;margin-top:4px}
+          .trend-svg{display:block;width:100%;height:135px;overflow:visible}
+          .trend-axis-label{font:8px ui-sans-serif,system-ui;fill:#75858c}
+          .trend-empty{height:140px;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:8px;color:#788990;font-size:10px}
+          .trend-empty-mark{width:35px;height:35px;border-radius:12px;background:#eaf1f1;color:#579384;display:grid;place-items:center}
+          .trend-note{font-size:8px;color:#829198;padding-top:1px}
+          .station-summary-grid{display:grid;grid-template-columns:1fr;gap:9px}
+          .station-card{min-width:0;padding:11px 12px;border:1px solid #dfe8eb;border-radius:15px;background:linear-gradient(145deg,#fbfdfe,#f3f7f8);box-shadow:0 3px 10px rgba(46,70,80,.055)}
+          .station-head{display:flex;align-items:center;gap:8px;margin-bottom:9px}
+          .station-mark{width:4px;height:25px;border-radius:5px;flex:none}
+          .station-name{font-size:10px;font-weight:750;color:#344a55;line-height:1.2}
+          .station-period{font-size:8px;color:#8b989d;margin-top:2px}
+          .station-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+          .station-stat{padding:7px 8px;background:#edf3f5;border:1px solid #e2eaec;border-radius:10px;min-width:0}
+          .station-stat span{display:block;font-size:7px;color:#7c8c92;font-weight:650}
+          .station-stat strong{display:block;font-size:10px;color:#344b55;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+          .calendar-panel{padding:14px 12px}
+          .calendar-tools{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+          .calendar-tools .filter-field:first-child{grid-column:1/-1}
+          .calendar-month-control{display:flex;align-items:center;gap:4px}
+          .calendar-month-control input{width:100%;min-width:0;height:34px;border:1px solid #dce6e9;background:#f9fcfd;border-radius:10px;padding:0 7px;font-size:10px;font-weight:650;color:#344a55}
+          .calendar-tools .icon-control{width:30px;height:34px}
+          .export-button{height:34px;width:100%;display:flex;align-items:center;justify-content:center;gap:6px;border:1px solid #d5e3e4;background:#e9f2f1;color:#367b74;border-radius:10px;font-size:9px;font-weight:750}
+          .export-button:hover{background:#dfecea}
+          .export-button:disabled{cursor:not-allowed;opacity:.5}
+          .calendar-status{padding:18px 12px;color:#74858c;font-size:10px;text-align:center}
+          .calendar-error{color:#ad4b4b}
+          .calendar-mobile-list{display:flex;flex-direction:column;gap:7px}
+          .calendar-day-card{border:1px solid #e0e8eb;background:#f8fbfc;border-radius:12px;overflow:hidden}
+          .calendar-day-head{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 9px;border-bottom:1px solid #e8eef0}
+          .calendar-day-date{font-size:9px;font-weight:750;color:#425660}
+          .calendar-day-total{border:0;background:transparent;color:#2e827a;font:750 10px ui-monospace,SFMono-Regular,Menlo,monospace;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px}
+          .calendar-day-fuels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px 4px;padding:7px 8px}
+          .calendar-fuel{min-width:0}
+          .calendar-fuel span{display:block;font-size:7px;color:#839197}
+          .calendar-fuel strong{display:block;font:650 9px ui-monospace,SFMono-Regular,Menlo,monospace;color:#53656e;margin-top:2px;white-space:nowrap}
+          .calendar-table-wrap{display:none;max-height:480px;overflow:auto;border:1px solid #e1e9eb;border-radius:12px}
+          .calendar-table{width:100%;border-collapse:collapse;min-width:640px;text-align:left}
+          .calendar-table thead{position:sticky;top:0;background:#f0f5f6;z-index:1}
+          .calendar-table th{padding:8px 9px;font-size:8px;text-transform:uppercase;letter-spacing:.08em;color:#75858c;font-weight:800;border-bottom:1px solid #dce6e9;white-space:nowrap}
+          .calendar-table td{padding:7px 9px;border-bottom:1px solid #e8eef0;font-size:9px;color:#53656e}
+          .calendar-table tbody tr:last-child td{border-bottom:0}
+          .calendar-table tfoot{position:sticky;bottom:0;background:#eaf2f1}
+          .calendar-table tfoot th,.calendar-table tfoot td{font-weight:800;color:#344b55;border-top:2px solid #c9dfda}
+          .calendar-table tbody tr:hover{background:#f3f8f8}
+          .calendar-table td:first-child{white-space:nowrap;font-weight:650;color:#465a64}
+          .daily-total-button{border:0;background:transparent;color:#2e827a;font:750 9px ui-monospace,SFMono-Regular,Menlo,monospace;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:3px;padding:3px}
+          .dialog-description{font-size:10px;line-height:1.5;color:#74848b}
+          .history-summary{margin:10px 0;padding:9px 10px;background:#edf5f3;border:1px solid #dbe9e5;border-radius:10px;font-size:10px;font-weight:700;color:#435b5d}
+          .history-summary strong{font:750 11px ui-monospace,SFMono-Regular,Menlo,monospace;color:#31806e}
+          .history-table-wrap{overflow:auto;border:1px solid #e1e9eb;border-radius:11px}
+          .history-table{width:100%;min-width:720px;border-collapse:collapse;text-align:left}
+          .history-table th{position:sticky;top:0;background:#f0f5f6;padding:8px 9px;font-size:8px;text-transform:uppercase;letter-spacing:.07em;color:#75858c;white-space:nowrap}
+          .history-table td{padding:8px 9px;border-top:1px solid #e7edef;font-size:9px;color:#53656e}
+          .history-table tr.voided-row{background:#e9edef;color:#89969b}
+          .history-table tr.voided-row td{color:#89969b}
+          .history-table tr.voided-row td.points-cell{text-decoration:line-through}
+          .history-error{display:flex;justify-content:center;align-items:center;gap:8px;padding:25px;color:#9d4e4e;font-size:10px}
+          .retry-button{border:1px solid #d6e1e3;background:#f5f9fa;border-radius:8px;padding:5px 8px;color:#47756f;font-weight:700}
+          @media(min-width:640px){
+            .analytics-page{gap:17px}
+            .analytics-heading h1{font-size:26px}
+            .analytics-heading p{font-size:12px}
+            .analytics-filters{grid-template-columns:minmax(180px,.85fr) minmax(320px,1.7fr) auto;align-items:end;padding:13px 15px}
+            .filter-extra{grid-column:auto}
+            .date-browse{grid-column:auto;border-top:0;padding-top:0;justify-content:flex-end;gap:12px}
+            .date-browse-label{display:none}
+            .analytics-metrics{gap:12px}
+            .analytics-metric{padding:13px;gap:11px}
+            .metric-icon{width:34px;height:34px;flex-basis:34px}
+            .metric-value{font-size:19px}
+            .metric-label{font-size:8px}
+            .metric-detail{font-size:9px}
+            .section-panel{padding:16px}
+            .calendar-panel{padding:16px}
+            .calendar-tools{display:flex;align-items:flex-end;justify-content:flex-end}
+            .calendar-tools .filter-field:first-child{grid-column:auto}
+            .calendar-mobile-list{display:none}
+            .calendar-table-wrap{display:block}
+            .station-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+            .station-card{padding:13px}
+          }
+          @media(min-width:1024px){
+            .analytics-page{gap:18px}
+            .analytics-filters{grid-template-columns:minmax(190px,.75fr) minmax(410px,1.65fr) auto}
+            .analytics-metrics{grid-template-columns:repeat(4,minmax(0,1fr))}
+            .station-summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
+            .calendar-tools{margin-top:-2px}
+          }
+        `}</style>
 
-        {/* ── Filters ──────────────────────────────────────────────────── */}
-        <div className="neumorphic p-5 flex flex-wrap gap-4 items-end" style={{ transform: 'none' }}>
-          {/* Station dropdown */}
-          <div className="flex flex-col gap-1.5">
-            <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Station</label>
-            <div className="relative">
-              <button
-                ref={stationTriggerRef}
-                onClick={openStationDropdown}
-                className={`flex items-center gap-2 h-11 px-4 rounded-2xl text-sm font-semibold min-w-[180px] justify-between transition-all ${
-                  selectedStationId !== undefined
-                    ? "bg-primary text-white shadow-md"
-                    : "neumorphic text-foreground"
-                }`}
-              >
-                <span>{selectedStation ? selectedStation.name : "All Stations"}</span>
-                <ChevronDown className={`w-4 h-4 transition-transform ${stationDropOpen ? "rotate-180" : ""} ${selectedStationId !== undefined ? "text-white/70" : "text-muted-foreground"}`} />
-              </button>
-
-              {/* Portal dropdown — renders on document.body to escape all stacking contexts */}
-              {stationDropOpen && createPortal(
-                <div
-                  ref={stationMenuRef}
-                  style={{
-                    position: "absolute",
-                    top: dropdownPos.top,
-                    left: dropdownPos.left,
-                    minWidth: dropdownPos.width,
-                    zIndex: 9999,
-                  }}
-                  className="bg-background border border-border/40 rounded-2xl shadow-2xl"
-                >
-                  <div className="max-h-72 overflow-y-auto py-1.5 rounded-2xl">
-                    {!scoped && (
-                      <button
-                        onClick={() => { setSelectedStationId(undefined); setStationDropOpen(false); }}
-                        className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 mx-1.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
-                          selectedStationId === undefined
-                            ? "bg-primary text-white"
-                            : "text-foreground hover:bg-muted"
-                        }`}
-                        style={{ width: "calc(100% - 12px)" }}
-                      >
-                        <span>All Stations</span>
-                        {selectedStationId === undefined && <Check className="w-4 h-4 shrink-0" />}
-                      </button>
-                    )}
-
-                    {!scoped && stationList.length > 0 && (
-                      <div className="my-1.5 mx-4 border-t border-border/40" />
-                    )}
-
-                    {stationList.length > 0
-                      ? stationList.map(st => (
-                          <button
-                            key={st.id}
-                            onClick={() => { setSelectedStationId(st.id); setStationDropOpen(false); }}
-                            className={`w-full flex items-center justify-between gap-3 px-4 py-2.5 mx-1.5 rounded-xl text-sm font-semibold transition-colors whitespace-nowrap ${
-                              selectedStationId === st.id
-                                ? "bg-primary text-white"
-                                : "text-foreground hover:bg-muted"
-                            }`}
-                            style={{ width: "calc(100% - 12px)" }}
-                          >
-                            <span>{st.name}</span>
-                            {selectedStationId === st.id && <Check className="w-4 h-4 shrink-0" />}
-                          </button>
-                        ))
-                      : (
-                          <p className="px-5 py-3 text-sm text-muted-foreground italic">No stations found</p>
-                        )
-                    }
-                  </div>
-                </div>,
-                document.body
-              )}
-            </div>
+        <header className="analytics-heading">
+          <div>
+            <h1>Analytics</h1>
+            <p>Sales &amp; loyalty activity across your stations</p>
           </div>
+          <span className="live-indicator"><i />Live activity</span>
+        </header>
 
-          {/* Time presets */}
-          <div className="flex flex-col gap-1 sm:gap-1.5">
-            <label className="text-[10px] sm:text-xs font-bold text-muted-foreground uppercase tracking-wider">Period</label>
-            <div className="flex gap-0.5 sm:gap-1 neumorphic-inset rounded-xl sm:rounded-2xl p-0.5 sm:p-1">
-              {PRESETS.map(p => (
-                <button
-                  key={p.key}
-                  onClick={() => selectPeriodFilter(p.key)}
-                  className={`px-1.5 py-1 sm:px-3 sm:py-2 rounded-lg sm:rounded-xl text-[10px] sm:text-xs font-bold transition-all ${
-                    periodFilter === p.key
-                      ? "bg-primary text-white shadow-sm"
-                      : "text-muted-foreground hover:text-foreground"
-                  }`}
-                >{p.label}</button>
-              ))}
-            </div>
-          </div>
-
-          {periodFilter === "customMonth" && (
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Month</label>
-              <input
-                type="month"
-                value={customMonth}
-                onChange={event => { setCustomMonth(event.target.value); setPeriodOffset(0); }}
-                className="h-11 px-3 rounded-2xl neumorphic-inset border-none bg-background text-sm font-semibold text-foreground"
-              />
-            </div>
-          )}
-
-          {/* Custom date range */}
-          {periodFilter === "customRange" && (
-            <div className="flex flex-col gap-1.5">
-              <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Date Range</label>
-              <div className="flex items-center gap-2">
-                <input
-                  type="date"
-                  value={customFrom}
-                  onChange={e => { setCustomFrom(e.target.value); setPeriodOffset(0); }}
-                  className="h-11 px-3 rounded-2xl neumorphic-inset border-none bg-background text-sm font-semibold text-foreground"
-                />
-                <span className="text-muted-foreground text-sm font-bold">→</span>
-                <input
-                  type="date"
-                  value={customTo}
-                  onChange={e => { setCustomTo(e.target.value); setPeriodOffset(0); }}
-                  className="h-11 px-3 rounded-2xl neumorphic-inset border-none bg-background text-sm font-semibold text-foreground"
-                />
-              </div>
-            </div>
-          )}
-
-          <div className="ml-auto flex flex-col gap-1.5">
-            <label className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Browse Periods</label>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setPeriodOffset(offset => offset - 1)}
-                className="h-11 w-11 neumorphic rounded-2xl flex items-center justify-center text-foreground hover:text-primary"
-                aria-label="Previous period"
-                title="Previous period"
-              >
-                <ChevronLeft className="h-5 w-5" />
-              </button>
-              <div className="min-w-[190px] text-center">
-                <p className="text-sm font-black text-foreground">{periodLabel}</p>
-                <p className="text-[10px] font-semibold text-muted-foreground">1 PM business-day cutoff</p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPeriodOffset(offset => Math.min(0, offset + 1))}
-                disabled={periodOffset >= 0}
-                className="h-11 w-11 neumorphic rounded-2xl flex items-center justify-center text-foreground hover:text-primary disabled:cursor-not-allowed disabled:opacity-35"
-                aria-label="Next period"
-                title="Next period"
-              >
-                <ChevronRight className="h-5 w-5" />
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* ── Summary Cards ─────────────────────────────────────────────── */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-          {summaryCards.map(card => (
-            <SummaryCard key={card.label} {...card} />
-          ))}
-        </div>
-
-        {/* ── Main Chart ────────────────────────────────────────────────── */}
-        <div className="neumorphic p-6 rounded-3xl">
-          <div className="flex items-center justify-between mb-6">
-            <div>
-              <h2 className="font-bold text-xl text-foreground">Performance Over Time</h2>
-              <p className="text-xs text-muted-foreground mt-0.5">
-                {periodLabel} · {cutoffLabel}
-              </p>
-            </div>
-            {/* Legend toggles */}
-            <div className="flex flex-wrap gap-2 justify-end">
-              {[
-                { key: "totalSales", label: "Liters Sold", color: "#06B6D4" },
-                { key: "totalPointsIssued", label: "Net Points", color: "#10B981" },
-                { key: "totalPointsRedeemed", label: "Pts Redeemed", color: "#F59E0B" },
-              ].map(s => (
-                <button
-                  key={s.key}
-                  onClick={() => toggleSeries(s.key)}
-                  className={`flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-semibold transition-all ${
-                    hiddenSeries[s.key] ? "opacity-40" : "opacity-100"
-                  }`}
-                >
-                  <span className="w-3 h-3 rounded-sm" style={{ background: s.color }} />
-                  {s.label}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {isLoading ? (
-            <div className="h-80 flex items-center justify-center">
-              <div className="w-8 h-8 border-4 border-primary border-t-transparent rounded-full animate-spin" />
-            </div>
-          ) : (
-            <>
-              <TradingPerformanceChart
-                key={Object.entries(hiddenSeries).filter(([, isHidden]) => isHidden).map(([key]) => key).sort().join("|")}
-                data={chartData}
-                hiddenSeries={hiddenSeries}
-                stationNames={Object.fromEntries(
-                  (data?.stationSeries ?? []).map(st => [String(st.stationId), st.stationName]),
-                )}
-                stationColors={Object.fromEntries(
-                  (data?.stationSeries ?? []).map((st, index) => [String(st.stationId), STATION_COLORS[index % STATION_COLORS.length]]),
-                )}
-              />
-            </>
-          )}
-        </div>
-
-        {/* ── Per-station breakdown (All Stations mode) ─────────────────── */}
-        {!selectedStationId && (data?.stationSeries ?? []).length > 0 && (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-            {(data?.stationSeries ?? []).map((st, idx) => {
-              const color = STATION_COLORS[idx % STATION_COLORS.length];
-              const stSummary = st.data.reduce(
-                (acc, pt) => ({
-                  totalSales: acc.totalSales + pt.totalSales,
-                  totalPointsIssued: acc.totalPointsIssued + pt.totalPointsIssued,
-                  totalPointsRedeemed: acc.totalPointsRedeemed + pt.totalPointsRedeemed,
-                  newCustomers: acc.newCustomers + pt.newCustomers,
-                }),
-                { totalSales: 0, totalPointsIssued: 0, totalPointsRedeemed: 0, newCustomers: 0 }
-              );
-              return (
-                <div key={st.stationId} className="neumorphic p-5 rounded-3xl">
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="w-3 h-10 rounded-full" style={{ background: color }} />
-                    <div>
-                      <p className="font-bold text-sm text-foreground leading-tight">{st.stationName}</p>
-                      <p className="text-xs text-muted-foreground">{periodLabel}</p>
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="neumorphic-inset rounded-xl p-3">
-                      <p className="text-xs text-muted-foreground font-semibold">Liters Sold</p>
-                      <p className="text-base font-black" style={{ color }}>{fmtLiters(stSummary.totalSales)}</p>
-                    </div>
-                    <div className="neumorphic-inset rounded-xl p-3">
-                      <p className="text-xs text-muted-foreground font-semibold">Net Points</p>
-                      <p className="text-base font-black text-emerald-600">{fmtPts(stSummary.totalPointsIssued)}</p>
-                    </div>
-                    <div className="neumorphic-inset rounded-xl p-3">
-                      <p className="text-xs text-muted-foreground font-semibold">Pts Redeemed</p>
-                      <p className="text-base font-black text-amber-600">{fmtPts(stSummary.totalPointsRedeemed)}</p>
-                    </div>
-                    <div className="neumorphic-inset rounded-xl p-3">
-                      <p className="text-xs text-muted-foreground font-semibold">New Customers (All Time)</p>
-                      <p className="text-base font-black text-blue-600">{fmtCount(stSummary.newCustomers)}</p>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-
-        {/* ── Monthly points calendar ───────────────────────────────────── */}
-        <section className="neumorphic p-5 rounded-3xl">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <div className="flex items-center gap-2">
-                <CalendarDays className="h-5 w-5 text-primary" />
-                <h2 className="font-bold text-lg text-foreground">Monthly Points Calendar</h2>
-              </div>
-              <p className="mt-1 text-xs text-muted-foreground">
-                Earned points grouped by Philippine calendar date. Voided transactions are excluded.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-end gap-3">
-              <label className="flex flex-col gap-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                Station
-                <select
-                  value={calendarStationFilter ?? ""}
-                  onChange={event => setCalendarStationId(event.target.value ? Number(event.target.value) : undefined)}
-                  className="h-10 min-w-40 rounded-xl neumorphic-inset border-none bg-background px-3 text-sm font-semibold text-foreground"
-                >
-                  {!scoped && <option value="">All Stations</option>}
-                  {stationList.map(station => <option key={station.id} value={station.id}>{station.name}</option>)}
-                </select>
-              </label>
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="neumorphic flex h-10 w-10 items-center justify-center rounded-xl text-foreground hover:text-primary"
-                  aria-label="Previous month"
-                  onClick={() => {
-                    const [year, month] = calendarMonth.split("-").map(Number);
-                    const previous = new Date(Date.UTC(year, month - 2, 1));
-                    setCalendarMonth(`${previous.getUTCFullYear()}-${String(previous.getUTCMonth() + 1).padStart(2, "0")}`);
-                  }}
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <label className="sr-only" htmlFor="monthly-points-month">Month and year</label>
-                <input
-                  id="monthly-points-month"
-                  type="month"
-                  value={calendarMonth}
-                  onChange={event => event.target.value && setCalendarMonth(event.target.value)}
-                  className="h-10 rounded-xl neumorphic-inset border-none bg-background px-3 text-sm font-semibold text-foreground"
-                />
-                <button
-                  type="button"
-                  disabled={calendarMonth >= today.slice(0, 7)}
-                  className="neumorphic flex h-10 w-10 items-center justify-center rounded-xl text-foreground hover:text-primary disabled:cursor-not-allowed disabled:opacity-40"
-                  aria-label="Next month"
-                  onClick={() => {
-                    const [year, month] = calendarMonth.split("-").map(Number);
-                    const next = new Date(Date.UTC(year, month, 1));
-                    const nextMonth = `${next.getUTCFullYear()}-${String(next.getUTCMonth() + 1).padStart(2, "0")}`;
-                    if (nextMonth <= today.slice(0, 7)) setCalendarMonth(nextMonth);
-                  }}
-                >
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  const rows = calendarRows.map(day => ({
-                    Date: phDateLabel(day.date),
-                    "Premium Points Earned": day.premium,
-                    "Unleaded Points Earned": day.unleaded,
-                    "Diesel Points Earned": day.diesel,
-                    "Daily Total Points": day.total,
-                  }));
-                  const worksheet = XLSX.utils.json_to_sheet(rows);
-                  const workbook = XLSX.utils.book_new();
-                  XLSX.utils.book_append_sheet(workbook, worksheet, "Monthly Points");
-                  XLSX.writeFile(workbook, `r1-monthly-points-${calendarMonth}.xlsx`);
-                }}
-                className="neumorphic inline-flex h-10 items-center gap-2 rounded-xl px-3 text-sm font-semibold text-foreground hover:text-primary"
-              >
-                <FileDown className="h-4 w-4" /> Export to Excel
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-4 overflow-auto rounded-2xl border border-border/50">
-            {calendarQuery.isLoading ? (
-              <div className="p-8 text-center text-sm text-muted-foreground">Loading monthly totals…</div>
-            ) : calendarQuery.isError ? (
-              <div className="p-8 text-center text-sm text-destructive">Could not load monthly points. Please refresh and try again.</div>
-            ) : (
-              <table className="w-full min-w-[660px] text-left">
-                <thead className="sticky top-0 z-10 bg-background">
-                  <tr className="border-b border-border/60">
-                    {["Date", "Premium Points Earned", "Unleaded Points Earned", "Diesel Points Earned", "Daily Total Points"].map(label => (
-                      <th key={label} className="px-3 py-3 text-xs font-bold uppercase tracking-wider text-muted-foreground">{label}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {calendarRows.map(day => (
-                    <tr key={day.date} className="border-b border-border/30 last:border-0 hover:bg-background/50">
-                      <td className="whitespace-nowrap px-3 py-2.5 text-sm font-semibold text-foreground">{phDateLabel(day.date)}</td>
-                      <td className="px-3 py-2.5 text-sm text-foreground">{fmtPts(day.premium)}</td>
-                      <td className="px-3 py-2.5 text-sm text-foreground">{fmtPts(day.unleaded)}</td>
-                      <td className="px-3 py-2.5 text-sm text-foreground">{fmtPts(day.diesel)}</td>
-                      <td className="px-3 py-2.5">
-                        <button
-                          type="button"
-                          onClick={() => setHistoryDate(day.date)}
-                          className="rounded-lg px-2 py-1 font-mono text-sm font-black text-primary underline decoration-dotted underline-offset-4 hover:bg-primary/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                          aria-label={`View transactions for ${phDateLabel(day.date)}, ${fmtPts(day.total)} points`}
-                        >
-                          {fmtPts(day.total)}
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+        <section className="analytics-panel analytics-filters" aria-label="Analytics filters">
+          <div className="filter-field">
+            <span className="filter-label">Station</span>
+            <button ref={stationTriggerRef} type="button" className="filter-control" onClick={openStationDropdown} data-testid="select-analytics-station">
+              <span className="truncate">{selectedStation?.name ?? "All Stations"}</span>
+              <ChevronDown size={14} className={stationDropOpen ? "rotate-180" : ""} />
+            </button>
+            {stationDropOpen && createPortal(
+              <div ref={stationMenuRef} style={{ position: "absolute", top: dropdownPos.top, left: dropdownPos.left, minWidth: dropdownPos.width, zIndex: 9999 }} className="rounded-xl border border-border bg-background p-1 shadow-xl">
+                {!scoped && <button type="button" onClick={() => { setSelectedStationId(undefined); setStationDropOpen(false); }} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-muted">All Stations{selectedStationId === undefined && <Check size={14} />}</button>}
+                {stationList.map(station => (
+                  <button key={station.id} type="button" onClick={() => { setSelectedStationId(station.id); setStationDropOpen(false); }} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-xs hover:bg-muted">
+                    {station.name}{selectedStationId === station.id && <Check size={14} />}
+                  </button>
+                ))}
+                {!stationList.length && <p className="px-3 py-2 text-xs text-muted-foreground">No stations available</p>}
+              </div>,
+              document.body,
             )}
+          </div>
+          <div className="filter-field">
+            <span className="filter-label">Period</span>
+            <div className="period-switch" role="group" aria-label="Choose analytics period">
+              {presets.map(preset => (
+                <button key={preset.key} type="button" className={periodFilter === preset.key ? "is-active" : ""} onClick={() => { setPeriodFilter(preset.key); setPeriodOffset(0); }} data-testid={`period-${preset.key}`}>{preset.label}</button>
+              ))}
+            </div>
+          </div>
+          {periodFilter === "customMonth" && (
+            <label className="filter-field filter-extra">
+              <span className="filter-label">Month</span>
+              <input type="month" value={customMonth} onChange={event => { setCustomMonth(event.target.value); setPeriodOffset(0); }} />
+            </label>
+          )}
+          {periodFilter === "customRange" && (
+            <div className="filter-field filter-extra">
+              <span className="filter-label">Date range</span>
+              <div className="flex items-center gap-1.5">
+                <input aria-label="Start date" type="date" value={customFrom} onChange={event => { setCustomFrom(event.target.value); setPeriodOffset(0); }} />
+                <span className="text-xs text-muted-foreground">to</span>
+                <input aria-label="End date" type="date" value={customTo} onChange={event => { setCustomTo(event.target.value); setPeriodOffset(0); }} />
+              </div>
+            </div>
+          )}
+          <div className="date-browse">
+            <span className="date-browse-label">Browse periods</span>
+            <div className="date-browse-controls">
+              <button type="button" className="icon-control" aria-label="Previous period" onClick={() => setPeriodOffset(offset => offset - 1)}><ChevronLeft size={15} /></button>
+              <span className="date-browse-text">{periodLabel}<small>1 PM business-day cutoff</small></span>
+              <button type="button" className="icon-control" aria-label="Next period" disabled={periodOffset >= 0} onClick={() => setPeriodOffset(offset => Math.min(0, offset + 1))}><ChevronRight size={15} /></button>
+            </div>
           </div>
         </section>
 
+        <section className="analytics-metrics" aria-label="Activity summary">
+          {metrics.map(metric => (
+            <Metric key={metric.label} label={metric.label} value={isLoading ? "—" : metric.value} detail={metric.detail} icon={metric.icon} tone={metric.tone} onClick={metric.onClick} />
+          ))}
+        </section>
+
+        {isError && (
+          <div className="analytics-panel flex items-center justify-between gap-3 px-4 py-3 text-xs text-rose-700" role="alert">
+            <span>Could not refresh analytics data. Your filters are unchanged.</span>
+            <button type="button" onClick={() => refetch()} className="retry-button">Retry</button>
+          </div>
+        )}
+
+        <section className="analytics-panel section-panel">
+          <div className="section-head">
+            <div>
+              <div className="section-title-row"><h2 className="section-title">All-station points given</h2></div>
+              <p className="section-subtitle">Gross points credited · redemptions not deducted</p>
+            </div>
+            <span className="hidden sm:block text-right text-[8px] leading-relaxed text-muted-foreground">{phMonthLabel(calendarMonth)}<br />Cumulative daily total</span>
+          </div>
+          {calendarQuery.isLoading ? (
+            <div className="trend-frame animate-pulse rounded-xl bg-muted/50" aria-label="Loading monthly trend" />
+          ) : calendarQuery.isError ? (
+            <div className="trend-empty">
+              <span>Monthly points trend is unavailable.</span>
+              <button type="button" className="retry-button" onClick={() => calendarQuery.refetch()}>Retry</button>
+            </div>
+          ) : (
+            <CumulativeTrend days={calendarRows} month={calendarMonth} />
+          )}
+          {calendarStationFilter !== undefined && <p className="trend-note">Trend reflects the selected station filter.</p>}
+        </section>
+
+        {!selectedStationId && stationSummaries.length > 0 && (
+          <section className="station-summary-grid" aria-label="Station summaries">
+            {stationSummaries.map(({ station, totals, color }) => (
+              <article className="station-card" key={station.stationId} data-testid={`station-summary-${station.stationId}`}>
+                <div className="station-head">
+                  <span className="station-mark" style={{ background: color }} />
+                  <div><h3 className="station-name">{station.stationName}</h3><p className="station-period">{periodLabel}</p></div>
+                </div>
+                <div className="station-metrics">
+                  <div className="station-stat"><span>Liters sold</span><strong>{fmtLiters(totals.totalSales)} L</strong></div>
+                  <div className="station-stat"><span>Net points</span><strong>{fmtPts(totals.totalPointsIssued)}</strong></div>
+                  <div className="station-stat"><span>Points redeemed</span><strong>{fmtPts(totals.totalPointsRedeemed)}</strong></div>
+                  <div className="station-stat"><span>New customers · all time</span><strong>{fmtCount(totals.newCustomers)}</strong></div>
+                </div>
+              </article>
+            ))}
+          </section>
+        )}
+
+        <section className="analytics-panel calendar-panel">
+          <div className="section-head">
+            <div>
+              <div className="section-title-row"><CalendarDays size={16} /><h2 className="section-title">Monthly points calendar</h2></div>
+              <p className="section-subtitle">Earned points by Philippine calendar date. Voided transactions are excluded.</p>
+            </div>
+          </div>
+          <div className="calendar-tools">
+            <label className="filter-field">
+              <span className="filter-label">Station</span>
+              <select className="filter-control" value={calendarStationFilter ?? ""} onChange={event => setCalendarStationId(event.target.value ? Number(event.target.value) : undefined)} data-testid="select-calendar-station">
+                {!scoped && <option value="">All Stations</option>}
+                {stationList.map(station => <option key={station.id} value={station.id}>{station.name}</option>)}
+              </select>
+            </label>
+            <div className="filter-field">
+              <span className="filter-label">Month &amp; year</span>
+              <div className="calendar-month-control">
+                <button type="button" className="icon-control" aria-label="Previous month" onClick={() => changeCalendarMonth(-1)}><ChevronLeft size={14} /></button>
+                <input aria-label="Month and year" type="month" value={calendarMonth} max={today.slice(0, 7)} onChange={event => event.target.value && setCalendarMonth(event.target.value)} />
+                <button type="button" className="icon-control" aria-label="Next month" disabled={calendarMonth >= today.slice(0, 7)} onClick={() => changeCalendarMonth(1)}><ChevronRight size={14} /></button>
+              </div>
+            </div>
+            <button type="button" className="export-button" disabled={calendarQuery.isLoading || calendarQuery.isError} onClick={exportExcel} data-testid="button-export-monthly-points"><FileDown size={14} />Export to Excel</button>
+          </div>
+
+          {calendarQuery.isLoading ? (
+            <div className="calendar-status animate-pulse">Loading monthly totals…</div>
+          ) : calendarQuery.isError ? (
+            <div className="calendar-status calendar-error">
+              <span>Could not load monthly points.</span>
+              <button type="button" className="retry-button" onClick={() => calendarQuery.refetch()}>Retry</button>
+            </div>
+          ) : (
+            <>
+              <div className="calendar-mobile-list mt-3">
+                {calendarRows.map(day => (
+                  <article className="calendar-day-card" key={day.date}>
+                    <div className="calendar-day-head">
+                      <span className="calendar-day-date">{phDateLabel(day.date)}</span>
+                      <button type="button" className="calendar-day-total" onClick={() => setHistoryDate(day.date)} aria-label={`View transactions for ${phDateLabel(day.date)}, ${fmtPts(day.total)} points`} data-testid={`daily-total-${day.date}`}>{fmtPts(day.total)} pts</button>
+                    </div>
+                    <div className="calendar-day-fuels">
+                      <div className="calendar-fuel"><span style={{ color: FUEL_COLORS.premium }}>Premium</span><strong>{fmtPts(day.premium)}</strong></div>
+                      <div className="calendar-fuel"><span style={{ color: FUEL_COLORS.unleaded }}>Unleaded</span><strong>{fmtPts(day.unleaded)}</strong></div>
+                      <div className="calendar-fuel"><span style={{ color: FUEL_COLORS.diesel }}>Diesel</span><strong>{fmtPts(day.diesel)}</strong></div>
+                      <div className="calendar-fuel"><span>Points redeemed</span><strong>{fmtPts(day.pointsRedeemed)}</strong></div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+              <div className="calendar-table-wrap mt-3">
+                <table className="calendar-table">
+                   <thead><tr><th>Date</th><th>Premium points earned</th><th>Unleaded points earned</th><th>Diesel points earned</th><th>Points redeemed</th><th className="text-right">Daily total points</th></tr></thead>
+                  <tbody>
+                    {calendarRows.map(day => (
+                      <tr key={day.date}>
+                        <td>{phDateLabel(day.date)}</td>
+                        <td>{fmtPts(day.premium)}</td>
+                        <td>{fmtPts(day.unleaded)}</td>
+                        <td>{fmtPts(day.diesel)}</td>
+                        <td>{fmtPts(day.pointsRedeemed)}</td>
+                        <td className="text-right"><button type="button" className="daily-total-button" onClick={() => setHistoryDate(day.date)} aria-label={`View transactions for ${phDateLabel(day.date)}, ${fmtPts(day.total)} points`} data-testid={`daily-total-${day.date}`}>{fmtPts(day.total)}</button></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                   <tfoot>
+                     <tr className="monthly-total-row">
+                       <th scope="row">Monthly total</th>
+                       <td>{fmtPts(calendarQuery.data?.monthlyTotals.premium ?? 0)}</td>
+                       <td>{fmtPts(calendarQuery.data?.monthlyTotals.unleaded ?? 0)}</td>
+                       <td>{fmtPts(calendarQuery.data?.monthlyTotals.diesel ?? 0)}</td>
+                       <td>{fmtPts(calendarQuery.data?.monthlyTotals.pointsRedeemed ?? 0)}</td>
+                       <td className="text-right">{fmtPts(calendarQuery.data?.monthlyTotals.monthlyTotalPoints ?? 0)}</td>
+                     </tr>
+                   </tfoot>
+                </table>
+              </div>
+            </>
+          )}
+        </section>
+
         <Dialog open={historyDate !== null} onOpenChange={open => { if (!open) setHistoryDate(null); }}>
-          <DialogContent className="neumorphic max-h-[90vh] max-w-5xl overflow-hidden border-none p-0">
-            <DialogHeader className="px-5 pt-5">
-              <DialogTitle>Transactions — {historyDate ? phDateLabel(historyDate) : ""}</DialogTitle>
-              <p className="text-sm text-muted-foreground">
-                Voided transactions remain visible in grey and are excluded from the active earned-points total.
-              </p>
+          <DialogContent className="max-h-[90dvh] max-w-5xl overflow-hidden border border-border/70 bg-card p-0">
+            <DialogHeader className="px-4 pt-4 sm:px-5 sm:pt-5">
+              <DialogTitle className="text-base">Transactions — {historyDate ? phDateLabel(historyDate) : ""}</DialogTitle>
+              <p className="dialog-description">Voided transactions remain visible in grey and are excluded from active earned points.</p>
             </DialogHeader>
-            <div className="max-h-[65vh] overflow-auto px-5 pb-5">
+            <div className="max-h-[68dvh] overflow-auto px-4 pb-4 sm:px-5 sm:pb-5">
               {historyQuery.isLoading ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">Loading transactions…</p>
+                <div className="space-y-2 py-6" aria-label="Loading transactions">
+                  {[0, 1, 2, 3].map(row => <div key={row} className="h-9 animate-pulse rounded-lg bg-muted/60" />)}
+                </div>
               ) : historyQuery.isError ? (
-                <p className="py-8 text-center text-sm text-destructive">Could not load this day’s transactions.</p>
+                <div className="history-error"><span>Could not load this day’s transactions.</span><button type="button" className="retry-button" onClick={() => historyQuery.refetch()}>Retry</button></div>
               ) : !historyQuery.data?.rows.length ? (
-                <p className="py-8 text-center text-sm text-muted-foreground">No transactions for this date.</p>
+                <div className="calendar-status">No transactions for this date.</div>
               ) : (
                 <>
-                  <div className="mb-3 rounded-xl neumorphic-inset p-3 text-sm font-bold text-foreground">
-                    Active earned points: <span className="font-mono text-emerald-700">{fmtPts(activeEarnedTotal)}</span>
+                  <div className="history-summary">Active earned points: <strong>{fmtPts(activeEarnedTotal)}</strong></div>
+                  <div className="history-table-wrap">
+                    <table className="history-table">
+                      <thead><tr>{["Activity", "Customer", "Fuel", "Station", "Points", "Staff", "Time"].map(label => <th key={label}>{label}</th>)}</tr></thead>
+                      <tbody>
+                        {historyQuery.data.rows.map(transaction => {
+                          const voided = Boolean(transaction.voidedAt);
+                          const earned = transaction.type === "earn";
+                          return (
+                            <tr key={transaction.id} className={voided ? "voided-row" : ""} data-testid={`transaction-row-${transaction.id}`}>
+                              <td className="whitespace-nowrap">{voided ? "Voided" : earned ? "Earned" : "Redeemed"}</td>
+                              <td><span className="font-semibold">{transaction.customerName || "Customer"}</span>{transaction.customerPhone && <span className="block text-[8px] opacity-75">{transaction.customerPhone}</span>}</td>
+                              <td className="capitalize">{transaction.fuelType ?? "—"}</td>
+                              <td>{transaction.stationName ?? `Station #${transaction.stationId}`}</td>
+                              <td className={`points-cell whitespace-nowrap font-mono font-bold ${voided ? "" : earned ? "text-emerald-700" : "text-amber-700"}`}>{earned ? "+" : "−"}{Math.abs(Number(transaction.pointsEarned) || 0).toFixed(3)}</td>
+                              <td>{transaction.staffName ?? "—"}</td>
+                              <td className="whitespace-nowrap">{new Date(transaction.createdAt).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })}</td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
                   </div>
-                  <table className="w-full min-w-[760px] text-left">
-                    <thead className="sticky top-0 bg-background">
-                      <tr className="border-b border-border/60">
-                        {["Activity", "Customer", "Fuel", "Station", "Points", "Staff", "Time"].map(label => (
-                          <th key={label} className="px-3 py-2.5 text-xs font-bold uppercase tracking-wider text-muted-foreground">{label}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {historyQuery.data.rows.map(transaction => {
-                        const voided = Boolean(transaction.voidedAt);
-                        const earned = transaction.type === "earn";
-                        return (
-                          <tr key={transaction.id} className={voided ? "border-b border-border/30 bg-muted/60 text-muted-foreground" : "border-b border-border/30"}>
-                            <td className="whitespace-nowrap px-3 py-2.5 text-sm">
-                              {voided ? "Voided" : earned ? "Earned" : "Redeemed"}
-                            </td>
-                            <td className="px-3 py-2.5 text-sm">
-                              <div className="font-semibold">{transaction.customerName || "Customer"}</div>
-                              {transaction.customerPhone && <div className="text-xs opacity-75">{transaction.customerPhone}</div>}
-                            </td>
-                            <td className="px-3 py-2.5 text-sm capitalize">{transaction.fuelType ?? "—"}</td>
-                            <td className="px-3 py-2.5 text-sm">{transaction.stationName ?? `Station #${transaction.stationId}`}</td>
-                            <td className={`whitespace-nowrap px-3 py-2.5 font-mono text-sm font-bold ${voided ? "text-muted-foreground line-through" : earned ? "text-emerald-700" : "text-amber-700"}`}>
-                              {earned ? "+" : "−"}{Math.abs(Number(transaction.pointsEarned) || 0).toFixed(3)}
-                            </td>
-                            <td className="px-3 py-2.5 text-sm">{transaction.staffName ?? "—"}</td>
-                            <td className="whitespace-nowrap px-3 py-2.5 text-sm">
-                              {new Date(transaction.createdAt).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })}
-                            </td>
-                          </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
                 </>
               )}
             </div>

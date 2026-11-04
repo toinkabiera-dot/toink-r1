@@ -255,6 +255,7 @@ router.get("/admin/analytics", async (req, res) => {
   return res.json({
     summary: {
       totalSales: Number(txnSum?.totalSales ?? 0),
+      totalPointsEarned: Number(txnSum?.totalPointsEarned ?? 0),
       totalPointsIssued: calculateNetPoints(
         Number(txnSum?.totalPointsEarned ?? 0),
         Number(txnSum?.allPointsRedeemed ?? 0),
@@ -612,7 +613,12 @@ router.get("/admin/analytics/monthly-points", requireAdminAuth, async (req, res)
     return res.status(403).json({ error: "Station access denied" });
   }
   if (!isMaster && allowedStations.length === 0) {
-    return res.json({ month, stationList: [], days: [] });
+    return res.json({
+      month,
+      stationList: [],
+      days: [],
+      monthlyTotals: { premium: 0, unleaded: 0, diesel: 0, pointsRedeemed: 0, monthlyTotalPoints: 0 },
+    });
   }
 
   const year = Number(match[1]);
@@ -623,7 +629,6 @@ router.get("/admin/analytics/monthly-points", requireAdminAuth, async (req, res)
   const conditions = [
     gte(transactionsTable.createdAt, start),
     lte(transactionsTable.createdAt, new Date(end.getTime() - 1)),
-    eq(transactionsTable.type, "earn"),
     isNull(transactionsTable.voidedAt),
   ];
   if (stationId !== undefined) conditions.push(eq(transactionsTable.stationId, stationId) as any);
@@ -632,11 +637,13 @@ router.get("/admin/analytics/monthly-points", requireAdminAuth, async (req, res)
   const [dailyRows, stationList] = await Promise.all([
     db.select({
       date: dayExpr,
-      fuelType: transactionsTable.fuelType,
-      points: sql<number>`COALESCE(SUM(${transactionsTable.pointsEarned}), 0)`,
+      premium: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'earn' AND ${transactionsTable.fuelType} = 'premium' THEN ${transactionsTable.pointsEarned} ELSE 0 END), 0)`,
+      unleaded: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'earn' AND ${transactionsTable.fuelType} = 'unleaded' THEN ${transactionsTable.pointsEarned} ELSE 0 END), 0)`,
+      diesel: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'earn' AND ${transactionsTable.fuelType} = 'diesel' THEN ${transactionsTable.pointsEarned} ELSE 0 END), 0)`,
+      pointsRedeemed: sql<number>`COALESCE(SUM(CASE WHEN ${transactionsTable.type} = 'redeem' THEN ABS(${transactionsTable.pointsEarned}) ELSE 0 END), 0)`,
     }).from(transactionsTable)
       .where(and(...conditions))
-      .groupBy(dayExpr, transactionsTable.fuelType)
+      .groupBy(dayExpr)
       .orderBy(dayExpr),
     db.select({ id: stationsTable.id, name: stationsTable.name })
       .from(stationsTable)
@@ -644,19 +651,29 @@ router.get("/admin/analytics/monthly-points", requireAdminAuth, async (req, res)
       .orderBy(asc(stationsTable.name)),
   ]);
 
-  const days = new Map<string, { premium: number; unleaded: number; diesel: number }>();
-  for (const row of dailyRows) {
-    const date = String(row.date).slice(0, 10);
-    if (!days.has(date)) days.set(date, { premium: 0, unleaded: 0, diesel: 0 });
-    const entry = days.get(date)!;
-    if (row.fuelType === "premium" || row.fuelType === "unleaded" || row.fuelType === "diesel") {
-      entry[row.fuelType] += Number(row.points) || 0;
-    }
-  }
+  const rowsByDate = new Map(dailyRows.map(row => [String(row.date).slice(0, 10), row]));
+  const daysInMonth = new Date(Date.UTC(year, monthNumber, 0)).getUTCDate();
+  const monthlyTotals = { premium: 0, unleaded: 0, diesel: 0, pointsRedeemed: 0, monthlyTotalPoints: 0 };
+  const days = Array.from({ length: daysInMonth }, (_, index) => {
+    const date = `${month}-${String(index + 1).padStart(2, "0")}`;
+    const row = rowsByDate.get(date);
+    const premium = Number(row?.premium) || 0;
+    const unleaded = Number(row?.unleaded) || 0;
+    const diesel = Number(row?.diesel) || 0;
+    const pointsRedeemed = Number(row?.pointsRedeemed) || 0;
+    const dailyTotalPoints = premium + unleaded + diesel;
+    monthlyTotals.premium += premium;
+    monthlyTotals.unleaded += unleaded;
+    monthlyTotals.diesel += diesel;
+    monthlyTotals.pointsRedeemed += pointsRedeemed;
+    monthlyTotals.monthlyTotalPoints += dailyTotalPoints;
+    return { date, premium, unleaded, diesel, pointsRedeemed, dailyTotalPoints, total: dailyTotalPoints };
+  });
   return res.json({
     month,
     stationList,
-    days: [...days.entries()].map(([date, points]) => ({ date, ...points, total: points.premium + points.unleaded + points.diesel })),
+    days,
+    monthlyTotals,
   });
 });
 
