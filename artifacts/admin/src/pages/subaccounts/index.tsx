@@ -545,7 +545,7 @@ export default function SubaccountsPage() {
                           <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">Stations visible</p>
                           <div className="flex flex-wrap gap-1.5">
                             {stationNames.length === 0 ? (
-                              <span className="text-xs text-muted-foreground">None assigned</span>
+                              <span className="text-xs text-muted-foreground">All stations</span>
                             ) : stationNames.map((n) => (
                               <span key={n} className="text-xs bg-primary/10 text-primary font-semibold px-2 py-0.5 rounded-full">{n}</span>
                             ))}

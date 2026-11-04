@@ -609,16 +609,8 @@ router.get("/admin/analytics/monthly-points", requireAdminAuth, async (req, res)
 
   const isMaster = req.admin?.accountType === "master";
   const allowedStations = req.admin?.allowedStations ?? [];
-  if (!isMaster && stationId !== undefined && !allowedStations.includes(stationId)) {
+  if (!isMaster && allowedStations.length > 0 && stationId !== undefined && !allowedStations.includes(stationId)) {
     return res.status(403).json({ error: "Station access denied" });
-  }
-  if (!isMaster && allowedStations.length === 0) {
-    return res.json({
-      month,
-      stationList: [],
-      days: [],
-      monthlyTotals: { premium: 0, unleaded: 0, diesel: 0, pointsRedeemed: 0, monthlyTotalPoints: 0 },
-    });
   }
 
   const year = Number(match[1]);
@@ -632,7 +624,7 @@ router.get("/admin/analytics/monthly-points", requireAdminAuth, async (req, res)
     isNull(transactionsTable.voidedAt),
   ];
   if (stationId !== undefined) conditions.push(eq(transactionsTable.stationId, stationId) as any);
-  else if (!isMaster) conditions.push(inArray(transactionsTable.stationId, allowedStations) as any);
+  else if (!isMaster && allowedStations.length > 0) conditions.push(inArray(transactionsTable.stationId, allowedStations) as any);
 
   const [dailyRows, stationList] = await Promise.all([
     db.select({
@@ -647,7 +639,7 @@ router.get("/admin/analytics/monthly-points", requireAdminAuth, async (req, res)
       .orderBy(dayExpr),
     db.select({ id: stationsTable.id, name: stationsTable.name })
       .from(stationsTable)
-      .where(!isMaster ? inArray(stationsTable.id, allowedStations) : undefined)
+      .where(!isMaster && allowedStations.length > 0 ? inArray(stationsTable.id, allowedStations) : undefined)
       .orderBy(asc(stationsTable.name)),
   ]);
 
@@ -702,17 +694,16 @@ router.get("/admin/analytics/monthly-points/day", requireAdminAuth, async (req, 
 
   const isMaster = req.admin?.accountType === "master";
   const allowedStations = req.admin?.allowedStations ?? [];
-  if (!isMaster && stationId !== undefined && !allowedStations.includes(stationId)) {
+  if (!isMaster && allowedStations.length > 0 && stationId !== undefined && !allowedStations.includes(stationId)) {
     return res.status(403).json({ error: "Station access denied" });
   }
-  if (!isMaster && allowedStations.length === 0) return res.json({ rows: [] });
 
   const conditions = [
     gte(transactionsTable.createdAt, start),
     lte(transactionsTable.createdAt, new Date(nextDay.getTime() - 1)),
   ];
   if (stationId !== undefined) conditions.push(eq(transactionsTable.stationId, stationId) as any);
-  else if (!isMaster) conditions.push(inArray(transactionsTable.stationId, allowedStations) as any);
+  else if (!isMaster && allowedStations.length > 0) conditions.push(inArray(transactionsTable.stationId, allowedStations) as any);
   const rows = await db.select({
     id: transactionsTable.id,
     type: transactionsTable.type,
@@ -808,10 +799,7 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
   const conditions = [eq(transactionsTable.customerId, customerId)];
   if (req.admin?.accountType !== "master") {
     const allowedStations = req.admin?.allowedStations ?? [];
-    if (allowedStations.length === 0) {
-      return res.json([]);
-    }
-    conditions.push(inArray(transactionsTable.stationId, allowedStations));
+    if (allowedStations.length > 0) conditions.push(inArray(transactionsTable.stationId, allowedStations));
   }
 
   const rows = await db
