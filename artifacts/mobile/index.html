@@ -31,20 +31,37 @@
   </head>
   <body>
     <div id="root"></div>
-    <script type="module" src="/src/main.tsx"></script>
-    <script>
+    <script type="module">
       if ('serviceWorker' in navigator) {
-        window.addEventListener('load', function () {
-          navigator.serviceWorker.register('/mobile/sw.js', { scope: '/mobile/' })
-            .then(function (reg) {
-              // Check for a new deploy on every app open
-              reg.update();
-            })
-            .catch(function (err) {
-              console.warn('SW registration failed:', err);
-            });
-        });
+        if (import.meta.env.DEV) {
+          window.addEventListener('load', async function () {
+            const registrations = await navigator.serviceWorker.getRegistrations();
+            await Promise.all(
+              registrations
+                .filter((registration) => registration.scope.startsWith(`${location.origin}/mobile/`))
+                .map((registration) => registration.unregister()),
+            );
+            const cacheNames = await caches.keys();
+            await Promise.all(
+              cacheNames
+                .filter((name) => name.startsWith('r1-loyalty-'))
+                .map((name) => caches.delete(name)),
+            );
+          });
+        } else {
+          window.addEventListener('load', function () {
+            navigator.serviceWorker.register('/mobile/sw.js', { scope: '/mobile/' })
+              .then(function (reg) {
+                // Check for a new deploy on every app open
+                reg.update();
+              })
+              .catch(function (err) {
+                console.warn('SW registration failed:', err);
+              });
+          });
+        }
       }
     </script>
+    <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
