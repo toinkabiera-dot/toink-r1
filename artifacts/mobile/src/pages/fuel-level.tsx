@@ -256,7 +256,7 @@ export default function FuelLevel() {
     if (!navigator.onLine) {
       enqueue(payload);
       setPendingSync(true);
-      toast({ title: 'Saved offline ✓', description: 'Will sync automatically when online.' });
+      toast({ title: 'Saved offline', description: 'Will sync automatically when online.' });
       return;
     }
 
@@ -267,7 +267,7 @@ export default function FuelLevel() {
         body: JSON.stringify(payload),
       });
       if (r.ok) {
-        toast({ title: 'Shift saved ✓', description: `${SHIFTS.find(s => s.id === shift)?.label} logged.` });
+        toast({ title: 'Shift saved', description: `${SHIFTS.find(s => s.id === shift)?.label} logged.` });
         // Reset sales only; keep beginning levels (ending becomes next beginning)
         setEntries(prev => {
           const next = { ...prev };
@@ -284,7 +284,7 @@ export default function FuelLevel() {
     } catch {
       enqueue(payload);
       setPendingSync(true);
-      toast({ title: 'Saved offline ✓', description: 'Connection issue — will sync when restored.' });
+      toast({ title: 'Saved offline', description: 'Connection issue — will sync when restored.' });
     }
     setSaving(false);
   };
@@ -375,7 +375,7 @@ export default function FuelLevel() {
         body: JSON.stringify(payload),
       });
       if (r.ok) {
-        toast({ title: 'Shift updated ✓' });
+        toast({ title: 'Shift updated' });
         setEditingKey(null);
         setEditDraft(null);
         // Refresh history
@@ -523,7 +523,7 @@ export default function FuelLevel() {
                       : v > 0 ? 'bg-blue-50 text-blue-700'
                       : 'bg-red-50 text-red-700'}`}>
                       <span className="text-xs font-bold uppercase tracking-wider">
-                        {Math.abs(v) <= 0.01 ? '✓ Balanced' : v > 0 ? 'Overage' : 'Shortage'}
+                        {Math.abs(v) <= 0.01 ? 'Balanced' : v > 0 ? 'Overage' : 'Shortage'}
                       </span>
                       {Math.abs(v) > 0.01 && (
                         <span className="font-black text-base">{v > 0 ? '+' : ''}{v.toFixed(2)}L</span>

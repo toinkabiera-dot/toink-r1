@@ -192,7 +192,7 @@ export default function RedeemPoints() {
       setSmsStep('done');
       sessionStorage.removeItem(SS_KEY(customerId));
       if (timerRef.current) clearInterval(timerRef.current);
-      toast({ title: '✅ Verification Successful', description: `Points redeemed. New balance: ${result.newBalance} points.` });
+      toast({ title: 'Verification Successful', description: `Points redeemed. New balance: ${result.newBalance} points.` });
       setLocation(`/customers/${customerId}`);
     } catch (e) {
       setSmsStep('awaiting_code');

@@ -149,8 +149,7 @@ export default function CustomerDetail() {
       <div className="grid grid-cols-2 gap-4 mb-8">
         <Button 
           onClick={() => handleAction('earn')}
-          className="h-24 rounded-[24px] font-bold border-none flex flex-col items-center justify-center space-y-2 text-white"
-          style={{ backgroundColor: '#4caf50' }}
+          className="h-24 rounded-[24px] font-bold border-none flex flex-col items-center justify-center space-y-2 text-primary-foreground bg-primary primary-glow"
         >
           <Plus className="w-8 h-8" />
           <span className="text-lg">Earn</span>
@@ -158,8 +157,7 @@ export default function CustomerDetail() {
 
         <Button 
           onClick={() => handleAction('redeem')}
-          className="h-24 rounded-[24px] font-bold border-none flex flex-col items-center justify-center space-y-2 text-white"
-          style={{ backgroundColor: '#ff0000' }}
+          className="h-24 rounded-[24px] font-bold border-none flex flex-col items-center justify-center space-y-2 text-foreground bg-secondary shadow-neumorphic"
         >
           <Minus className="w-8 h-8 text-primary" />
           <span className="text-lg">Redeem</span>
