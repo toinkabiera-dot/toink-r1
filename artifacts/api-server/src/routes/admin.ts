@@ -594,6 +594,131 @@ router.get("/admin/fuel-stats", async (req, res) => {
 });
 
 // ── Filterable transaction feed (dashboard Live Feed) ────────────────────────
+// ── Monthly points calendar (Philippine calendar dates, not the 1 PM business day) ──
+router.get("/admin/analytics/monthly-points", requireAdminAuth, async (req, res) => {
+  const month = String(req.query.month ?? "");
+  const stationId = req.query.stationId ? Number(req.query.stationId) : undefined;
+  const match = /^(\d{4})-(\d{2})$/.exec(month);
+  if (!match || Number(match[2]) < 1 || Number(match[2]) > 12) {
+    return res.status(400).json({ error: "month must be YYYY-MM" });
+  }
+  if (stationId !== undefined && (!Number.isInteger(stationId) || stationId <= 0)) {
+    return res.status(400).json({ error: "Invalid stationId" });
+  }
+
+  const isMaster = req.admin?.accountType === "master";
+  const allowedStations = req.admin?.allowedStations ?? [];
+  if (!isMaster && stationId !== undefined && !allowedStations.includes(stationId)) {
+    return res.status(403).json({ error: "Station access denied" });
+  }
+  if (!isMaster && allowedStations.length === 0) {
+    return res.json({ month, stationList: [], days: [] });
+  }
+
+  const year = Number(match[1]);
+  const monthNumber = Number(match[2]);
+  const start = new Date(Date.UTC(year, monthNumber - 1, 1) - 8 * 60 * 60 * 1000);
+  const end = new Date(Date.UTC(year, monthNumber, 1) - 8 * 60 * 60 * 1000);
+  const dayExpr = sql`DATE(${transactionsTable.createdAt} + INTERVAL '8 hours')`;
+  const conditions = [
+    gte(transactionsTable.createdAt, start),
+    lte(transactionsTable.createdAt, new Date(end.getTime() - 1)),
+    eq(transactionsTable.type, "earn"),
+    isNull(transactionsTable.voidedAt),
+  ];
+  if (stationId !== undefined) conditions.push(eq(transactionsTable.stationId, stationId) as any);
+  else if (!isMaster) conditions.push(inArray(transactionsTable.stationId, allowedStations) as any);
+
+  const [dailyRows, stationList] = await Promise.all([
+    db.select({
+      date: dayExpr,
+      fuelType: transactionsTable.fuelType,
+      points: sql<number>`COALESCE(SUM(${transactionsTable.pointsEarned}), 0)`,
+    }).from(transactionsTable)
+      .where(and(...conditions))
+      .groupBy(dayExpr, transactionsTable.fuelType)
+      .orderBy(dayExpr),
+    db.select({ id: stationsTable.id, name: stationsTable.name })
+      .from(stationsTable)
+      .where(!isMaster ? inArray(stationsTable.id, allowedStations) : undefined)
+      .orderBy(asc(stationsTable.name)),
+  ]);
+
+  const days = new Map<string, { premium: number; unleaded: number; diesel: number }>();
+  for (const row of dailyRows) {
+    const date = String(row.date).slice(0, 10);
+    if (!days.has(date)) days.set(date, { premium: 0, unleaded: 0, diesel: 0 });
+    const entry = days.get(date)!;
+    if (row.fuelType === "premium" || row.fuelType === "unleaded" || row.fuelType === "diesel") {
+      entry[row.fuelType] += Number(row.points) || 0;
+    }
+  }
+  return res.json({
+    month,
+    stationList,
+    days: [...days.entries()].map(([date, points]) => ({ date, ...points, total: points.premium + points.unleaded + points.diesel })),
+  });
+});
+
+router.get("/admin/analytics/monthly-points/day", requireAdminAuth, async (req, res) => {
+  const date = String(req.query.date ?? "");
+  const stationId = req.query.stationId ? Number(req.query.stationId) : undefined;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(date);
+  if (!match) return res.status(400).json({ error: "date must be YYYY-MM-DD" });
+  if (stationId !== undefined && (!Number.isInteger(stationId) || stationId <= 0)) {
+    return res.status(400).json({ error: "Invalid stationId" });
+  }
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const calendarDate = new Date(Date.UTC(year, month - 1, day));
+  if (
+    month < 1 || month > 12 ||
+    calendarDate.getUTCFullYear() !== year ||
+    calendarDate.getUTCMonth() + 1 !== month ||
+    calendarDate.getUTCDate() !== day
+  ) {
+    return res.status(400).json({ error: "Invalid date" });
+  }
+  const start = new Date(calendarDate.getTime() - 8 * 60 * 60 * 1000);
+  const nextDay = new Date(Date.UTC(year, month - 1, day + 1) - 8 * 60 * 60 * 1000);
+
+  const isMaster = req.admin?.accountType === "master";
+  const allowedStations = req.admin?.allowedStations ?? [];
+  if (!isMaster && stationId !== undefined && !allowedStations.includes(stationId)) {
+    return res.status(403).json({ error: "Station access denied" });
+  }
+  if (!isMaster && allowedStations.length === 0) return res.json({ rows: [] });
+
+  const conditions = [
+    gte(transactionsTable.createdAt, start),
+    lte(transactionsTable.createdAt, new Date(nextDay.getTime() - 1)),
+  ];
+  if (stationId !== undefined) conditions.push(eq(transactionsTable.stationId, stationId) as any);
+  else if (!isMaster) conditions.push(inArray(transactionsTable.stationId, allowedStations) as any);
+  const rows = await db.select({
+    id: transactionsTable.id,
+    type: transactionsTable.type,
+    fuelType: transactionsTable.fuelType,
+    amount: transactionsTable.amount,
+    pointsEarned: transactionsTable.pointsEarned,
+    balanceAfter: transactionsTable.balanceAfter,
+    createdAt: transactionsTable.createdAt,
+    voidedAt: transactionsTable.voidedAt,
+    stationId: transactionsTable.stationId,
+    stationName: stationsTable.name,
+    customerName: customersTable.fullName,
+    customerPhone: customersTable.phone,
+    staffName: staffTable.fullName,
+  }).from(transactionsTable)
+    .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))
+    .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
+    .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+    .where(and(...conditions))
+    .orderBy(desc(transactionsTable.createdAt));
+  return res.json({ rows });
+});
+
 // GET /admin/transactions?stationId=&dateFrom=YYYY-MM-DD&dateTo=YYYY-MM-DD&limit=50
 router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
   const { stationId: stationIdStr, dateFrom, dateTo, limit: limitStr } = req.query as {
