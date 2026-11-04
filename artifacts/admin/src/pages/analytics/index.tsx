@@ -8,6 +8,16 @@ import { useGetAdminAnalytics, useVoidAdminTransaction } from "@workspace/api-cl
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
 import { getAdminToken, useAuth } from "@/lib/auth";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import * as XLSX from "xlsx";
 import {
   ArrowDownCircle,
@@ -199,6 +209,7 @@ export default function Analytics() {
   const [calendarMonth, setCalendarMonth] = useState(today.slice(0, 7));
   const [calendarStationId, setCalendarStationId] = useState<number | undefined>();
   const [historyDate, setHistoryDate] = useState<string | null>(null);
+  const [pendingVoidTransaction, setPendingVoidTransaction] = useState<MonthlyDayTransaction | null>(null);
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("today");
   const [periodOffset, setPeriodOffset] = useState(0);
   const [customMonth, setCustomMonth] = useState(today.slice(0, 7));
@@ -281,6 +292,7 @@ export default function Analytics() {
         queryClient.invalidateQueries({ queryKey: ["admin-monthly-points"] });
         queryClient.invalidateQueries({ queryKey: ["admin-monthly-points-day"] });
         queryClient.invalidateQueries({ queryKey: ["admin-analytics"] });
+        setPendingVoidTransaction(null);
       },
       onError: () => {
         window.alert("The transaction could not be deleted. No changes were made.");
@@ -740,12 +752,7 @@ export default function Analytics() {
                                       className="inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
                                       disabled={voidTransactionMutation.isPending}
                                       aria-label={`Delete transaction ${transaction.id}`}
-                                      onClick={() => {
-                                        const accepted = window.confirm(
-                                          "Delete only this transaction? It will remain visible in grey, and its points will be reversed from the customer balance and excluded from totals.",
-                                        );
-                                        if (accepted) voidTransactionMutation.mutate({ id: transaction.id });
-                                      }}
+                                      onClick={() => setPendingVoidTransaction(transaction)}
                                     >
                                       {voidTransactionMutation.isPending
                                         ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
@@ -766,6 +773,37 @@ export default function Analytics() {
             </div>
           </DialogContent>
         </Dialog>
+        <AlertDialog
+          open={pendingVoidTransaction !== null}
+          onOpenChange={open => {
+            if (!open && !voidTransactionMutation.isPending) setPendingVoidTransaction(null);
+          }}
+        >
+          <AlertDialogContent>
+            <AlertDialogHeader>
+              <AlertDialogTitle>Delete this transaction?</AlertDialogTitle>
+              <AlertDialogDescription>
+                This affects only this transaction. It will remain visible in grey, and its points will be reversed from the customer’s balance and excluded from totals.
+              </AlertDialogDescription>
+            </AlertDialogHeader>
+            <AlertDialogFooter>
+              <AlertDialogCancel disabled={voidTransactionMutation.isPending}>Cancel</AlertDialogCancel>
+              <AlertDialogAction
+                disabled={voidTransactionMutation.isPending || !pendingVoidTransaction}
+                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+                onClick={event => {
+                  event.preventDefault();
+                  if (pendingVoidTransaction) {
+                    voidTransactionMutation.mutate({ id: pendingVoidTransaction.id });
+                  }
+                }}
+              >
+                {voidTransactionMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Delete transaction
+              </AlertDialogAction>
+            </AlertDialogFooter>
+          </AlertDialogContent>
+        </AlertDialog>
       </div>
     </Layout>
   );
