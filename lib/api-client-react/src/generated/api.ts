@@ -31,7 +31,9 @@ import type {
   AdminImportResult,
   AdminLoginInput,
   AdminLoginResult,
+  AdminNotificationAlert,
   AdminPointsAdjust,
+  AdminTransactionRow,
   AdminVerifyPasswordInput,
   AdminVerifyPasswordResult,
   Alert,
@@ -42,15 +44,19 @@ import type {
   CustomerNameUpdate,
   CustomerUpdate,
   DashboardSummary,
+  DuplicateAlert,
+  DuplicateAlertActionResult,
   EarnInput,
   ErrorResponse,
   FindCustomerByPhoneParams,
   GetAdminAnalyticsParams,
+  GetAdminNotificationAlertsParams,
   GetAlertsParams,
   GetStationTransactionsParams,
   HealthStatus,
   ListAdminCustomerNameEditsParams,
   ListAdminCustomersParams,
+  ListAdminTransactionsParams,
   ListCustomersParams,
   PinVerifyInput,
   PinVerifyResult,
@@ -1795,6 +1801,293 @@ export const useRedeemPoints = <TError = ErrorType<ErrorResponse>,
       return useMutation(getRedeemPointsMutationOptions(options));
     }
 
+export const getGetStationDuplicateAlertsUrl = () => {
+
+
+
+
+  return `/api/station/duplicate-alerts`
+}
+
+/**
+ * @summary List duplicate transaction alerts for the authenticated station
+ */
+export const getStationDuplicateAlerts = async ( options?: RequestInit): Promise<DuplicateAlert[]> => {
+
+  return customFetch<DuplicateAlert[]>(getGetStationDuplicateAlertsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetStationDuplicateAlertsQueryKey = () => {
+    return [
+    `/api/station/duplicate-alerts`
+    ] as const;
+    }
+
+
+export const getGetStationDuplicateAlertsQueryOptions = <TData = Awaited<ReturnType<typeof getStationDuplicateAlerts>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStationDuplicateAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetStationDuplicateAlertsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getStationDuplicateAlerts>>> = ({ signal }) => getStationDuplicateAlerts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getStationDuplicateAlerts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetStationDuplicateAlertsQueryResult = NonNullable<Awaited<ReturnType<typeof getStationDuplicateAlerts>>>
+export type GetStationDuplicateAlertsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List duplicate transaction alerts for the authenticated station
+ */
+
+export function useGetStationDuplicateAlerts<TData = Awaited<ReturnType<typeof getStationDuplicateAlerts>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStationDuplicateAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetStationDuplicateAlertsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getApproveStationDuplicateAlertUrl = (alertId: number,) => {
+
+
+
+
+  return `/api/station/duplicate-alerts/${alertId}/approve`
+}
+
+/**
+ * @summary Approve a pending duplicate transaction
+ */
+export const approveStationDuplicateAlert = async (alertId: number, options?: RequestInit): Promise<DuplicateAlertActionResult> => {
+
+  return customFetch<DuplicateAlertActionResult>(getApproveStationDuplicateAlertUrl(alertId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getApproveStationDuplicateAlertMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveStationDuplicateAlert>>, TError,{alertId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof approveStationDuplicateAlert>>, TError,{alertId: number}, TContext> => {
+
+const mutationKey = ['approveStationDuplicateAlert'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof approveStationDuplicateAlert>>, {alertId: number}> = (props) => {
+          const {alertId} = props ?? {};
+
+          return  approveStationDuplicateAlert(alertId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type ApproveStationDuplicateAlertMutationResult = NonNullable<Awaited<ReturnType<typeof approveStationDuplicateAlert>>>
+
+    export type ApproveStationDuplicateAlertMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Approve a pending duplicate transaction
+ */
+export const useApproveStationDuplicateAlert = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof approveStationDuplicateAlert>>, TError,{alertId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof approveStationDuplicateAlert>>,
+        TError,
+        {alertId: number},
+        TContext
+      > => {
+      return useMutation(getApproveStationDuplicateAlertMutationOptions(options));
+    }
+
+export const getDeleteStationDuplicateAlertUrl = (alertId: number,) => {
+
+
+
+
+  return `/api/station/duplicate-alerts/${alertId}/delete`
+}
+
+/**
+ * @summary Soft-delete a pending duplicate transaction
+ */
+export const deleteStationDuplicateAlert = async (alertId: number, options?: RequestInit): Promise<DuplicateAlertActionResult> => {
+
+  return customFetch<DuplicateAlertActionResult>(getDeleteStationDuplicateAlertUrl(alertId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getDeleteStationDuplicateAlertMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteStationDuplicateAlert>>, TError,{alertId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteStationDuplicateAlert>>, TError,{alertId: number}, TContext> => {
+
+const mutationKey = ['deleteStationDuplicateAlert'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteStationDuplicateAlert>>, {alertId: number}> = (props) => {
+          const {alertId} = props ?? {};
+
+          return  deleteStationDuplicateAlert(alertId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteStationDuplicateAlertMutationResult = NonNullable<Awaited<ReturnType<typeof deleteStationDuplicateAlert>>>
+
+    export type DeleteStationDuplicateAlertMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Soft-delete a pending duplicate transaction
+ */
+export const useDeleteStationDuplicateAlert = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteStationDuplicateAlert>>, TError,{alertId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteStationDuplicateAlert>>,
+        TError,
+        {alertId: number},
+        TContext
+      > => {
+      return useMutation(getDeleteStationDuplicateAlertMutationOptions(options));
+    }
+
+export const getRestoreStationDuplicateAlertUrl = (alertId: number,) => {
+
+
+
+
+  return `/api/station/duplicate-alerts/${alertId}/restore`
+}
+
+/**
+ * @summary Restore a recently deleted duplicate transaction
+ */
+export const restoreStationDuplicateAlert = async (alertId: number, options?: RequestInit): Promise<DuplicateAlertActionResult> => {
+
+  return customFetch<DuplicateAlertActionResult>(getRestoreStationDuplicateAlertUrl(alertId),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRestoreStationDuplicateAlertMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreStationDuplicateAlert>>, TError,{alertId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restoreStationDuplicateAlert>>, TError,{alertId: number}, TContext> => {
+
+const mutationKey = ['restoreStationDuplicateAlert'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restoreStationDuplicateAlert>>, {alertId: number}> = (props) => {
+          const {alertId} = props ?? {};
+
+          return  restoreStationDuplicateAlert(alertId,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestoreStationDuplicateAlertMutationResult = NonNullable<Awaited<ReturnType<typeof restoreStationDuplicateAlert>>>
+
+    export type RestoreStationDuplicateAlertMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Restore a recently deleted duplicate transaction
+ */
+export const useRestoreStationDuplicateAlert = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreStationDuplicateAlert>>, TError,{alertId: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof restoreStationDuplicateAlert>>,
+        TError,
+        {alertId: number},
+        TContext
+      > => {
+      return useMutation(getRestoreStationDuplicateAlertMutationOptions(options));
+    }
+
 export const getGetCustomerTransactionsUrl = (customerId: number,) => {
 
 
@@ -1939,6 +2232,174 @@ export function useGetAdminCustomerTransactions<TData = Awaited<ReturnType<typeo
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetAdminCustomerTransactionsQueryOptions(customerId,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetAdminNotificationAlertsUrl = (params?: GetAdminNotificationAlertsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/notifications/alerts?${stringifiedParams}` : `/api/admin/notifications/alerts`
+}
+
+/**
+ * @summary List duplicate and large-points alerts for authorized stations
+ */
+export const getAdminNotificationAlerts = async (params?: GetAdminNotificationAlertsParams, options?: RequestInit): Promise<AdminNotificationAlert[]> => {
+
+  return customFetch<AdminNotificationAlert[]>(getGetAdminNotificationAlertsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminNotificationAlertsQueryKey = (params?: GetAdminNotificationAlertsParams,) => {
+    return [
+    `/api/admin/notifications/alerts`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getGetAdminNotificationAlertsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminNotificationAlerts>>, TError = ErrorType<ErrorResponse>>(params?: GetAdminNotificationAlertsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminNotificationAlertsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminNotificationAlerts>>> = ({ signal }) => getAdminNotificationAlerts(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationAlerts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminNotificationAlertsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminNotificationAlerts>>>
+export type GetAdminNotificationAlertsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List duplicate and large-points alerts for authorized stations
+ */
+
+export function useGetAdminNotificationAlerts<TData = Awaited<ReturnType<typeof getAdminNotificationAlerts>>, TError = ErrorType<ErrorResponse>>(
+ params?: GetAdminNotificationAlertsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminNotificationAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminNotificationAlertsQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getListAdminTransactionsUrl = (params?: ListAdminTransactionsParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/admin/transactions?${stringifiedParams}` : `/api/admin/transactions`
+}
+
+/**
+ * @summary List transactions for a date range and authorized stations
+ */
+export const listAdminTransactions = async (params?: ListAdminTransactionsParams, options?: RequestInit): Promise<AdminTransactionRow[]> => {
+
+  return customFetch<AdminTransactionRow[]>(getListAdminTransactionsUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListAdminTransactionsQueryKey = (params?: ListAdminTransactionsParams,) => {
+    return [
+    `/api/admin/transactions`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListAdminTransactionsQueryOptions = <TData = Awaited<ReturnType<typeof listAdminTransactions>>, TError = ErrorType<ErrorResponse>>(params?: ListAdminTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListAdminTransactionsQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listAdminTransactions>>> = ({ signal }) => listAdminTransactions(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listAdminTransactions>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListAdminTransactionsQueryResult = NonNullable<Awaited<ReturnType<typeof listAdminTransactions>>>
+export type ListAdminTransactionsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List transactions for a date range and authorized stations
+ */
+
+export function useListAdminTransactions<TData = Awaited<ReturnType<typeof listAdminTransactions>>, TError = ErrorType<ErrorResponse>>(
+ params?: ListAdminTransactionsParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listAdminTransactions>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListAdminTransactionsQueryOptions(params,options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

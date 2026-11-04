@@ -2,8 +2,8 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift,
-  Smartphone, UserCog, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu,
+  LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, BellRing,
+  Smartphone, UserCog, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu, ClipboardList,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 
@@ -45,19 +45,21 @@ export function Layout({ children }: LayoutProps) {
   const mainNavItems = [
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/stations",  label: "Stations",  icon: Store },
+    { href: "/transactions", label: "Transactions", icon: ClipboardList },
     { href: "/customers", label: "Customers", icon: Users },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
-    { href: "/rewards",   label: "Rewards",   icon: Gift, permission: "manageRewards" },
+    { href: "/notifications", label: "Notifications", icon: BellRing },
   ];
 
   const accountItems = [
     { href: "/point-rates",  label: "Points Rate",  icon: Zap,        permission: "adjustPointRates" },
+    { href: "/rewards",      label: "Rewards",      icon: Gift,       permission: "manageRewards" },
     { href: "/devices",      label: "Devices",      icon: Smartphone },
     { href: "/settings",     label: "Settings",     icon: Settings,   masterOnly: true },
     { href: "/subaccounts",  label: "Sub-Accounts", icon: UserCog,    masterOnly: true },
   ];
 
-  const filterItem = (item: { permission?: string; masterOnly?: boolean }) => {
+  const filterItem = (item: { href: string; permission?: string; masterOnly?: boolean }) => {
     if (item.masterOnly) return isMaster;
     if (item.permission) return isMaster || !!(permissions as Record<string, unknown>)[item.permission];
     return true;
@@ -381,9 +383,10 @@ export function Layout({ children }: LayoutProps) {
             [
               { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard, isAccount: false },
               { href: "/stations",  label: "Stations",  icon: Store,           isAccount: false },
+              { href: "/transactions", label: "Transactions", icon: ClipboardList, isAccount: false },
               { href: "/customers", label: "Customers", icon: Users,           isAccount: false },
               { href: "/analytics", label: "Analytics", icon: BarChart3,       isAccount: false },
-              { href: "/rewards",   label: "Rewards",   icon: Gift,            isAccount: false },
+              { href: "/notifications", label: "Notifications", icon: BellRing, isAccount: false },
               { href: "__account__", label: "Account",  icon: UserCog,         isAccount: true  },
             ] as const
           ).map((item) => {

@@ -1,7 +1,7 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { eq, desc, and, gte, lte, sql } from "drizzle-orm";
-import { db, customersTable, transactionsTable, staffTable, pointRatesTable } from "@workspace/db";
+import { eq, desc, and, gte, lte, sql, isNull } from "drizzle-orm";
+import { db, customersTable, transactionsTable, staffTable, pointRatesTable, duplicateAlertsTable } from "@workspace/db";
 import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
 import { requireStation } from "../middleware/requireStation";
 import { sendPushNotification } from "../lib/fcm";
@@ -60,41 +60,107 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
         deduplicated: true,
       });
     }
+    const [existingAlert] = await db.select().from(duplicateAlertsTable)
+      .where(and(
+        eq(duplicateAlertsTable.stationId, stationId),
+        eq(duplicateAlertsTable.idempotencyKey, idempotencyKey),
+      )).limit(1);
+    if (existingAlert) {
+      if (existingAlert.status === "deleted") {
+        return res.status(409).json({ error: "This duplicate submission was already deleted" });
+      }
+      const [cust] = await db.select().from(customersTable).where(eq(customersTable.id, customerId)).limit(1);
+      return res.status(200).json({
+        transaction: null,
+        newBalance: cust?.points ?? 0,
+        duplicatePending: true,
+        alertId: existingAlert.id,
+        pointsToReview: existingAlert.points,
+        deduplicated: true,
+      });
+    }
   }
 
   const pointsEarned = await calcPoints(fuelType, amount);
   const earned = await db.transaction(async (tx) => {
-    // The relative update obtains a row lock and returns the post-update balance.
-    // This serializes earn, redeem, and master transaction reversal operations.
-    const [customer] = await tx
-      .update(customersTable)
+    const [customer] = await tx.select().from(customersTable)
+      .where(eq(customersTable.id, customerId)).for("update").limit(1);
+    if (!customer) return { kind: "not_found" as const };
+
+    // Serialize same-station, same-name, same-points attempts so two concurrent
+    // submissions cannot both pass the 5-second duplicate check.
+    await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(
+      ${stationId}::text || '|' || lower(trim(${customer.fullName})) || '|' || ${pointsEarned}::text
+    ))`);
+    const duplicateSince = new Date(Date.now() - 5_000);
+    const [recentMatch] = await tx.select({ id: transactionsTable.id })
+      .from(transactionsTable)
+      .innerJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
+      .where(and(
+        eq(transactionsTable.stationId, stationId),
+        eq(transactionsTable.type, "earn"),
+        eq(transactionsTable.pointsEarned, pointsEarned),
+        isNull(transactionsTable.voidedAt),
+        gte(transactionsTable.createdAt, duplicateSince),
+        sql`lower(trim(${customersTable.fullName})) = lower(trim(${customer.fullName}))`,
+      ))
+      .orderBy(desc(transactionsTable.createdAt))
+      .limit(1);
+
+    if (recentMatch) {
+      const [staff] = await tx.select({ fullName: staffTable.fullName })
+        .from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
+      const [alert] = await tx.insert(duplicateAlertsTable).values({
+        stationId, customerId, staffId, customerName: customer.fullName,
+        staffName: staff?.fullName ?? null, fuelType, amount, points: pointsEarned,
+        idempotencyKey,
+      }).returning({ id: duplicateAlertsTable.id });
+      return { kind: "duplicate" as const, customer, alertId: alert.id };
+    }
+
+    const [updatedCustomer] = await tx.update(customersTable)
       .set({
         points: sql`${customersTable.points} + ${pointsEarned}`,
         lastUpdatedDate: new Date(),
       })
       .where(eq(customersTable.id, customerId))
       .returning();
-    if (!customer) return { kind: "not_found" as const };
+    if (!updatedCustomer) return { kind: "not_found" as const };
 
     const [transaction] = await tx.insert(transactionsTable).values({
-      stationId,
-      customerId,
-      staffId,
-      type: "earn",
-      fuelType,
-      amount,
-      pointsEarned,
-      balanceAfter: customer.points,
-      idempotencyKey,
+      stationId, customerId, staffId, type: "earn", fuelType, amount,
+      pointsEarned, balanceAfter: updatedCustomer.points, idempotencyKey,
     }).returning();
-
-    return { kind: "earned" as const, customer, transaction };
+    return { kind: "earned" as const, customer: updatedCustomer, transaction };
   });
 
   if (earned.kind === "not_found") return res.status(404).json({ error: "Customer not found" });
-  const { customer, transaction } = earned;
+  const { customer } = earned;
+  if (earned.kind === "duplicate") {
+    sendPushNotification(
+      "Possible duplicate points entry",
+      `${customer.fullName} has a matching ${pointsEarned}-point entry at station ${stationId}.`,
+      { type: "duplicate_transaction", stationId: String(stationId), customerId: String(customerId), alertId: String(earned.alertId) },
+    ).catch(() => {});
+    return res.json({
+      transaction: null,
+      newBalance: customer.points,
+      duplicatePending: true,
+      alertId: earned.alertId,
+      pointsToReview: pointsEarned,
+    });
+  }
+  const { transaction } = earned;
 
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
+
+  if (pointsEarned > 500) {
+    sendPushNotification(
+      "Large points addition",
+      `${customer.fullName} received ${pointsEarned} points at station ${stationId}.`,
+      { type: "high_points", stationId: String(stationId), customerId: String(customerId), transactionId: String(transaction.id) },
+    ).catch(() => {});
+  }
 
   return res.json({
     transaction: {
@@ -106,6 +172,94 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
     },
     newBalance: customer.points,
   });
+});
+
+// Duplicate review is tied to the station JWT, never a caller-supplied station ID.
+router.get("/station/duplicate-alerts", requireStation, async (req, res) => {
+  const stationId = req.verifiedStation!.stationId;
+  const rows = await db.select().from(duplicateAlertsTable)
+    .where(eq(duplicateAlertsTable.stationId, stationId))
+    .orderBy(desc(duplicateAlertsTable.createdAt));
+  return res.json(rows);
+});
+
+router.post("/station/duplicate-alerts/:alertId/approve", requireStation, async (req, res) => {
+  const stationId = req.verifiedStation!.stationId;
+  const alertId = Number(req.params.alertId);
+  if (!Number.isInteger(alertId) || alertId <= 0) return res.status(400).json({ error: "Invalid alert ID" });
+
+  const result = await db.transaction(async (tx) => {
+    const [alert] = await tx.select().from(duplicateAlertsTable)
+      .where(and(eq(duplicateAlertsTable.id, alertId), eq(duplicateAlertsTable.stationId, stationId), eq(duplicateAlertsTable.status, "pending")))
+      .for("update").limit(1);
+    if (!alert) return { kind: "not_found" as const };
+    if (alert.staffId === null) return { kind: "staff_not_found" as const };
+    const [customer] = await tx.update(customersTable)
+      .set({
+        points: sql`${customersTable.points} + ${alert.points}`,
+        lastUpdatedDate: new Date(),
+      })
+      .where(eq(customersTable.id, alert.customerId))
+      .returning();
+    if (!customer) return { kind: "customer_not_found" as const };
+    const [transaction] = await tx.insert(transactionsTable).values({
+      stationId, customerId: alert.customerId, staffId: alert.staffId,
+      type: "earn", fuelType: alert.fuelType, amount: alert.amount,
+      pointsEarned: alert.points, balanceAfter: customer.points,
+      idempotencyKey: alert.idempotencyKey,
+      createdAt: alert.createdAt,
+    }).returning({ id: transactionsTable.id });
+    await tx.delete(duplicateAlertsTable).where(eq(duplicateAlertsTable.id, alert.id));
+    return {
+      kind: "approved" as const,
+      transactionId: transaction.id,
+      newBalance: customer.points,
+      points: alert.points,
+      customerName: alert.customerName,
+    };
+  });
+  if (result.kind === "not_found") return res.status(404).json({ error: "Pending duplicate alert not found" });
+  if (result.kind === "staff_not_found") return res.status(409).json({ error: "Staff record no longer exists" });
+  if (result.kind === "customer_not_found") return res.status(409).json({ error: "Customer no longer exists" });
+  if (result.points > 500) {
+    sendPushNotification(
+      "Large points addition",
+      `${result.customerName} received ${result.points} points at station ${stationId}.`,
+      { type: "high_points", stationId: String(stationId), transactionId: String(result.transactionId) },
+    ).catch(() => {});
+  }
+  return res.json({ ok: true, ...result });
+});
+
+router.post("/station/duplicate-alerts/:alertId/delete", requireStation, async (req, res) => {
+  const alertId = Number(req.params.alertId);
+  if (!Number.isInteger(alertId) || alertId <= 0) return res.status(400).json({ error: "Invalid alert ID" });
+  const [alert] = await db.update(duplicateAlertsTable)
+    .set({ status: "deleted", deletedAt: new Date() })
+    .where(and(
+      eq(duplicateAlertsTable.id, alertId),
+      eq(duplicateAlertsTable.stationId, req.verifiedStation!.stationId),
+      eq(duplicateAlertsTable.status, "pending"),
+    ))
+    .returning({ id: duplicateAlertsTable.id });
+  if (!alert) return res.status(404).json({ error: "Pending duplicate alert not found" });
+  return res.json({ ok: true });
+});
+
+router.post("/station/duplicate-alerts/:alertId/restore", requireStation, async (req, res) => {
+  const alertId = Number(req.params.alertId);
+  if (!Number.isInteger(alertId) || alertId <= 0) return res.status(400).json({ error: "Invalid alert ID" });
+  const [alert] = await db.update(duplicateAlertsTable)
+    .set({ status: "pending", deletedAt: null })
+    .where(and(
+      eq(duplicateAlertsTable.id, alertId),
+      eq(duplicateAlertsTable.stationId, req.verifiedStation!.stationId),
+      eq(duplicateAlertsTable.status, "deleted"),
+      sql`${duplicateAlertsTable.deletedAt} > NOW() - INTERVAL '30 days'`,
+    ))
+    .returning({ id: duplicateAlertsTable.id });
+  if (!alert) return res.status(404).json({ error: "Deleted alert not found or retention period expired" });
+  return res.json({ ok: true });
 });
 
 router.post("/customers/:customerId/redeem", requireStation, async (req, res) => {

@@ -188,6 +188,7 @@ export interface EarnInput {
   staffId: number;
   fuelType: EarnInputFuelType;
   amount: number;
+  idempotencyKey?: string;
 }
 
 export interface RedeemInput {
@@ -231,6 +232,72 @@ export interface Transaction {
   voidedBy?: number | null;
 }
 
+export type AdminTransactionRowType = typeof AdminTransactionRowType[keyof typeof AdminTransactionRowType];
+
+
+export const AdminTransactionRowType = {
+  earn: 'earn',
+  redeem: 'redeem',
+} as const;
+
+export interface AdminTransactionRow {
+  id: number;
+  stationId: number;
+  /** @nullable */
+  stationName: string | null;
+  /** @nullable */
+  customerName: string | null;
+  /** @nullable */
+  customerPhone: string | null;
+  staffId: number;
+  /** @nullable */
+  staffName: string | null;
+  type: AdminTransactionRowType;
+  /** @nullable */
+  fuelType?: string | null;
+  /** @nullable */
+  amount?: number | null;
+  pointsEarned: number;
+  balanceAfter: number;
+  /** @nullable */
+  currentPoints: number | null;
+  createdAt: string;
+}
+
+export type AdminNotificationAlertType = typeof AdminNotificationAlertType[keyof typeof AdminNotificationAlertType];
+
+
+export const AdminNotificationAlertType = {
+  duplicate: 'duplicate',
+  high_points: 'high_points',
+} as const;
+
+export type AdminNotificationAlertStatus = typeof AdminNotificationAlertStatus[keyof typeof AdminNotificationAlertStatus];
+
+
+export const AdminNotificationAlertStatus = {
+  pending: 'pending',
+  deleted: 'deleted',
+  recorded: 'recorded',
+} as const;
+
+export interface AdminNotificationAlert {
+  id: string;
+  type: AdminNotificationAlertType;
+  stationId: number;
+  /** @nullable */
+  stationName: string | null;
+  /** @nullable */
+  customerName: string | null;
+  /** @nullable */
+  customerPhone: string | null;
+  /** @nullable */
+  staffName: string | null;
+  points: number;
+  createdAt: string;
+  status: AdminNotificationAlertStatus;
+}
+
 export interface VoidAdminTransactionResponse {
   voided: boolean;
   transactionId: number;
@@ -248,8 +315,45 @@ export interface RestoreAdminTransactionResponse {
 }
 
 export interface TransactionResult {
-  transaction: Transaction;
+  transaction: Transaction | null;
   newBalance: number;
+  duplicatePending?: boolean;
+  /** @nullable */
+  alertId?: number | null;
+  /** @nullable */
+  pointsToReview?: number | null;
+}
+
+export type DuplicateAlertStatus = typeof DuplicateAlertStatus[keyof typeof DuplicateAlertStatus];
+
+
+export const DuplicateAlertStatus = {
+  pending: 'pending',
+  deleted: 'deleted',
+} as const;
+
+export interface DuplicateAlert {
+  id: number;
+  stationId: number;
+  customerId: number;
+  /** @nullable */
+  staffId: number | null;
+  customerName: string;
+  /** @nullable */
+  staffName: string | null;
+  fuelType: string;
+  amount: number;
+  points: number;
+  status: DuplicateAlertStatus;
+  /** @nullable */
+  deletedAt: string | null;
+  createdAt: string;
+}
+
+export interface DuplicateAlertActionResult {
+  ok: boolean;
+  transactionId?: number;
+  newBalance?: number;
 }
 
 export interface FuelStat {
@@ -410,6 +514,25 @@ export const ListCustomersSortDir = {
 
 export type FindCustomerByPhoneParams = {
 stationId: number;
+};
+
+export type GetAdminNotificationAlertsParams = {
+/**
+ * @minimum 1
+ * @maximum 500
+ */
+limit?: number;
+};
+
+export type ListAdminTransactionsParams = {
+stationId?: number;
+dateFrom?: string;
+dateTo?: string;
+/**
+ * @minimum 1
+ * @maximum 10000
+ */
+limit?: number;
 };
 
 export type GetStationTransactionsParams = {

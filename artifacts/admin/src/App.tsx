@@ -9,9 +9,11 @@ import Login from "@/pages/login";
 import Dashboard from "@/pages/dashboard";
 import Stations from "@/pages/stations/index";
 import StationDetail from "@/pages/stations/detail";
+import Transactions from "@/pages/transactions";
 import Customers from "@/pages/customers/index";
 import Analytics from "@/pages/analytics/index";
 import Redemptions from "@/pages/analytics/redemptions";
+import Notifications from "@/pages/notifications";
 import Settings from "@/pages/settings/index";
 import PointRates from "@/pages/point-rates/index";
 import Rewards from "@/pages/rewards/index";
@@ -71,9 +73,11 @@ function Router() {
       <Route path="/dashboard" component={Dashboard} />
       <Route path="/stations" component={Stations} />
       <Route path="/stations/:id" component={StationDetail} />
+      <Route path="/transactions" component={Transactions} />
       <Route path="/customers" component={Customers} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/analytics/redemptions" component={Redemptions} />
+      <Route path="/notifications" component={Notifications} />
       <Route path="/point-rates" component={PointRates} />
       <Route path="/rewards" component={Rewards} />
       <Route path="/devices" component={Devices} />

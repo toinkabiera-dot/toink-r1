@@ -409,11 +409,12 @@ export const EarnPointsBody = zod.object({
   "stationId": zod.number(),
   "staffId": zod.number(),
   "fuelType": zod.enum(['unleaded', 'diesel', 'premium']),
-  "amount": zod.number()
+  "amount": zod.number(),
+  "idempotencyKey": zod.string().optional()
 })
 
 export const EarnPointsResponse = zod.object({
-  "transaction": zod.object({
+  "transaction": zod.union([zod.object({
   "id": zod.number(),
   "stationId": zod.number(),
   "customerId": zod.number(),
@@ -430,8 +431,11 @@ export const EarnPointsResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "voidedAt": zod.coerce.date().nullish(),
   "voidedBy": zod.number().nullish()
-}),
-  "newBalance": zod.number()
+}),zod.null()]),
+  "newBalance": zod.number(),
+  "duplicatePending": zod.boolean().optional(),
+  "alertId": zod.number().nullish(),
+  "pointsToReview": zod.number().nullish()
 })
 
 
@@ -449,7 +453,7 @@ export const RedeemPointsBody = zod.object({
 })
 
 export const RedeemPointsResponse = zod.object({
-  "transaction": zod.object({
+  "transaction": zod.union([zod.object({
   "id": zod.number(),
   "stationId": zod.number(),
   "customerId": zod.number(),
@@ -466,8 +470,73 @@ export const RedeemPointsResponse = zod.object({
   "createdAt": zod.coerce.date(),
   "voidedAt": zod.coerce.date().nullish(),
   "voidedBy": zod.number().nullish()
-}),
-  "newBalance": zod.number()
+}),zod.null()]),
+  "newBalance": zod.number(),
+  "duplicatePending": zod.boolean().optional(),
+  "alertId": zod.number().nullish(),
+  "pointsToReview": zod.number().nullish()
+})
+
+
+/**
+ * @summary List duplicate transaction alerts for the authenticated station
+ */
+export const GetStationDuplicateAlertsResponseItem = zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "customerId": zod.number(),
+  "staffId": zod.number().nullable(),
+  "customerName": zod.string(),
+  "staffName": zod.string().nullable(),
+  "fuelType": zod.string(),
+  "amount": zod.number(),
+  "points": zod.number(),
+  "status": zod.enum(['pending', 'deleted']),
+  "deletedAt": zod.coerce.date().nullable(),
+  "createdAt": zod.coerce.date()
+})
+export const GetStationDuplicateAlertsResponse = zod.array(GetStationDuplicateAlertsResponseItem)
+
+
+/**
+ * @summary Approve a pending duplicate transaction
+ */
+export const ApproveStationDuplicateAlertParams = zod.object({
+  "alertId": zod.coerce.number()
+})
+
+export const ApproveStationDuplicateAlertResponse = zod.object({
+  "ok": zod.boolean(),
+  "transactionId": zod.number().optional(),
+  "newBalance": zod.number().optional()
+})
+
+
+/**
+ * @summary Soft-delete a pending duplicate transaction
+ */
+export const DeleteStationDuplicateAlertParams = zod.object({
+  "alertId": zod.coerce.number()
+})
+
+export const DeleteStationDuplicateAlertResponse = zod.object({
+  "ok": zod.boolean(),
+  "transactionId": zod.number().optional(),
+  "newBalance": zod.number().optional()
+})
+
+
+/**
+ * @summary Restore a recently deleted duplicate transaction
+ */
+export const RestoreStationDuplicateAlertParams = zod.object({
+  "alertId": zod.coerce.number()
+})
+
+export const RestoreStationDuplicateAlertResponse = zod.object({
+  "ok": zod.boolean(),
+  "transactionId": zod.number().optional(),
+  "newBalance": zod.number().optional()
 })
 
 
@@ -527,6 +596,65 @@ export const GetAdminCustomerTransactionsResponseItem = zod.object({
   "voidedBy": zod.number().nullish()
 })
 export const GetAdminCustomerTransactionsResponse = zod.array(GetAdminCustomerTransactionsResponseItem)
+
+
+/**
+ * @summary List duplicate and large-points alerts for authorized stations
+ */
+export const getAdminNotificationAlertsQueryLimitMax = 500;
+
+
+
+export const GetAdminNotificationAlertsQueryParams = zod.object({
+  "limit": zod.coerce.number().min(1).max(getAdminNotificationAlertsQueryLimitMax).optional()
+})
+
+export const GetAdminNotificationAlertsResponseItem = zod.object({
+  "id": zod.string(),
+  "type": zod.enum(['duplicate', 'high_points']),
+  "stationId": zod.number(),
+  "stationName": zod.string().nullable(),
+  "customerName": zod.string().nullable(),
+  "customerPhone": zod.string().nullable(),
+  "staffName": zod.string().nullable(),
+  "points": zod.number(),
+  "createdAt": zod.coerce.date(),
+  "status": zod.enum(['pending', 'deleted', 'recorded'])
+})
+export const GetAdminNotificationAlertsResponse = zod.array(GetAdminNotificationAlertsResponseItem)
+
+
+/**
+ * @summary List transactions for a date range and authorized stations
+ */
+export const listAdminTransactionsQueryLimitMax = 10000;
+
+
+
+export const ListAdminTransactionsQueryParams = zod.object({
+  "stationId": zod.coerce.number().optional(),
+  "dateFrom": zod.date().optional(),
+  "dateTo": zod.date().optional(),
+  "limit": zod.coerce.number().min(1).max(listAdminTransactionsQueryLimitMax).optional()
+})
+
+export const ListAdminTransactionsResponseItem = zod.object({
+  "id": zod.number(),
+  "stationId": zod.number(),
+  "stationName": zod.string().nullable(),
+  "customerName": zod.string().nullable(),
+  "customerPhone": zod.string().nullable(),
+  "staffId": zod.number(),
+  "staffName": zod.string().nullable(),
+  "type": zod.enum(['earn', 'redeem']),
+  "fuelType": zod.string().nullish(),
+  "amount": zod.number().nullish(),
+  "pointsEarned": zod.number(),
+  "balanceAfter": zod.number(),
+  "currentPoints": zod.number().nullable(),
+  "createdAt": zod.coerce.date()
+})
+export const ListAdminTransactionsResponse = zod.array(ListAdminTransactionsResponseItem)
 
 
 /**

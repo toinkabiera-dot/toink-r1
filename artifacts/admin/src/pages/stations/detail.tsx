@@ -12,8 +12,6 @@ import {
   useCreateStaff,
   useUpdateStaff,
   useDeleteStaff,
-  useGetStationTransactions,
-  getGetStationTransactionsQueryKey,
   Staff,
   StaffInput,
 } from "@workspace/api-client-react";
@@ -23,7 +21,7 @@ import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import {
-  Plus, ArrowLeft, UserSquare2, Trash2, Edit2, Activity,
+  Plus, ArrowLeft, UserSquare2, Trash2, Edit2,
   Droplets, UserMinus, Shuffle, TrendingUp, Loader2, Calendar,
   Download, ChevronDown, ChevronUp,
 } from "lucide-react";
@@ -115,7 +113,7 @@ export default function StationDetail() {
     if (stationId && !canViewStation(stationId)) setLocation("/stations");
   }, [stationId]);
 
-  const [activeTab, setActiveTab] = useState<"staff" | "transactions" | "fuel">("staff");
+  const [activeTab, setActiveTab] = useState<"staff" | "fuel">("staff");
 
   // ── Staff modal state ────────────────────────────────────────────────────────
   const [isStaffCreateOpen, setIsStaffCreateOpen] = useState(false);
@@ -141,11 +139,6 @@ export default function StationDetail() {
   const { data: staffList, isLoading: loadingStaff } = useListStaff(stationId, {
     query: { enabled: !!stationId && allowedHere, queryKey: getListStaffQueryKey(stationId) }
   });
-  const { data: transactions, isLoading: loadingTx } = useGetStationTransactions(stationId, { limit: 50 }, {
-    query: { enabled: !!stationId && allowedHere, queryKey: getGetStationTransactionsQueryKey(stationId, { limit: 50 }) }
-  });
-  const stationTransactions = transactions || [];
-
   const createStaff = useCreateStaff();
   const updateStaff = useUpdateStaff();
   const deleteStaff = useDeleteStaff();
@@ -336,7 +329,6 @@ export default function StationDetail() {
             <div className="flex w-full md:w-auto bg-background/50 p-1 rounded-2xl border border-badge-outline z-10 relative self-stretch md:self-auto">
               {[
                 { key: "staff",        label: "Staff Directory" },
-                { key: "transactions", label: "Transactions" },
               ].map(tab => (
                 <Button
                   key={tab.key}
@@ -398,67 +390,6 @@ export default function StationDetail() {
                   </div>
                 ))
               )}
-            </div>
-          </div>
-        )}
-
-        {/* ── Transactions tab ───────────────────────────────────────────────── */}
-        {activeTab === "transactions" && (
-          <div className="flex flex-col gap-6 mt-4">
-            <h2 className="text-xl font-bold text-foreground">Recent Transactions</h2>
-            <div className="neumorphic overflow-hidden">
-              <div className="overflow-x-auto">
-                <table className="w-full text-sm text-left">
-                  <thead className="text-xs text-muted-foreground uppercase bg-background/50 border-b border-badge-outline">
-                    <tr>
-                      <th className="px-6 py-4 font-semibold">Type / Date</th>
-                      <th className="px-6 py-4 font-semibold">Customer</th>
-                      <th className="px-6 py-4 font-semibold">Staff</th>
-                      <th className="px-6 py-4 font-semibold text-right">Points / Amount</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {loadingTx ? (
-                      Array(5).fill(0).map((_, i) => (
-                        <tr key={i} className="border-b border-badge-outline">
-                          <td colSpan={4} className="p-4"><Skeleton className="h-8 w-full" /></td>
-                        </tr>
-                      ))
-                    ) : stationTransactions.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="px-6 py-12 text-center text-muted-foreground">
-                          <Activity className="w-8 h-8 mx-auto mb-3 opacity-20" />
-                          No transactions found
-                        </td>
-                      </tr>
-                    ) : (
-                      stationTransactions.map(tx => (
-                        <tr key={tx.id} className="border-b border-badge-outline last:border-0 hover:bg-background/30 transition-colors">
-                          <td className="px-6 py-4">
-                            <div className="flex items-center gap-3">
-                              <div className={`w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${tx.type === "earn" ? "bg-green-100 text-green-600" : "bg-orange-100 text-orange-600"}`}>
-                                {tx.type === "earn" ? <Activity size={14} /> : <Droplets size={14} />}
-                              </div>
-                              <div>
-                                <p className="font-semibold capitalize text-foreground">{tx.type}</p>
-                                <p className="text-[11px] text-muted-foreground">{new Date(tx.createdAt).toLocaleString([], { dateStyle: "short", timeStyle: "short" })}</p>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="px-6 py-4"><p className="font-medium text-foreground">{tx.customerName || "Unknown"}</p></td>
-                          <td className="px-6 py-4 text-muted-foreground">{tx.staffName || `ID: ${tx.staffId}`}</td>
-                          <td className="px-6 py-4 text-right">
-                            <p className={`font-bold text-base ${tx.type === "earn" ? "text-green-600" : "text-orange-600"}`}>
-                              {tx.type === "earn" ? "+" : "-"}{tx.type === "earn" ? tx.pointsEarned : tx.amount}
-                            </p>
-                            <p className="text-[11px] text-muted-foreground">Bal: {tx.balanceAfter}</p>
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
             </div>
           </div>
         )}

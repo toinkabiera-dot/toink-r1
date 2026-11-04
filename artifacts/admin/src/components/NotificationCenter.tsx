@@ -12,6 +12,8 @@ function eventEmoji(type: string) {
     case "fuel_low":      return "⚠️";
     case "new_device":    return "📱";
     case "redemption":    return "🎁";
+    case "duplicate_transaction": return "⚠️";
+    case "high_points":   return "⭐";
     default:              return "🔔";
   }
 }

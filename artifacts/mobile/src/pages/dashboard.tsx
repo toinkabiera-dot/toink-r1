@@ -101,10 +101,10 @@ function useNetworkStatus(): NetStatus {
 }
 import { Link, useLocation } from 'wouter';
 import { getStationSession } from '@/lib/session';
-import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCustomersQueryKey } from '@workspace/api-client-react';
+import { useListCustomers, ListCustomersSortBy, ListCustomersSortDir, getListCustomersQueryKey, useGetStationDuplicateAlerts } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
-import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, BarChart3, Zap } from 'lucide-react';
+import { Search, UserPlus, QrCode, ArrowUpDown, Loader2, ChevronRight, History, BarChart3, Zap, Bell } from 'lucide-react';
 
 export default function Dashboard() {
   const station = getStationSession();
@@ -140,6 +140,14 @@ export default function Dashboard() {
     { search: debouncedSearch, sortBy, sortDir } as any,
     { query: { enabled: !!station?.stationId, queryKey: getListCustomersQueryKey ? getListCustomersQueryKey(station?.stationId ?? 0, { search: debouncedSearch, sortBy, sortDir } as any) : undefined } as any }
   );
+  const { data: duplicateAlerts } = useGetStationDuplicateAlerts({
+    query: {
+      queryKey: ['station-duplicate-alerts', station?.stationId],
+      enabled: !!station?.stationId,
+      refetchInterval: 5000,
+    },
+  });
+  const pendingDuplicateCount = duplicateAlerts?.filter(alert => alert.status === 'pending').length ?? 0;
 
   return (
     <div className="min-h-[100dvh] flex flex-col bg-background">
@@ -204,7 +212,7 @@ export default function Dashboard() {
 
       {/* ── Shortcuts card (4 actions) — pure neumorphic / soft UI icons ── */}
       <div className="px-4 pb-3">
-        <div className="neumorphic rounded-3xl px-2 py-3 grid grid-cols-3">
+        <div className="neumorphic rounded-3xl px-2 py-3 grid grid-cols-4">
           {([
             {
               href: '/customers/new',
@@ -245,12 +253,17 @@ export default function Dashboard() {
               />,
               label: 'Performance',
             },
+            {
+              href: '/notifications',
+              icon: <Bell className="w-5 h-5" style={{ color: 'var(--muted-foreground)', opacity: 0.55 }} />,
+              label: 'Notifications',
+            },
           ]).map((item) => (
             <Link key={item.href} href={item.href}>
               <div className="flex flex-col items-center gap-1.5 py-1.5 px-1 active:opacity-60 transition-opacity cursor-pointer">
                 {/* Raised neumorphic pad — same surface as background, lifted by dual shadows */}
                 <div
-                  className="w-11 h-11 rounded-2xl flex items-center justify-center"
+                  className="relative w-11 h-11 rounded-2xl flex items-center justify-center"
                   style={{
                     background: 'var(--background)',
                     boxShadow:
@@ -258,6 +271,11 @@ export default function Dashboard() {
                   }}
                 >
                   {item.icon}
+                  {item.href === '/notifications' && pendingDuplicateCount > 0 && (
+                    <span className="absolute -top-1.5 -right-1.5 min-w-5 h-5 px-1 rounded-full bg-destructive text-destructive-foreground text-[10px] font-black flex items-center justify-center">
+                      {pendingDuplicateCount > 9 ? '9+' : pendingDuplicateCount}
+                    </span>
+                  )}
                 </div>
                 <span className="text-[10px] font-bold text-foreground text-center leading-tight whitespace-pre-line">
                   {item.label}
@@ -297,7 +315,7 @@ export default function Dashboard() {
           </Button>
         </div>
 
-        <div className="space-y-2 pb-8">
+        <div className="space-y-3 pb-8">
           {isLoading ? (
             <>
               {Array.from({ length: 6 }).map((_, i) => <CustomerSkeleton key={i} />)}

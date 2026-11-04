@@ -6,8 +6,6 @@ import { scopeStations, isStationScoped, allowedStationIds } from "@/lib/station
 import { 
   useGetAdminDashboard, 
   getGetAdminDashboardQueryKey,
-  useGetStationsSummary,
-  getGetStationsSummaryQueryKey,
   useListStations,
 } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -234,7 +232,6 @@ function LiveFeed() {
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["admin-feed"] }),
         queryClient.invalidateQueries({ queryKey: getGetAdminDashboardQueryKey() }),
-        queryClient.invalidateQueries({ queryKey: getGetStationsSummaryQueryKey() }),
         queryClient.invalidateQueries({ queryKey: ["admin-fuel-stats"] }),
       ]);
 
@@ -505,10 +502,6 @@ export default function Dashboard() {
     query: { queryKey: getGetAdminDashboardQueryKey(), enabled: isAuthenticated }
   });
 
-  const { data: stationsSummary, isLoading: loadingStations } = useGetStationsSummary({
-    query: { queryKey: getGetStationsSummaryQueryKey(), enabled: isAuthenticated }
-  });
-
   if (!isAuthenticated) return null;
 
   return (
@@ -550,40 +543,8 @@ export default function Dashboard() {
           )}
         </div>
 
-        {/* ── Station Performance + Live Feed (unchanged) ───────────── */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 md:gap-8">
-          <div className="lg:col-span-2 flex flex-col gap-6">
-            <h2 className="text-xl md:text-2xl font-bold text-foreground">Station Performance</h2>
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {loadingStations ? (
-                Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-48 neumorphic rounded-3xl" />)
-              ) : stationsSummary?.map(station => (
-                <div
-                  key={station.stationId}
-                  className="neumorphic p-4 md:p-6 flex flex-col cursor-pointer hover:-translate-y-1 transition-transform"
-                  onClick={() => setLocation(`/stations/${station.stationId}`)}
-                >
-                  <div className="flex justify-between items-center mb-4">
-                    <h3 className="text-lg font-bold text-foreground">{station.stationName}</h3>
-                    <div className="w-10 h-10 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold">
-                      {station.stationName.charAt(0)}
-                    </div>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4 mt-auto">
-                    <div>
-                      <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Customers</p>
-                      <AnimatedInt value={station.totalCustomers} className="text-xl font-bold" />
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground font-medium uppercase tracking-wider">Tx Today</p>
-                      <AnimatedInt value={station.transactionsToday} className="text-xl font-bold text-primary" />
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
+        {/* ── Live Feed ─────────────────────────────────────────────── */}
+        <div className="grid grid-cols-1 gap-5 md:gap-8">
           <div>
             <LiveFeed />
           </div>

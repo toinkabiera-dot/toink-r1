@@ -592,6 +592,84 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
 
+  /station/duplicate-alerts:
+    get:
+      operationId: getStationDuplicateAlerts
+      tags: [transactions]
+      summary: List duplicate transaction alerts for the authenticated station
+      responses:
+        "200":
+          description: Duplicate alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DuplicateAlert"
+
+  /station/duplicate-alerts/{alertId}/approve:
+    post:
+      operationId: approveStationDuplicateAlert
+      tags: [transactions]
+      summary: Approve a pending duplicate transaction
+      parameters:
+        - name: alertId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Duplicate approved
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DuplicateAlertActionResult"
+        "404":
+          description: Pending alert not found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /station/duplicate-alerts/{alertId}/delete:
+    post:
+      operationId: deleteStationDuplicateAlert
+      tags: [transactions]
+      summary: Soft-delete a pending duplicate transaction
+      parameters:
+        - name: alertId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Duplicate moved to deleted alerts
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DuplicateAlertActionResult"
+
+  /station/duplicate-alerts/{alertId}/restore:
+    post:
+      operationId: restoreStationDuplicateAlert
+      tags: [transactions]
+      summary: Restore a recently deleted duplicate transaction
+      parameters:
+        - name: alertId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Duplicate restored to pending review
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DuplicateAlertActionResult"
+
   /customers/{customerId}/transactions:
     get:
       operationId: getCustomerTransactions
@@ -649,6 +727,93 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
           description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/notifications/alerts:
+    get:
+      operationId: getAdminNotificationAlerts
+      tags: [admin, notifications]
+      summary: List duplicate and large-points alerts for authorized stations
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 500
+      responses:
+        "200":
+          description: Recent duplicate and large-points alerts
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminNotificationAlert"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  /admin/transactions:
+    get:
+      operationId: listAdminTransactions
+      tags: [admin, transactions]
+      summary: List transactions for a date range and authorized stations
+      parameters:
+        - name: stationId
+          in: query
+          required: false
+          schema:
+            type: integer
+        - name: dateFrom
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: dateTo
+          in: query
+          required: false
+          schema:
+            type: string
+            format: date
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 10000
+      responses:
+        "200":
+          description: Authorized transactions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminTransactionRow"
+        "400":
+          description: Invalid filter
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: Authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "403":
+          description: Station access denied
           content:
             application/json:
               schema:
@@ -1372,6 +1537,8 @@ components:
           enum: [unleaded, diesel, premium]
         amount:
           type: number
+        idempotencyKey:
+          type: string
 
     RedeemInput:
       type: object
@@ -1424,6 +1591,69 @@ components:
         voidedBy:
           type: ["integer", "null"]
 
+    AdminTransactionRow:
+      type: object
+      required: [id, stationId, stationName, customerName, customerPhone, staffId, staffName, type, pointsEarned, balanceAfter, currentPoints, createdAt]
+      properties:
+        id:
+          type: integer
+        stationId:
+          type: integer
+        stationName:
+          type: ["string", "null"]
+        customerName:
+          type: ["string", "null"]
+        customerPhone:
+          type: ["string", "null"]
+        staffId:
+          type: integer
+        staffName:
+          type: ["string", "null"]
+        type:
+          type: string
+          enum: [earn, redeem]
+        fuelType:
+          type: ["string", "null"]
+        amount:
+          type: ["number", "null"]
+        pointsEarned:
+          type: number
+        balanceAfter:
+          type: number
+        currentPoints:
+          type: ["number", "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    AdminNotificationAlert:
+      type: object
+      required: [id, type, stationId, stationName, customerName, customerPhone, staffName, points, createdAt, status]
+      properties:
+        id:
+          type: string
+        type:
+          type: string
+          enum: [duplicate, high_points]
+        stationId:
+          type: integer
+        stationName:
+          type: ["string", "null"]
+        customerName:
+          type: ["string", "null"]
+        customerPhone:
+          type: ["string", "null"]
+        staffName:
+          type: ["string", "null"]
+        points:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+        status:
+          type: string
+          enum: [pending, deleted, recorded]
+
     VoidAdminTransactionResponse:
       type: object
       required: [voided, transactionId, customerId, pointsAdjustment, newBalance]
@@ -1459,9 +1689,60 @@ components:
       required: [transaction, newBalance]
       properties:
         transaction:
-          $ref: "#/components/schemas/Transaction"
+          oneOf:
+            - $ref: "#/components/schemas/Transaction"
+            - type: "null"
         newBalance:
+          type: number
+        duplicatePending:
+          type: boolean
+        alertId:
+          type: ["integer", "null"]
+        pointsToReview:
+          type: ["number", "null"]
+
+    DuplicateAlert:
+      type: object
+      required: [id, stationId, customerId, staffId, customerName, staffName, fuelType, amount, points, status, deletedAt, createdAt]
+      properties:
+        id:
           type: integer
+        stationId:
+          type: integer
+        customerId:
+          type: integer
+        staffId:
+          type: ["integer", "null"]
+        customerName:
+          type: string
+        staffName:
+          type: ["string", "null"]
+        fuelType:
+          type: string
+        amount:
+          type: number
+        points:
+          type: number
+        status:
+          type: string
+          enum: [pending, deleted]
+        deletedAt:
+          type: ["string", "null"]
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    DuplicateAlertActionResult:
+      type: object
+      required: [ok]
+      properties:
+        ok:
+          type: boolean
+        transactionId:
+          type: integer
+        newBalance:
+          type: number
 
     # ── Admin schemas ─────────────────────────────────────────────────
     DashboardSummary:

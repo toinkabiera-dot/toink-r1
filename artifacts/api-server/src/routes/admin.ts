@@ -745,16 +745,27 @@ router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
     limit?: string;
   };
 
-  const stationId = stationIdStr ? parseInt(stationIdStr) : null;
-  const limit = Math.min(parseInt(limitStr ?? "50") || 50, 200);
+  const stationId = stationIdStr ? Number(stationIdStr) : null;
+  if (stationIdStr && (!Number.isInteger(stationId) || stationId! <= 0)) {
+    return res.status(400).json({ error: "Invalid station ID" });
+  }
+  const limit = Math.min(parseInt(limitStr ?? "50", 10) || 50, 10_000);
+  const allowedStations = req.admin?.allowedStations ?? [];
+  const isScoped = req.admin?.accountType !== "master" && allowedStations.length > 0;
+  if (isScoped && stationId !== null && !allowedStations.includes(stationId)) {
+    return res.status(403).json({ error: "Station access denied" });
+  }
 
-  const conditions: ReturnType<typeof eq>[] = [];
-  if (stationId && !isNaN(stationId)) conditions.push(eq(transactionsTable.stationId, stationId));
+  const conditions: any[] = [];
+  if (stationId !== null) conditions.push(eq(transactionsTable.stationId, stationId));
+  else if (isScoped) conditions.push(inArray(transactionsTable.stationId, allowedStations));
   // Date strings are treated as PH business-day calendar dates, not midnight UTC.
   if (dateFrom) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateFrom)) return res.status(400).json({ error: "Invalid start date" });
     conditions.push(gte(transactionsTable.createdAt, businessDayBounds(dateFrom).start) as any);
   }
   if (dateTo) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(dateTo)) return res.status(400).json({ error: "Invalid end date" });
     conditions.push(lte(transactionsTable.createdAt, businessDayBounds(dateTo).end) as any);
   }
 
@@ -774,6 +785,7 @@ router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
       staffName: staffTable.fullName,
       customerName: customersTable.fullName,
       customerPhone: customersTable.phone,
+      currentPoints: customersTable.points,
     })
     .from(transactionsTable)
     .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))

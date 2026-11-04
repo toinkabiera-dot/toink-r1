@@ -4,6 +4,7 @@ import { logger } from "./lib/logger";
 import { seedAdminIfNeeded } from "./lib/seed-admin";
 import { startInactiveCustomerCleanup } from "./lib/inactive-customer-cleanup";
 import { startStationTokenDecrement } from "./lib/station-token-decrement";
+import { startDuplicateAlertCleanup } from "./lib/duplicate-alert-cleanup";
 
 const rawPort = process.env["PORT"];
 
@@ -37,4 +38,7 @@ app.listen(port, (err) => {
   // Start the daily station token decrement scheduler.
   // Subtracts 1 token from every station per day, flooring at 0.
   startStationTokenDecrement();
+
+  // Permanently purge soft-deleted duplicate alerts after their 30-day restore window.
+  startDuplicateAlertCleanup();
 });

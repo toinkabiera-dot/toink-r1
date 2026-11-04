@@ -6,7 +6,7 @@ import { useEarnPoints, EarnInputFuelType } from '@workspace/api-client-react';
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowLeft, Loader2 } from 'lucide-react';
+import { ArrowLeft, Loader2, Bell } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
 
 const MULTIPLIER: Record<EarnInputFuelType, number> = {
@@ -33,6 +33,7 @@ export default function EarnPoints() {
   const [fuelType, setFuelType] = useState<EarnInputFuelType>('unleaded');
   const [liters, setLiters] = useState('');
   const [earnedPoints, setEarnedPoints] = useState<number | null>(null);
+  const [duplicatePoints, setDuplicatePoints] = useState<number | null>(null);
 
   const earnMutation = useEarnPoints();
 
@@ -60,7 +61,11 @@ export default function EarnPoints() {
           amount: Number(liters),
         }
       });
-      setEarnedPoints(result.transaction.pointsEarned);
+      if (result.duplicatePending) {
+        setDuplicatePoints(Number(result.pointsToReview ?? previewPoints ?? 0));
+      } else if (result.transaction) {
+        setEarnedPoints(result.transaction.pointsEarned);
+      }
     } catch (e) {
       toast({ title: "Error", description: "Failed to award points.", variant: "destructive" });
     }
@@ -83,6 +88,26 @@ export default function EarnPoints() {
           onClick={() => setLocation(`/customers/${customerId}`)}
           className="w-full h-16 rounded-full bg-primary text-primary-foreground text-xl font-bold primary-glow border-none"
         >
+          Done
+        </Button>
+      </div>
+    );
+  }
+
+  if (duplicatePoints !== null) {
+    return (
+      <div className="min-h-[100dvh] flex flex-col items-center justify-center p-8 gap-6">
+        <div className="neumorphic rounded-3xl p-8 flex flex-col items-center gap-4 w-full max-w-sm text-center">
+          <Bell className="w-12 h-12 text-amber-500" />
+          <h1 className="text-2xl font-black text-foreground">Possible Duplicate</h1>
+          <p className="text-muted-foreground">
+            {duplicatePoints.toFixed(3)} points were held for review. They have not been added to the customer’s balance.
+          </p>
+        </div>
+        <Button onClick={() => setLocation('/notifications')} className="w-full max-w-sm h-14 rounded-full text-lg font-bold">
+          Review Notification
+        </Button>
+        <Button variant="ghost" onClick={() => setLocation(`/customers/${customerId}`)} className="w-full max-w-sm">
           Done
         </Button>
       </div>

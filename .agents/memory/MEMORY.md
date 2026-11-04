@@ -12,3 +12,4 @@
 - [Lightweight Charts conditional scales](lightweight-charts-conditional-scales.md) — only configure custom price scales that have visible series; hidden legend states remove unused scales.
 - [Monthly sales boundaries](monthly-sales-boundaries.md) — monthly reports use PH calendar months, not the 1 PM business-day rollover used by daily analytics.
 - [R1 Loyalty database target](r1-loyalty-database-target.md) — use Replit's dev/prod databases for app data; the configured Neon project is separate.
+- [Duplicate transaction review](duplicate-transaction-review.md) — same-station name/points matches within five seconds are held for approval; deleted alerts can be restored for 30 days.

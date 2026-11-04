@@ -19,6 +19,7 @@ import Scan from "@/pages/scan";
 import TransactionHistory from "@/pages/transactions";
 import StationPerformance from "@/pages/performance";
 import Settings from "@/pages/settings";
+import Notifications from "@/pages/notifications";
 
 // Wire up the API client to send the station JWT on every request.
 // The token is read fresh from localStorage on each call so it stays
@@ -49,6 +50,7 @@ function Router() {
         <Route path="/scan" component={Scan} />
         <Route path="/transactions" component={TransactionHistory} />
         <Route path="/performance" component={StationPerformance} />
+        <Route path="/notifications" component={Notifications} />
         <Route path="/settings" component={Settings} />
         <Route path="/" component={Login} />
         <Route component={NotFound} />

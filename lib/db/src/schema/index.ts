@@ -92,6 +92,25 @@ export const transactionsTable = pgTable("transactions", {
 
 export type Transaction = typeof transactionsTable.$inferSelect;
 
+export const duplicateAlertsTable = pgTable("duplicate_alerts", {
+  id: serial("id").primaryKey(),
+  stationId: integer("station_id").references(() => stationsTable.id, { onDelete: "cascade" }).notNull(),
+  customerId: integer("customer_id").references(() => customersTable.id, { onDelete: "cascade" }).notNull(),
+  staffId: integer("staff_id").references(() => staffTable.id),
+  customerName: text("customer_name").notNull(),
+  staffName: text("staff_name"),
+  fuelType: text("fuel_type").notNull(),
+  amount: real("amount").notNull(),
+  points: real("points").notNull(),
+  idempotencyKey: text("idempotency_key").unique(),
+  status: text("status", { enum: ["pending", "deleted"] }).notNull().default("pending"),
+  deletedAt: timestamp("deleted_at"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+}, (table) => [
+  index("duplicate_alerts_station_status_created_idx").on(table.stationId, table.status, table.createdAt),
+]);
+export type DuplicateAlert = typeof duplicateAlertsTable.$inferSelect;
+
 // ── NEW TABLES ────────────────────────────────────────────────────────────
 
 export const pointRatesTable = pgTable("point_rates", {

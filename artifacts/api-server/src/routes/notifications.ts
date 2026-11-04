@@ -1,9 +1,99 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
+import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { db, customersTable, duplicateAlertsTable, staffTable, stationsTable, transactionsTable } from "@workspace/db";
+import {
+  GetAdminNotificationAlertsQueryParams,
+  GetAdminNotificationAlertsResponse,
+} from "@workspace/api-zod";
 import { addFCMToken, getConfig, getNotificationHistory } from "../lib/fcm";
 import { requireAdminAuth } from "../middleware/adminAuth";
 
 const router = Router();
+
+router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Promise<void> => {
+  const parsed = GetAdminNotificationAlertsQueryParams.safeParse(req.query);
+  if (!parsed.success) {
+    res.status(400).json({ error: parsed.error.message });
+    return;
+  }
+
+  const limit = parsed.data.limit ?? 200;
+  const allowedStations = req.admin?.allowedStations ?? [];
+  const isScoped = req.admin?.accountType !== "master" && allowedStations.length > 0;
+  const stationFilter = isScoped ? inArray(stationsTable.id, allowedStations) : undefined;
+
+  const [duplicates, highPointTransactions] = await Promise.all([
+    db.select({
+      id: duplicateAlertsTable.id,
+      stationId: duplicateAlertsTable.stationId,
+      stationName: stationsTable.name,
+      customerName: duplicateAlertsTable.customerName,
+      customerPhone: customersTable.phone,
+      staffName: duplicateAlertsTable.staffName,
+      points: duplicateAlertsTable.points,
+      createdAt: duplicateAlertsTable.createdAt,
+      status: duplicateAlertsTable.status,
+    })
+      .from(duplicateAlertsTable)
+      .leftJoin(stationsTable, eq(duplicateAlertsTable.stationId, stationsTable.id))
+      .leftJoin(customersTable, eq(duplicateAlertsTable.customerId, customersTable.id))
+      .where(isScoped ? inArray(duplicateAlertsTable.stationId, allowedStations) : undefined)
+      .orderBy(desc(duplicateAlertsTable.createdAt))
+      .limit(limit),
+    db.select({
+      id: transactionsTable.id,
+      stationId: transactionsTable.stationId,
+      stationName: stationsTable.name,
+      customerName: customersTable.fullName,
+      customerPhone: customersTable.phone,
+      staffName: staffTable.fullName,
+      points: transactionsTable.pointsEarned,
+      createdAt: transactionsTable.createdAt,
+    })
+      .from(transactionsTable)
+      .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))
+      .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
+      .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+      .where(and(
+        eq(transactionsTable.type, "earn"),
+        gt(transactionsTable.pointsEarned, 500),
+        isNull(transactionsTable.voidedAt),
+        stationFilter,
+      ))
+      .orderBy(desc(transactionsTable.createdAt))
+      .limit(limit),
+  ]);
+
+  const alerts = [
+    ...duplicates.map(row => ({
+      id: `duplicate-${row.id}`,
+      type: "duplicate" as const,
+      stationId: row.stationId,
+      stationName: row.stationName,
+      customerName: row.customerName,
+      customerPhone: row.customerPhone,
+      staffName: row.staffName,
+      points: row.points,
+      createdAt: row.createdAt,
+      status: row.status,
+    })),
+    ...highPointTransactions.map(row => ({
+      id: `high-points-${row.id}`,
+      type: "high_points" as const,
+      stationId: row.stationId,
+      stationName: row.stationName,
+      customerName: row.customerName,
+      customerPhone: row.customerPhone,
+      staffName: row.staffName,
+      points: row.points,
+      createdAt: row.createdAt,
+      status: "recorded" as const,
+    })),
+  ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit);
+
+  res.json(GetAdminNotificationAlertsResponse.parse(alerts));
+});
 
 /**
  * GET /notifications/feed?sinceId=<n>
