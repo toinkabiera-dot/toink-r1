@@ -149,7 +149,7 @@ export default function CustomerDetail() {
       <div className="grid grid-cols-2 gap-4 mb-8">
         <Button 
           onClick={() => handleAction('earn')}
-          className="h-24 rounded-[24px] font-bold border-none flex flex-col items-center justify-center space-y-2 text-primary-foreground bg-primary primary-glow"
+          className="h-24 rounded-[24px] font-bold border-none flex flex-col items-center justify-center space-y-2 text-white bg-emerald-600 hover:bg-emerald-700 shadow-[0_0_16px_rgba(16,185,129,0.28)]"
         >
           <Plus className="w-8 h-8" />
           <span className="text-lg">Earn</span>
