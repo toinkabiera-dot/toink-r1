@@ -2,6 +2,13 @@
   "fcmTokens": [],
   "history": [
     {
+      "id": 4,
+      "title": "Large points addition",
+      "body": "ana received 2121 points at station 5.",
+      "type": "high_points",
+      "timestamp": 1793794819006
+    },
+    {
       "id": 3,
       "title": "📱 New Device Logged In",
       "body": "A new device connected to station \"mine\" (Linux).",
