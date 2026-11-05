@@ -439,7 +439,7 @@ export default function SubaccountsPage() {
         </div>
 
         {/* Section menu */}
-        <div ref={tabMenuRef} className="relative w-fit">
+        <div ref={tabMenuRef} className={`relative w-fit ${tabMenuOpen ? "z-50" : ""}`}>
           <Button
             type="button"
             variant="outline"
