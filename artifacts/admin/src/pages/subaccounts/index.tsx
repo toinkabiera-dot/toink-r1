@@ -61,6 +61,7 @@ interface DeletedCustomerEntry {
   deletedByAccountId: number | null;
   restoredAt: string | null;
   restoredBy: string | null;
+  transactionCount: number;
 }
 
 const ACTION_LABELS: Record<string, string> = {
@@ -376,7 +377,10 @@ export default function SubaccountsPage() {
         headers: { Authorization: `Bearer ${authToken ?? ""}` },
       });
       if (!r.ok) { const d = await r.json(); throw new Error(d.error); }
-      toast({ title: "Customer restored ✓", description: `${restoreTarget.fullName} is back in the system.` });
+      toast({
+        title: "Customer restored ✓",
+        description: `${restoreTarget.fullName} and ${restoreTarget.transactionCount} transaction(s) are back in the system.`,
+      });
       setRestoreTarget(null);
       fetchDeletedCustomers();
     } catch (e: any) {
@@ -715,6 +719,9 @@ export default function SubaccountsPage() {
                         <p className="text-xs text-muted-foreground mt-1">
                           <span className="font-semibold text-foreground">{c.points.toFixed(3)}</span> pts at deletion
                         </p>
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {c.transactionCount} transaction(s) saved for restore
+                        </p>
                       </div>
                       <Button
                         size="sm"
@@ -822,8 +829,8 @@ export default function SubaccountsPage() {
             <AlertTriangle className="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
             <p className="text-sm text-amber-800">
               This will re-add <strong>{restoreTarget?.fullName}</strong> ({restoreTarget?.phone}) with their
-              previous balance of <strong>{restoreTarget?.points?.toFixed(3)} pts</strong>.
-              Their transaction history is permanently gone and cannot be recovered.
+              previous balance of <strong>{restoreTarget?.points?.toFixed(3)} pts</strong> and restore
+              <strong> {restoreTarget?.transactionCount ?? 0} transaction(s)</strong>.
             </p>
           </div>
           <div className="space-y-1 text-sm">

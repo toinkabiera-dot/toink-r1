@@ -10,7 +10,7 @@ import {
 } from "../lib/cutoff";
 import fs from "fs";
 import path from "path";
-import { db, stationsTable, customersTable, transactionsTable, staffTable, customerNameEditsTable, auditLogTable, deletedCustomersTable } from "@workspace/db";
+import { db, stationsTable, customersTable, transactionsTable, staffTable, customerNameEditsTable, auditLogTable, deletedCustomersTable, deletedCustomerTransactionsTable } from "@workspace/db";
 import { verifyAdminToken } from "../lib/jwt";
 import {
   AdminVerifyPasswordBody,
@@ -1479,56 +1479,98 @@ router.post("/admin/customers/batch-delete", async (req, res) => {
     if (payload) { actorUsername = payload.username; actorId = payload.adminId; }
   }
 
-  // 1. Fetch customer rows before removal so they can be archived.
-  const toDelete = await db.select().from(customersTable).where(inArray(customersTable.id, ids));
+  const deletedCount = await db.transaction(async (tx) => {
+    const toDelete = await tx
+      .select()
+      .from(customersTable)
+      .where(inArray(customersTable.id, ids));
+    const transactionsToArchive = toDelete.length
+      ? await tx
+          .select()
+          .from(transactionsTable)
+          .where(inArray(transactionsTable.customerId, toDelete.map((customer) => customer.id)))
+      : [];
 
-  // 2. Build station-name map for context in the archive row.
-  const uniqueStationIds = [...new Set(toDelete.map(c => c.stationId))];
-  const stationRows = uniqueStationIds.length
-    ? await db.select({ id: stationsTable.id, name: stationsTable.name })
-        .from(stationsTable).where(inArray(stationsTable.id, uniqueStationIds))
-    : [];
-  const stationMap = new Map(stationRows.map(s => [s.id, s.name]));
+    const uniqueStationIds = [...new Set(toDelete.map((customer) => customer.stationId))];
+    const stationRows = uniqueStationIds.length
+      ? await tx
+          .select({ id: stationsTable.id, name: stationsTable.name })
+          .from(stationsTable)
+          .where(inArray(stationsTable.id, uniqueStationIds))
+      : [];
+    const stationMap = new Map(stationRows.map((station) => [station.id, station.name]));
 
-  // 3. Archive each customer into deleted_customers (soft-delete store).
-  if (toDelete.length > 0) {
-    await db.insert(deletedCustomersTable).values(
-      toDelete.map(c => ({
-        originalId:         c.id,
-        stationId:          c.stationId,
-        stationName:        stationMap.get(c.stationId) ?? "",
-        fullName:           c.fullName,
-        phone:              c.phone,
-        points:             c.points,
-        qrCode:             c.qrCode,
-        originalCreatedAt:  c.createdAt,
-        deletedBy:          actorUsername,
-        deletedByAccountId: actorId,
-      })),
+    const archivedCustomers = toDelete.length
+      ? await tx
+          .insert(deletedCustomersTable)
+          .values(toDelete.map((customer) => ({
+            originalId: customer.id,
+            stationId: customer.stationId,
+            stationName: stationMap.get(customer.stationId) ?? "",
+            fullName: customer.fullName,
+            phone: customer.phone,
+            points: customer.points,
+            qrCode: customer.qrCode,
+            originalCreatedAt: customer.createdAt,
+            deletedBy: actorUsername,
+            deletedByAccountId: actorId,
+          })))
+          .returning({ id: deletedCustomersTable.id, originalId: deletedCustomersTable.originalId })
+      : [];
+    const archiveIdByCustomerId = new Map(
+      archivedCustomers.map((customer) => [customer.originalId, customer.id]),
     );
-  }
 
-  // 4. Write an audit entry so admins can review the deletion later.
-  await db.insert(auditLogTable).values({
-    accountId:       actorId,
-    accountUsername: actorUsername,
-    action:          "delete_customers",
-    entityType:      "customer",
-    entityIds:       JSON.stringify(ids),
-    details:         JSON.stringify({
-      count: toDelete.length,
-      names: toDelete.map(c => c.fullName),
-    }),
+    if (transactionsToArchive.length) {
+      const archivedTransactions = transactionsToArchive.map((transaction) => ({
+          deletedCustomerId: archiveIdByCustomerId.get(transaction.customerId)!,
+          originalTransactionId: transaction.id,
+          stationId: transaction.stationId,
+          staffId: transaction.staffId,
+          type: transaction.type,
+          fuelType: transaction.fuelType,
+          amount: transaction.amount,
+          pointsEarned: transaction.pointsEarned,
+          staffMessage: transaction.staffMessage,
+          balanceAfter: transaction.balanceAfter,
+          idempotencyKey: transaction.idempotencyKey,
+          source: transaction.source,
+          voidedAt: transaction.voidedAt,
+          voidedBy: transaction.voidedBy,
+          createdAt: transaction.createdAt,
+        }));
+      for (let offset = 0; offset < archivedTransactions.length; offset += 500) {
+        await tx
+          .insert(deletedCustomerTransactionsTable)
+          .values(archivedTransactions.slice(offset, offset + 500));
+      }
+    }
+
+    await tx.insert(auditLogTable).values({
+      accountId: actorId,
+      accountUsername: actorUsername,
+      action: "delete_customers",
+      entityType: "customer",
+      entityIds: JSON.stringify(ids),
+      details: JSON.stringify({
+        count: toDelete.length,
+        names: toDelete.map((customer) => customer.fullName),
+        transactionsArchived: transactionsToArchive.length,
+      }),
+    });
+
+    await tx
+      .delete(transactionsTable)
+      .where(inArray(transactionsTable.customerId, toDelete.map((customer) => customer.id)));
+    const deletedRows = await tx
+      .delete(customersTable)
+      .where(inArray(customersTable.id, toDelete.map((customer) => customer.id)))
+      .returning({ id: customersTable.id });
+
+    return deletedRows.length;
   });
 
-  // 5. Hard-delete — transactions first (no CASCADE on FK), then customers.
-  await db.delete(transactionsTable).where(inArray(transactionsTable.customerId, ids));
-  const deletedRows = await db
-    .delete(customersTable)
-    .where(inArray(customersTable.id, ids))
-    .returning({ id: customersTable.id });
-
-  return res.json({ deleted: deletedRows.length });
+  return res.json({ deleted: deletedCount });
 });
 
 // ── Batch add/minus points ──────────────────────────────────────────────

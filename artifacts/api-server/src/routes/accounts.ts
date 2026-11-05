@@ -12,8 +12,8 @@
  */
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { eq, asc, desc, isNull, or } from "drizzle-orm";
-import { db, adminSubaccountsTable, stationsTable, customersTable, auditLogTable, deletedCustomersTable } from "@workspace/db";
+import { eq, asc, desc, isNull, or, inArray, count } from "drizzle-orm";
+import { db, adminSubaccountsTable, stationsTable, customersTable, transactionsTable, auditLogTable, deletedCustomersTable, deletedCustomerTransactionsTable } from "@workspace/db";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import { signAdminToken } from "../lib/jwt";
 import { logger } from "../lib/logger";
@@ -257,7 +257,21 @@ router.get("/accounts/deleted-customers", requireAdminAuth, requireMasterAdmin, 
     .where(isNull(deletedCustomersTable.restoredAt))
     .orderBy(desc(deletedCustomersTable.deletedAt))
     .limit(500);
-  return res.json(rows);
+  const transactionCounts = rows.length
+    ? await db
+        .select({
+          deletedCustomerId: deletedCustomerTransactionsTable.deletedCustomerId,
+          count: count(),
+        })
+        .from(deletedCustomerTransactionsTable)
+        .where(inArray(deletedCustomerTransactionsTable.deletedCustomerId, rows.map((row) => row.id)))
+        .groupBy(deletedCustomerTransactionsTable.deletedCustomerId)
+    : [];
+  const countByArchiveId = new Map(transactionCounts.map((row) => [row.deletedCustomerId, row.count]));
+  return res.json(rows.map((row) => ({
+    ...row,
+    transactionCount: countByArchiveId.get(row.id) ?? 0,
+  })));
 });
 
 /** POST /api/accounts/deleted-customers/:id/restore — re-insert the customer row */
@@ -300,38 +314,74 @@ router.post(
 
     // Re-insert the customer row
     const [restored] = await db
-      .insert(customersTable)
-      .values({
-        stationId:      archived.stationId,
-        fullName:       archived.fullName,
-        phone:          archived.phone,
-        points:         archived.points,
-        qrCode:         archived.qrCode,
-        createdAt:      archived.originalCreatedAt ?? new Date(),
-        lastUpdatedDate: new Date(),
-      })
-      .returning();
+      .transaction(async (tx) => {
+        const [customer] = await tx
+          .insert(customersTable)
+          .values({
+            stationId: archived.stationId,
+            fullName: archived.fullName,
+            phone: archived.phone,
+            points: archived.points,
+            qrCode: archived.qrCode,
+            createdAt: archived.originalCreatedAt ?? new Date(),
+            lastUpdatedDate: new Date(),
+          })
+          .returning();
 
-    // Mark the archive row as restored
-    await db
-      .update(deletedCustomersTable)
-      .set({ restoredAt: new Date(), restoredBy: req.admin!.username })
-      .where(eq(deletedCustomersTable.id, id));
+        const archivedTransactions = await tx
+          .select()
+          .from(deletedCustomerTransactionsTable)
+          .where(eq(deletedCustomerTransactionsTable.deletedCustomerId, id))
+          .orderBy(deletedCustomerTransactionsTable.createdAt);
 
-    // Audit entry
-    await db.insert(auditLogTable).values({
-      accountId:       req.admin!.adminId,
-      accountUsername: req.admin!.username,
-      action:          "restore_customer",
-      entityType:      "customer",
-      entityIds:       JSON.stringify([restored.id]),
-      details:         JSON.stringify({
-        originalId: archived.originalId,
-        name:       archived.fullName,
-        phone:      archived.phone,
-        points:     archived.points,
-      }),
-    });
+        if (archivedTransactions.length) {
+          const restoredTransactions = archivedTransactions.map((transaction) => ({
+              customerId: customer.id,
+              stationId: transaction.stationId,
+              staffId: transaction.staffId,
+              type: transaction.type,
+              fuelType: transaction.fuelType,
+              amount: transaction.amount,
+              pointsEarned: transaction.pointsEarned,
+              staffMessage: transaction.staffMessage,
+              balanceAfter: transaction.balanceAfter,
+              // Archived keys remain in the archive; restored ledger rows should
+              // not collide with idempotency keys used after the customer was deleted.
+              idempotencyKey: null,
+              source: transaction.source,
+              voidedAt: transaction.voidedAt,
+              voidedBy: transaction.voidedBy,
+              createdAt: transaction.createdAt,
+            }));
+          for (let offset = 0; offset < restoredTransactions.length; offset += 500) {
+            await tx
+              .insert(transactionsTable)
+              .values(restoredTransactions.slice(offset, offset + 500));
+          }
+        }
+
+        await tx
+          .update(deletedCustomersTable)
+          .set({ restoredAt: new Date(), restoredBy: req.admin!.username })
+          .where(eq(deletedCustomersTable.id, id));
+
+        await tx.insert(auditLogTable).values({
+          accountId: req.admin!.adminId,
+          accountUsername: req.admin!.username,
+          action: "restore_customer",
+          entityType: "customer",
+          entityIds: JSON.stringify([customer.id]),
+          details: JSON.stringify({
+            originalId: archived.originalId,
+            name: archived.fullName,
+            phone: archived.phone,
+            points: archived.points,
+            transactionsRestored: archivedTransactions.length,
+          }),
+        });
+
+        return [customer] as const;
+      });
 
     return res.json({ restored, message: "Customer restored successfully" });
   },

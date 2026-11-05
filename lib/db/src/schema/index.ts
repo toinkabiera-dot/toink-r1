@@ -268,6 +268,31 @@ export const deletedCustomersTable = pgTable("deleted_customers", {
 
 export type DeletedCustomer = typeof deletedCustomersTable.$inferSelect;
 
+export const deletedCustomerTransactionsTable = pgTable("deleted_customer_transactions", {
+  id: serial("id").primaryKey(),
+  deletedCustomerId: integer("deleted_customer_id")
+    .references(() => deletedCustomersTable.id, { onDelete: "cascade" })
+    .notNull(),
+  originalTransactionId: integer("original_transaction_id").notNull(),
+  stationId: integer("station_id").notNull(),
+  staffId: integer("staff_id").notNull(),
+  type: text("type", { enum: ["earn", "redeem"] }).notNull(),
+  fuelType: text("fuel_type"),
+  amount: real("amount"),
+  pointsEarned: real("points_earned").notNull(),
+  staffMessage: text("staff_message"),
+  balanceAfter: real("balance_after").notNull(),
+  idempotencyKey: text("idempotency_key"),
+  source: text("source"),
+  voidedAt: timestamp("voided_at"),
+  voidedBy: integer("voided_by"),
+  createdAt: timestamp("created_at").notNull(),
+}, (table) => [
+  index("deleted_customer_transactions_archive_idx").on(table.deletedCustomerId, table.createdAt),
+]);
+
+export type DeletedCustomerTransaction = typeof deletedCustomerTransactionsTable.$inferSelect;
+
 // Preserve existing operational tables that predate this schema snapshot.
 // Keeping them represented here prevents schema pushes from dropping their data.
 export const adminSessionsTable = pgTable("admin_sessions", {
