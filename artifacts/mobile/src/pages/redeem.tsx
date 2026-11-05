@@ -6,7 +6,7 @@ import { useGetCustomer, getGetCustomerQueryKey } from '@workspace/api-client-re
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowLeft, ChevronLeft, ChevronRight, Gift, Loader2, MessageSquare, ShieldCheck, Clock, RefreshCw, Sparkles } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Gift, Loader2, MessageSquare, ShieldCheck, Clock, RefreshCw, Sparkles, X } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
 
 type SmsStep = 'idle' | 'sending' | 'awaiting_code' | 'verifying' | 'done' | 'expired';
@@ -356,15 +356,15 @@ export default function RedeemPoints() {
                 const insufficient = typeof customer?.points === 'number' && reward.pointsRequired > customer.points;
                 const locked = codeActive || isPending;
                 return (
+                  <div key={reward.id} className="relative min-w-[82%] max-w-[360px] snap-start sm:min-w-[72%]">
                   <button
-                    key={reward.id}
                     type="button"
                     data-reward-card
                     aria-pressed={selected}
                     aria-label={`${reward.name}, ${reward.pointsRequired.toLocaleString()} points${insufficient ? ', not enough points' : ''}`}
                     disabled={locked || insufficient}
                     onClick={() => setPoints(String(reward.pointsRequired))}
-                    className={`group relative min-w-[82%] max-w-[360px] snap-start overflow-hidden rounded-3xl border text-left shadow-lg transition-all sm:min-w-[72%] ${
+                    className={`group relative block w-full overflow-hidden rounded-3xl border text-left shadow-lg transition-all ${
                       selected
                         ? 'border-primary ring-2 ring-primary/30'
                         : 'border-white/70'
@@ -405,6 +405,18 @@ export default function RedeemPoints() {
                       </span>
                     </div>
                   </button>
+                  {selected && !locked && (
+                    <button
+                      type="button"
+                      aria-label={`Cancel ${reward.name} selection`}
+                      onClick={() => setPoints('')}
+                      className="absolute right-3 top-3 z-10 inline-flex items-center gap-1.5 rounded-full border border-white/80 bg-white/95 px-3 py-1.5 text-xs font-bold text-slate-800 shadow-lg transition-colors hover:bg-white"
+                    >
+                      <X className="h-3.5 w-3.5" />
+                      Cancel
+                    </button>
+                  )}
+                  </div>
                 );
               })}
             </div>
