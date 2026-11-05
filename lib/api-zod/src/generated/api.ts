@@ -926,6 +926,23 @@ export const AdminAdjustPointsResponse = zod.object({
 
 
 /**
+ * @summary List manual negative point adjustments (master admin only)
+ */
+export const GetAdminMinusPointsResponseItem = zod.object({
+  "id": zod.number(),
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string().nullable(),
+  "stationId": zod.number().nullable(),
+  "stationName": zod.string().nullable(),
+  "amountDeducted": zod.number(),
+  "accountUsername": zod.string(),
+  "createdAt": zod.coerce.date()
+})
+export const GetAdminMinusPointsResponse = zod.array(GetAdminMinusPointsResponseItem)
+
+
+/**
  * @summary All customers with today's activity (admin, optional station filter)
  */
 export const ListAdminCustomersQueryParams = zod.object({

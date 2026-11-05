@@ -12,7 +12,11 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
-import { useListStations } from "@workspace/api-client-react";
+import {
+  getGetAdminMinusPointsQueryKey,
+  useGetAdminMinusPoints,
+  useListStations,
+} from "@workspace/api-client-react";
 
 // ── Types ─────────────────────────────────────────────────────────────────
 
@@ -131,9 +135,17 @@ export default function SubaccountsPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { data: stations } = useListStations({});
-  const [activeTab, setActiveTab] = useState<"admin" | "stations" | "audit" | "deleted" | "deletedTransactions">("admin");
+  const [activeTab, setActiveTab] = useState<"admin" | "stations" | "audit" | "deleted" | "deletedTransactions" | "minusPoints">("admin");
   const [tabMenuOpen, setTabMenuOpen] = useState(false);
   const tabMenuRef = useRef<HTMLDivElement>(null);
+  const minusPointsQuery = useGetAdminMinusPoints({
+    query: {
+      queryKey: getGetAdminMinusPointsQueryKey(),
+      enabled: activeTab === "minusPoints" && isMaster,
+      staleTime: 0,
+    },
+  });
+  const minusPointEntries = minusPointsQuery.data ?? [];
 
   // ── Admin accounts state ─────────────────────────────────────────────
   const [accounts, setAccounts] = useState<AdminAccount[]>([]);
@@ -477,6 +489,7 @@ export default function SubaccountsPage() {
       { id: "audit" as const, label: "Activity Log", icon: Activity },
       { id: "deleted" as const, label: "Deleted Customers", icon: UserMinus },
       { id: "deletedTransactions" as const, label: "Deleted Transactions", icon: RotateCcw },
+      { id: "minusPoints" as const, label: "Minus Points", icon: UserMinus },
     ] : []),
   ];
   const activeTabItem = tabItems.find(item => item.id === activeTab) ?? tabItems[0];
@@ -904,6 +917,85 @@ export default function SubaccountsPage() {
                     </article>
                   );
                 })}
+              </div>
+            )}
+          </>
+        )}
+
+        {activeTab === "minusPoints" && (
+          <>
+            {!isMaster ? (
+              <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
+                <ShieldCheck className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-semibold">Master admin access required</p>
+              </div>
+            ) : minusPointsQuery.isLoading ? (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="w-5 h-5 animate-spin" /> Loading minus point history…
+              </div>
+            ) : minusPointsQuery.isError ? (
+              <div className="neumorphic p-8 rounded-3xl text-center">
+                <p className="font-semibold text-foreground">Could not load minus point history</p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => void minusPointsQuery.refetch()}
+                  className="mt-3 rounded-xl"
+                >
+                  Try Again
+                </Button>
+              </div>
+            ) : minusPointEntries.length === 0 ? (
+              <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
+                <UserMinus className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-semibold">No manual point deductions</p>
+                <p className="text-sm mt-1">Negative point adjustments will appear here.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <p className="text-sm font-semibold text-foreground">
+                      {minusPointEntries.length} manual deduction(s)
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Redemptions and deleted transactions are listed in their own sections.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void minusPointsQuery.refetch()}
+                    className="shrink-0 rounded-xl"
+                    data-testid="button-refresh-minus-points"
+                  >
+                    Refresh
+                  </Button>
+                </div>
+                {minusPointEntries.map((entry) => (
+                  <article key={entry.id} className="neumorphic rounded-2xl p-4" data-testid={`minus-point-entry-${entry.id}`}>
+                    <div className="flex flex-wrap items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-bold text-foreground">{entry.customerName}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {entry.customerPhone ?? "No phone"}
+                          {entry.stationName ? ` · ${entry.stationName}` : entry.stationId ? ` · Station #${entry.stationId}` : ""}
+                        </p>
+                        <p className="mt-2 font-mono text-sm font-bold text-destructive">
+                          −{Number(entry.amountDeducted).toFixed(3)} pts
+                        </p>
+                      </div>
+                      <span className="rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-semibold text-destructive">
+                        Deducted
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/40 pt-3 text-xs text-muted-foreground">
+                      <span>Deducted by <strong className="text-foreground">@{entry.accountUsername}</strong></span>
+                      <span>{new Date(entry.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</span>
+                    </div>
+                  </article>
+                ))}
               </div>
             )}
           </>

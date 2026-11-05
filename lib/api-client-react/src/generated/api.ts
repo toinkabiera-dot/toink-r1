@@ -31,6 +31,7 @@ import type {
   AdminImportResult,
   AdminLoginInput,
   AdminLoginResult,
+  AdminMinusPointEntry,
   AdminNotificationAlert,
   AdminNotificationReadResponse,
   AdminPointsAdjust,
@@ -3184,6 +3185,83 @@ export const useAdminAdjustPoints = <TError = ErrorType<unknown>,
       > => {
       return useMutation(getAdminAdjustPointsMutationOptions(options));
     }
+
+export const getGetAdminMinusPointsUrl = () => {
+
+
+
+
+  return `/api/admin/minus-points`
+}
+
+/**
+ * @summary List manual negative point adjustments (master admin only)
+ */
+export const getAdminMinusPoints = async ( options?: RequestInit): Promise<AdminMinusPointEntry[]> => {
+
+  return customFetch<AdminMinusPointEntry[]>(getGetAdminMinusPointsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetAdminMinusPointsQueryKey = () => {
+    return [
+    `/api/admin/minus-points`
+    ] as const;
+    }
+
+
+export const getGetAdminMinusPointsQueryOptions = <TData = Awaited<ReturnType<typeof getAdminMinusPoints>>, TError = ErrorType<unknown>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminMinusPoints>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetAdminMinusPointsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getAdminMinusPoints>>> = ({ signal }) => getAdminMinusPoints({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getAdminMinusPoints>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetAdminMinusPointsQueryResult = NonNullable<Awaited<ReturnType<typeof getAdminMinusPoints>>>
+export type GetAdminMinusPointsQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List manual negative point adjustments (master admin only)
+ */
+
+export function useGetAdminMinusPoints<TData = Awaited<ReturnType<typeof getAdminMinusPoints>>, TError = ErrorType<unknown>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getAdminMinusPoints>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetAdminMinusPointsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
 
 export const getListAdminCustomersUrl = (params?: ListAdminCustomersParams,) => {
   const normalizedParams = new URLSearchParams();

@@ -1327,6 +1327,91 @@ router.post("/admin/customers/:id/points", async (req, res) => {
   return res.json(updated);
 });
 
+router.get("/admin/minus-points", requireAdminAuth, requireMasterAdmin, async (_req, res) => {
+  const rows = await db
+    .select({
+      id: auditLogTable.id,
+      accountUsername: auditLogTable.accountUsername,
+      entityIds: auditLogTable.entityIds,
+      details: auditLogTable.details,
+      createdAt: auditLogTable.createdAt,
+    })
+    .from(auditLogTable)
+    .where(and(
+      eq(auditLogTable.action, "adjust_customer_points"),
+      sql`COALESCE((${auditLogTable.details}::jsonb ->> 'delta')::numeric, 0) < 0`,
+    ))
+    .orderBy(desc(auditLogTable.createdAt));
+
+  const deductions = rows.flatMap((row) => {
+    try {
+      const [customerId] = JSON.parse(row.entityIds ?? "[]") as number[];
+      const details = JSON.parse(row.details ?? "{}") as { delta?: unknown; stationId?: unknown };
+      const delta = Number(details.delta);
+      if (!Number.isInteger(customerId) || !Number.isFinite(delta) || delta >= 0) return [];
+      return [{
+        ...row,
+        customerId,
+        amountDeducted: Math.abs(delta),
+        stationId: Number(details.stationId) || null,
+      }];
+    } catch {
+      return [];
+    }
+  });
+
+  const customerIds = [...new Set(deductions.map((row) => row.customerId))];
+  const customerRows = customerIds.length
+    ? await db
+        .select({
+          id: customersTable.id,
+          fullName: customersTable.fullName,
+          phone: customersTable.phone,
+          stationId: customersTable.stationId,
+          stationName: stationsTable.name,
+        })
+        .from(customersTable)
+        .leftJoin(stationsTable, eq(customersTable.stationId, stationsTable.id))
+        .where(inArray(customersTable.id, customerIds))
+    : [];
+  const customersById = new Map(customerRows.map((customer) => [customer.id, customer]));
+
+  const archivedRows = customerIds.length
+    ? await db
+        .select({
+          originalId: deletedCustomersTable.originalId,
+          fullName: deletedCustomersTable.fullName,
+          phone: deletedCustomersTable.phone,
+          stationId: deletedCustomersTable.stationId,
+          stationName: deletedCustomersTable.stationName,
+        })
+        .from(deletedCustomersTable)
+        .where(inArray(deletedCustomersTable.originalId, customerIds))
+        .orderBy(desc(deletedCustomersTable.deletedAt))
+    : [];
+  const archivedById = new Map<number, (typeof archivedRows)[number]>();
+  for (const archived of archivedRows) {
+    if (!archivedById.has(archived.originalId)) archivedById.set(archived.originalId, archived);
+  }
+
+  return res.json(deductions.map((deduction) => {
+    const customer = customersById.get(deduction.customerId);
+    const archived = archivedById.get(deduction.customerId);
+    const stationId = customer?.stationId ?? archived?.stationId ?? deduction.stationId;
+    return {
+      id: deduction.id,
+      customerId: deduction.customerId,
+      customerName: customer?.fullName ?? archived?.fullName ?? `Customer #${deduction.customerId}`,
+      customerPhone: customer?.phone ?? archived?.phone ?? null,
+      stationId,
+      stationName: customer?.stationName ?? archived?.stationName ?? null,
+      amountDeducted: deduction.amountDeducted,
+      accountUsername: deduction.accountUsername,
+      createdAt: deduction.createdAt,
+    };
+  }));
+});
+
 router.get("/admin/customers", async (req, res) => {
   const { search, sortBy, sortDir, stationId: stationIdStr } = req.query as {
     search?: string;

@@ -1099,6 +1099,21 @@ paths:
               schema:
                 $ref: "#/components/schemas/Customer"
 
+  /admin/minus-points:
+    get:
+      operationId: getAdminMinusPoints
+      tags: [admin]
+      summary: List manual negative point adjustments (master admin only)
+      responses:
+        "200":
+          description: Manual point deductions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/AdminMinusPointEntry"
+
   /admin/customers:
     get:
       operationId: listAdminCustomers
@@ -2087,6 +2102,30 @@ components:
         points:
           type: number
         stationName:
+          type: string
+        createdAt:
+          type: string
+          format: date-time
+
+    AdminMinusPointEntry:
+      type: object
+      required: [id, customerId, customerName, customerPhone, stationId, stationName, amountDeducted, accountUsername, createdAt]
+      properties:
+        id:
+          type: integer
+        customerId:
+          type: integer
+        customerName:
+          type: string
+        customerPhone:
+          type: ["string", "null"]
+        stationId:
+          type: ["integer", "null"]
+        stationName:
+          type: ["string", "null"]
+        amountDeducted:
+          type: number
+        accountUsername:
           type: string
         createdAt:
           type: string

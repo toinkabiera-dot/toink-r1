@@ -524,6 +524,21 @@ export interface AdminExportRow {
   createdAt: string;
 }
 
+export interface AdminMinusPointEntry {
+  id: number;
+  customerId: number;
+  customerName: string;
+  /** @nullable */
+  customerPhone: string | null;
+  /** @nullable */
+  stationId: number | null;
+  /** @nullable */
+  stationName: string | null;
+  amountDeducted: number;
+  accountUsername: string;
+  createdAt: string;
+}
+
 export type ListCustomersParams = {
 search?: string;
 sortBy?: ListCustomersSortBy;
