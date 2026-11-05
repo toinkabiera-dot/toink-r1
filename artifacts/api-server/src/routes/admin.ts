@@ -845,6 +845,7 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
       pointsEarned: transactionsTable.pointsEarned,
       balanceAfter: transactionsTable.balanceAfter,
       createdAt: transactionsTable.createdAt,
+      voidedAt: transactionsTable.voidedAt,
       staffName: staffTable.fullName,
     })
     .from(transactionsTable)
