@@ -22,3 +22,17 @@ mtime_ms = 1793794263274
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:951325e9-e98c-4b79-8ad7-0705c30515ab/b7f07bd7-0526-4299-a23d-fc5277410740/4ddd80f7-59cb-48ab-a184-8a52b908c67e"
 storage_version_token = "1793794503284935"
 content_type = "image/png"
+
+[[outputs]]
+id = "r5UCCJnZ7CcLkfYbKeoBA"
+uri = "file://artifacts/admin/public/r1-admin-favicon-master.png"
+type = "image"
+title = "R1 Admin favicon — transparent"
+description = "Transparent-background master image used for the admin browser and install icons."
+logical_id = "cf66af91-2edf-45f1-b76f-948708d552d6"
+content_hash = "sha256:95789ef5ab703b8974b2625829ed715df05cf201a7e79e94f7a0bdb8e5f72fac"
+size = 199867
+mtime_ms = 1793880783343
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:951325e9-e98c-4b79-8ad7-0705c30515ab/cf66af91-2edf-45f1-b76f-948708d552d6/dc8975c9-3abd-43e9-8dca-9c61ca1c08a5"
+storage_version_token = "1793880996943455"
+content_type = "image/png"
