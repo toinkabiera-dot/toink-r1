@@ -903,7 +903,7 @@ export default function Customers() {
               >
                 {/* Header: avatar + name/phone + checkbox + kebab */}
                 <div className="flex items-center gap-2.5">
-                  {canEditCustomers && (
+                  {isMaster && (
                     <Checkbox
                       checked={selectedIds.has(customer.id)}
                       onCheckedChange={() => toggleSelectOne(customer.id)}
@@ -1057,9 +1057,9 @@ export default function Customers() {
                         <button
                           type="button"
                           onClick={() => openHistory(customer as AdminCustomerRow)}
-                          className="group flex items-center gap-2.5 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                          className="group flex cursor-pointer items-center gap-2.5 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                           aria-label={`View transaction history for ${customer.fullName}`}
-                          title="Click to view customer history"
+                          title="Click once to view transaction history"
                           data-testid={`customer-history-${customer.id}`}
                         >
                           <div className="w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
