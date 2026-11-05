@@ -667,7 +667,18 @@ export default function Analytics() {
                       <div className="calendar-fuel"><span style={{ color: FUEL_COLORS.premium }}>Premium</span><strong>{fmtPts(day.premium)}</strong></div>
                       <div className="calendar-fuel"><span style={{ color: FUEL_COLORS.unleaded }}>Unleaded</span><strong>{fmtPts(day.unleaded)}</strong></div>
                       <div className="calendar-fuel"><span style={{ color: FUEL_COLORS.diesel }}>Diesel</span><strong>{fmtPts(day.diesel)}</strong></div>
-                      <div className="calendar-fuel"><span>Points redeemed</span><strong>{fmtPts(day.pointsRedeemed)}</strong></div>
+                      <div className="calendar-fuel">
+                        <span>Points redeemed</span>
+                        <button
+                          type="button"
+                          className="daily-total-button"
+                          onClick={() => setLocation("/redeem-history")}
+                          aria-label={`Open Redeem History for ${phDateLabel(day.date)}, ${fmtPts(day.pointsRedeemed)} points redeemed`}
+                          data-testid={`redeem-history-day-${day.date}`}
+                        >
+                          {fmtPts(day.pointsRedeemed)}
+                        </button>
+                      </div>
                     </div>
                   </article>
                 ))}
@@ -682,7 +693,17 @@ export default function Analytics() {
                         <td>{fmtPts(day.premium)}</td>
                         <td>{fmtPts(day.unleaded)}</td>
                         <td>{fmtPts(day.diesel)}</td>
-                        <td>{fmtPts(day.pointsRedeemed)}</td>
+                        <td>
+                          <button
+                            type="button"
+                            className="daily-total-button"
+                            onClick={() => setLocation("/redeem-history")}
+                            aria-label={`Open Redeem History for ${phDateLabel(day.date)}, ${fmtPts(day.pointsRedeemed)} points redeemed`}
+                            data-testid={`redeem-history-day-table-${day.date}`}
+                          >
+                            {fmtPts(day.pointsRedeemed)}
+                          </button>
+                        </td>
                         <td className="text-right"><button type="button" className="daily-total-button" onClick={() => setHistoryDate(day.date)} aria-label={`View transactions for ${phDateLabel(day.date)}, ${fmtPts(day.total)} points`} data-testid={`daily-total-${day.date}`}>{fmtPts(day.total)}</button></td>
                       </tr>
                     ))}
@@ -693,7 +714,17 @@ export default function Analytics() {
                        <td>{fmtPts(calendarQuery.data?.monthlyTotals.premium ?? 0)}</td>
                        <td>{fmtPts(calendarQuery.data?.monthlyTotals.unleaded ?? 0)}</td>
                        <td>{fmtPts(calendarQuery.data?.monthlyTotals.diesel ?? 0)}</td>
-                       <td>{fmtPts(calendarQuery.data?.monthlyTotals.pointsRedeemed ?? 0)}</td>
+                       <td>
+                         <button
+                           type="button"
+                           className="daily-total-button"
+                           onClick={() => setLocation("/redeem-history")}
+                           aria-label={`Open Redeem History for ${phMonthLabel(calendarMonth)}, ${fmtPts(calendarQuery.data?.monthlyTotals.pointsRedeemed ?? 0)} points redeemed`}
+                           data-testid={`redeem-history-month-${calendarMonth}`}
+                         >
+                           {fmtPts(calendarQuery.data?.monthlyTotals.pointsRedeemed ?? 0)}
+                         </button>
+                       </td>
                        <td className="text-right">{fmtPts(calendarQuery.data?.monthlyTotals.monthlyTotalPoints ?? 0)}</td>
                      </tr>
                    </tfoot>
