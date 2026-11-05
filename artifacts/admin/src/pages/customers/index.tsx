@@ -20,6 +20,7 @@ import {
   useGetAdminCustomerTransactions,
   getGetAdminCustomerTransactionsQueryKey,
   useVoidAdminTransaction,
+  useRestoreAdminTransaction,
   getListAdminCustomerNameEditsQueryKey,
   ListAdminCustomersSortBy,
   ListAdminCustomersSortDir,
@@ -40,6 +41,7 @@ import {
   PlusCircle,
   MinusCircle,
   Trash2,
+  Undo2,
   Loader2,
   X,
   ShieldCheck,
@@ -358,9 +360,33 @@ export default function Customers() {
           queryKey: getGetAdminCustomerTransactionsQueryKey(result.customerId),
         });
         queryClient.invalidateQueries({ queryKey: getListAdminCustomersQueryKey() });
+        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points-day"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-analytics"] });
       },
       onError: () => {
         window.alert("The transaction could not be voided. No changes were made.");
+      },
+    },
+  });
+  const restoreTransactionMutation = useRestoreAdminTransaction({
+    mutation: {
+      onSuccess: (result) => {
+        setActiveCustomer((current) =>
+          current?.id === result.customerId
+            ? { ...current, points: result.newBalance }
+            : current,
+        );
+        queryClient.invalidateQueries({
+          queryKey: getGetAdminCustomerTransactionsQueryKey(result.customerId),
+        });
+        queryClient.invalidateQueries({ queryKey: getListAdminCustomersQueryKey() });
+        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points-day"] });
+        queryClient.invalidateQueries({ queryKey: ["admin-analytics"] });
+      },
+      onError: () => {
+        window.alert("The transaction could not be restored. It may have passed the 30-day restore window, or the customer may not have enough points for a redemption.");
       },
     },
   });
@@ -1302,7 +1328,30 @@ export default function Customers() {
                           {isMaster && (
                             <td className="px-4 py-3 text-right">
                               {isVoided ? (
-                                <span className="text-xs font-semibold text-muted-foreground">Deleted</span>
+                                <div className="flex flex-col items-end gap-1">
+                                  <span className="text-xs font-semibold text-muted-foreground">Deleted</span>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="sm"
+                                    disabled={restoreTransactionMutation.isPending}
+                                    aria-label={`Restore ${isEarn ? "earned" : "redeemed"} transaction of ${points.toFixed(3)} points`}
+                                    onClick={() => {
+                                      const accepted = window.confirm(
+                                        `Restore this ${isEarn ? "earned" : "redeemed"} transaction of ${points.toFixed(3)} points for ${activeCustomer.fullName}? The original point change will be applied to the customer's balance again.`,
+                                      );
+                                      if (accepted) {
+                                        restoreTransactionMutation.mutate({ id: transaction.id });
+                                      }
+                                    }}
+                                    className="text-primary hover:bg-primary/10 hover:text-primary"
+                                  >
+                                    {restoreTransactionMutation.isPending
+                                      ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                      : <Undo2 className="mr-1 h-3.5 w-3.5" />}
+                                    Restore
+                                  </Button>
+                                </div>
                               ) : (
                                 <Button
                                   type="button"
@@ -1312,7 +1361,7 @@ export default function Customers() {
                                   aria-label={`Delete ${isEarn ? "earned" : "redeemed"} transaction of ${points.toFixed(3)} points`}
                                   onClick={() => {
                                     const accepted = window.confirm(
-                                      `Delete this ${isEarn ? "earned" : "redeemed"} transaction of ${points.toFixed(3)} points for ${activeCustomer.fullName}? The transaction will remain in the audit history in grey, and its points will be reversed from the customer's balance.`,
+                                      `Delete this ${isEarn ? "earned" : "redeemed"} transaction of ${points.toFixed(3)} points for ${activeCustomer.fullName}? Its point effect will be reversed, it will appear grey, and it can be restored for 30 days before being permanently deleted.`,
                                     );
                                     if (accepted) {
                                       voidTransactionMutation.mutate({ id: transaction.id });

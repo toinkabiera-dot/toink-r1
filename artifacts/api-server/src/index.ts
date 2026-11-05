@@ -5,6 +5,7 @@ import { seedAdminIfNeeded } from "./lib/seed-admin";
 import { startInactiveCustomerCleanup } from "./lib/inactive-customer-cleanup";
 import { startStationTokenDecrement } from "./lib/station-token-decrement";
 import { startDuplicateAlertCleanup } from "./lib/duplicate-alert-cleanup";
+import { startTransactionCleanup } from "./lib/transaction-cleanup";
 
 const rawPort = process.env["PORT"];
 
@@ -41,4 +42,7 @@ app.listen(port, (err) => {
 
   // Permanently purge soft-deleted duplicate alerts after their 30-day restore window.
   startDuplicateAlertCleanup();
+
+  // Permanently purge voided transactions after their 30-day restore window.
+  startTransactionCleanup();
 });

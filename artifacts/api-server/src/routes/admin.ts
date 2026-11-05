@@ -1,6 +1,6 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { eq, gte, lte, sql, desc, asc, and, or, ilike, inArray, exists, isNull, isNotNull } from "drizzle-orm";
+import { eq, gte, gt, lte, sql, desc, asc, and, or, ilike, inArray, exists, isNull, isNotNull } from "drizzle-orm";
 import {
   SHIFT_HOURS,
   businessDateRange,
@@ -24,6 +24,7 @@ import { logger } from "../lib/logger";
 import { verifyMasterPassword } from "../lib/seed-admin";
 import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import { calculateNetPoints } from "../lib/analytics-points";
+import { getTransactionRestoreCutoff, isTransactionRestorable } from "../lib/transaction-retention";
 
 const router = Router();
 
@@ -949,6 +950,8 @@ router.post("/admin/transactions/:id/restore", requireAdminAuth, requireMasterAd
   }
 
   try {
+    const restoreNow = new Date();
+    const restoreCutoff = getTransactionRestoreCutoff(restoreNow);
     const result = await db.transaction(async (tx) => {
       const [transactionRow] = await tx
         .select({
@@ -962,10 +965,14 @@ router.post("/admin/transactions/:id/restore", requireAdminAuth, requireMasterAd
         })
         .from(transactionsTable)
         .where(eq(transactionsTable.id, transactionId))
-        .limit(1);
+        .limit(1)
+        .for("update");
 
       if (!transactionRow) return { kind: "not_found" as const };
       if (!transactionRow.voidedAt) return { kind: "not_voided" as const };
+      if (!isTransactionRestorable(transactionRow.voidedAt, restoreNow)) {
+        return { kind: "expired" as const };
+      }
 
       const [customer] = await tx
         .select({ id: customersTable.id, fullName: customersTable.fullName })
@@ -978,7 +985,11 @@ router.post("/admin/transactions/:id/restore", requireAdminAuth, requireMasterAd
       const [restoredRow] = await tx
         .update(transactionsTable)
         .set({ voidedAt: null, voidedBy: null })
-        .where(and(eq(transactionsTable.id, transactionId), isNotNull(transactionsTable.voidedAt)))
+        .where(and(
+          eq(transactionsTable.id, transactionId),
+          isNotNull(transactionsTable.voidedAt),
+          gt(transactionsTable.voidedAt, restoreCutoff),
+        ))
         .returning({ id: transactionsTable.id });
 
       if (!restoredRow) return { kind: "not_voided" as const };
@@ -1033,6 +1044,10 @@ router.post("/admin/transactions/:id/restore", requireAdminAuth, requireMasterAd
     }
     if (result.kind === "not_voided") {
       res.status(409).json({ error: "This transaction is not deleted" });
+      return;
+    }
+    if (result.kind === "expired") {
+      res.status(410).json({ error: "The 30-day restore window has expired" });
       return;
     }
     if (result.kind === "customer_not_found") {
