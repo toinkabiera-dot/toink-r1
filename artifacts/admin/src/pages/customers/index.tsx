@@ -326,6 +326,12 @@ export default function Customers() {
   // Modal state
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [activeCustomer, setActiveCustomer] = useState<AdminCustomerRow | null>(null);
+  const [transactionDeleteConfirmation, setTransactionDeleteConfirmation] = useState<{
+    id: number;
+    isEarn: boolean;
+    points: number;
+    customerName: string;
+  } | null>(null);
 
   // Form fields
   const [editName, setEditName] = useState("");
@@ -351,6 +357,7 @@ export default function Customers() {
   const voidTransactionMutation = useVoidAdminTransaction({
     mutation: {
       onSuccess: (result) => {
+        setTransactionDeleteConfirmation(null);
         setActiveCustomer((current) =>
           current?.id === result.customerId
             ? { ...current, points: result.newBalance }
@@ -365,6 +372,7 @@ export default function Customers() {
         queryClient.invalidateQueries({ queryKey: ["admin-analytics"] });
       },
       onError: () => {
+        setTransactionDeleteConfirmation(null);
         window.alert("The transaction could not be voided. No changes were made.");
       },
     },
@@ -1353,14 +1361,13 @@ export default function Customers() {
                                   size="sm"
                                   disabled={voidTransactionMutation.isPending}
                                   aria-label={`Delete ${isEarn ? "earned" : "redeemed"} transaction of ${points.toFixed(3)} points`}
-                                  onClick={() => {
-                                    const accepted = window.confirm(
-                                      `Delete this ${isEarn ? "earned" : "redeemed"} transaction of ${points.toFixed(3)} points for ${activeCustomer.fullName}? Its point effect will be reversed, it will appear grey, and it can be restored for 30 days before being permanently deleted.`,
-                                    );
-                                    if (accepted) {
-                                      voidTransactionMutation.mutate({ id: transaction.id });
-                                    }
-                                  }}
+                                  onClick={() => setTransactionDeleteConfirmation({
+                                    id: transaction.id,
+                                    isEarn,
+                                    points,
+                                    customerName: activeCustomer.fullName,
+                                  })}
+                                  data-testid={`button-delete-transaction-${transaction.id}`}
                                   className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                                 >
                                   {voidTransactionMutation.isPending
@@ -1377,6 +1384,53 @@ export default function Customers() {
                   </tbody>
                 </table>
               )}
+            </div>
+          </div>
+        )}
+      </Modal>
+
+      <Modal
+        open={transactionDeleteConfirmation !== null}
+        onClose={() => setTransactionDeleteConfirmation(null)}
+        title="Delete Transaction?"
+      >
+        {transactionDeleteConfirmation && (
+          <div className="space-y-5">
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Are you sure you want to delete this{" "}
+              {transactionDeleteConfirmation.isEarn ? "earned" : "redeemed"} transaction of{" "}
+              <strong className="text-foreground">
+                {transactionDeleteConfirmation.points.toFixed(3)} points
+              </strong>{" "}
+              for <strong className="text-foreground">{transactionDeleteConfirmation.customerName}</strong>?
+              Its point effect will be reversed, it will appear grey, and it can be restored for 30 days.
+            </p>
+            <div className="flex justify-end gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={voidTransactionMutation.isPending}
+                onClick={() => setTransactionDeleteConfirmation(null)}
+                data-testid="button-cancel-transaction-delete"
+                className="rounded-xl"
+              >
+                No, Keep It
+              </Button>
+              <Button
+                type="button"
+                variant="destructive"
+                disabled={voidTransactionMutation.isPending}
+                onClick={() => {
+                  if (transactionDeleteConfirmation) {
+                    voidTransactionMutation.mutate({ id: transactionDeleteConfirmation.id });
+                  }
+                }}
+                data-testid="button-confirm-transaction-delete"
+                className="rounded-xl"
+              >
+                {voidTransactionMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Yes, Delete
+              </Button>
             </div>
           </div>
         )}
