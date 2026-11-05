@@ -2,22 +2,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useLocation } from "wouter";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
-import { useGetAdminAnalytics, useRestoreAdminTransaction, useVoidAdminTransaction } from "@workspace/api-client-react";
+import { useGetAdminAnalytics } from "@workspace/api-client-react";
 import { scopeStations, isStationScoped } from "@/lib/station-scope";
-import { getAdminToken, useAuth } from "@/lib/auth";
+import { getAdminToken } from "@/lib/auth";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
 import * as XLSX from "xlsx";
 import {
   ArrowDownCircle,
@@ -31,9 +21,6 @@ import {
   Fuel,
   Coins,
   UserPlus,
-  Loader2,
-  Trash2,
-  Undo2,
 } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { formatDate, philippinesToday, resolvePeriod, shiftDate, type PeriodFilter } from "./periods";
@@ -198,8 +185,6 @@ function CumulativeTrend({ days, month }: { days: MonthlyPointsDay[]; month: str
 }
 
 export default function Analytics() {
-  const queryClient = useQueryClient();
-  const { isMaster } = useAuth();
   const [, setLocation] = useLocation();
   const [selectedStationId, setSelectedStationId] = useState<number | undefined>();
   const [stationDropOpen, setStationDropOpen] = useState(false);
@@ -210,8 +195,6 @@ export default function Analytics() {
   const [calendarMonth, setCalendarMonth] = useState(today.slice(0, 7));
   const [calendarStationId, setCalendarStationId] = useState<number | undefined>();
   const [historyDate, setHistoryDate] = useState<string | null>(null);
-  const [pendingVoidTransaction, setPendingVoidTransaction] = useState<MonthlyDayTransaction | null>(null);
-  const [pendingRestoreTransaction, setPendingRestoreTransaction] = useState<MonthlyDayTransaction | null>(null);
   const [periodFilter, setPeriodFilter] = useState<PeriodFilter>("today");
   const [periodOffset, setPeriodOffset] = useState(0);
   const [customMonth, setCustomMonth] = useState(today.slice(0, 7));
@@ -287,32 +270,6 @@ export default function Analytics() {
     },
     refetchOnWindowFocus: true,
     staleTime: 0,
-  });
-  const voidTransactionMutation = useVoidAdminTransaction({
-    mutation: {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points"] });
-        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points-day"] });
-        queryClient.invalidateQueries({ queryKey: ["admin-analytics"] });
-        setPendingVoidTransaction(null);
-      },
-      onError: () => {
-        window.alert("The transaction could not be deleted. No changes were made.");
-      },
-    },
-  });
-  const restoreTransactionMutation = useRestoreAdminTransaction({
-    mutation: {
-      onSuccess: () => {
-        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points"] });
-        queryClient.invalidateQueries({ queryKey: ["admin-monthly-points-day"] });
-        queryClient.invalidateQueries({ queryKey: ["admin-analytics"] });
-        setPendingRestoreTransaction(null);
-      },
-      onError: () => {
-        window.alert("The transaction could not be restored. No changes were made. A redeemed transaction may require enough points in the customer's balance.");
-      },
-    },
   });
   const calendarRows = useMemo(() => {
     const [year, month] = calendarMonth.split("-").map(Number);
@@ -765,7 +722,7 @@ export default function Analytics() {
                   <div className="history-summary">Active earned points: <strong>{fmtPts(activeEarnedTotal)}</strong></div>
                   <div className="history-table-wrap">
                     <table className="history-table">
-                      <thead><tr>{["Activity", "Customer", "Fuel", "Station", "Points", "Staff", "Time", ...(isMaster ? ["Action"] : [])].map(label => <th key={label} className={label === "Action" ? "history-action-column text-center" : ""}>{label}</th>)}</tr></thead>
+                      <thead><tr>{["Activity", "Customer", "Fuel", "Station", "Points", "Staff", "Time"].map(label => <th key={label}>{label}</th>)}</tr></thead>
                       <tbody>
                         {historyRowsSorted.map(transaction => {
                           const voided = Boolean(transaction.voidedAt);
@@ -779,40 +736,6 @@ export default function Analytics() {
                               <td className={`points-cell whitespace-nowrap font-mono font-bold ${voided ? "" : earned ? "text-emerald-700" : "text-amber-700"}`}>{earned ? "+" : "−"}{Math.abs(Number(transaction.pointsEarned) || 0).toFixed(3)}</td>
                               <td>{transaction.staffName ?? "—"}</td>
                               <td className="whitespace-nowrap">{new Date(transaction.createdAt).toLocaleTimeString("en-PH", { timeZone: "Asia/Manila", hour: "numeric", minute: "2-digit" })}</td>
-                              {isMaster && (
-                                <td className="history-action-column whitespace-nowrap text-center">
-                                  {voided ? (
-                                    <div className="flex flex-col items-center gap-1">
-                                      <span className="text-xs font-semibold text-muted-foreground">Deleted</span>
-                                      <button
-                                        type="button"
-                                      className="mx-auto inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-primary transition-colors hover:bg-primary/10 disabled:cursor-not-allowed disabled:opacity-50"
-                                        disabled={restoreTransactionMutation.isPending}
-                                        aria-label={`Restore transaction ${transaction.id}`}
-                                        onClick={() => setPendingRestoreTransaction(transaction)}
-                                      >
-                                        {restoreTransactionMutation.isPending
-                                          ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                                          : <Undo2 className="mr-1 h-3.5 w-3.5" />}
-                                        Restore
-                                      </button>
-                                    </div>
-                                  ) : (
-                                    <button
-                                      type="button"
-                                      className="mx-auto inline-flex items-center rounded-lg px-2.5 py-1.5 text-xs font-semibold text-destructive transition-colors hover:bg-destructive/10 disabled:cursor-not-allowed disabled:opacity-50"
-                                      disabled={voidTransactionMutation.isPending}
-                                      aria-label={`Delete transaction ${transaction.id}`}
-                                      onClick={() => setPendingVoidTransaction(transaction)}
-                                    >
-                                      {voidTransactionMutation.isPending
-                                        ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                                        : <Trash2 className="mr-1 h-3.5 w-3.5" />}
-                                      Delete
-                                    </button>
-                                  )}
-                                </td>
-                              )}
                             </tr>
                           );
                         })}
@@ -824,67 +747,6 @@ export default function Analytics() {
             </div>
           </DialogContent>
         </Dialog>
-        <AlertDialog
-          open={pendingVoidTransaction !== null}
-          onOpenChange={open => {
-            if (!open && !voidTransactionMutation.isPending) setPendingVoidTransaction(null);
-          }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Delete this transaction?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This affects only this transaction. It will remain visible in grey, and its points will be reversed from the customer’s balance and excluded from totals.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={voidTransactionMutation.isPending}>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                disabled={voidTransactionMutation.isPending || !pendingVoidTransaction}
-                className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                onClick={event => {
-                  event.preventDefault();
-                  if (pendingVoidTransaction) {
-                    voidTransactionMutation.mutate({ id: pendingVoidTransaction.id });
-                  }
-                }}
-              >
-                {voidTransactionMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Delete transaction
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
-        <AlertDialog
-          open={pendingRestoreTransaction !== null}
-          onOpenChange={open => {
-            if (!open && !restoreTransactionMutation.isPending) setPendingRestoreTransaction(null);
-          }}
-        >
-          <AlertDialogContent>
-            <AlertDialogHeader>
-              <AlertDialogTitle>Restore this transaction?</AlertDialogTitle>
-              <AlertDialogDescription>
-                This will restore the transaction to the active history and totals, and reapply its original point change to the customer’s balance. Restoring a redemption requires enough points in the customer’s current balance.
-              </AlertDialogDescription>
-            </AlertDialogHeader>
-            <AlertDialogFooter>
-              <AlertDialogCancel disabled={restoreTransactionMutation.isPending}>Cancel</AlertDialogCancel>
-              <AlertDialogAction
-                disabled={restoreTransactionMutation.isPending || !pendingRestoreTransaction}
-                onClick={event => {
-                  event.preventDefault();
-                  if (pendingRestoreTransaction) {
-                    restoreTransactionMutation.mutate({ id: pendingRestoreTransaction.id });
-                  }
-                }}
-              >
-                {restoreTransactionMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
-                Restore transaction
-              </AlertDialogAction>
-            </AlertDialogFooter>
-          </AlertDialogContent>
-        </AlertDialog>
       </div>
     </Layout>
   );
