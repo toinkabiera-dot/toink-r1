@@ -746,8 +746,14 @@ export const GetAdminDashboardResponse = zod.object({
   "totalStations": zod.number(),
   "totalCustomers": zod.number(),
   "totalTransactionsToday": zod.number(),
+  "earnTransactionsToday": zod.number(),
+  "redeemTransactionsToday": zod.number(),
   "totalPointsIssued": zod.number(),
   "totalPointsRedeemed": zod.number(),
+  "dailyPointsHistory": zod.array(zod.object({
+  "date": zod.coerce.date(),
+  "points": zod.number()
+})),
   "transactionsByFuel": zod.array(zod.object({
   "fuelType": zod.string(),
   "count": zod.number(),

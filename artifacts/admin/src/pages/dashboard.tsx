@@ -10,7 +10,7 @@ import {
 } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Layout } from "@/components/layout";
-import { TradingSalesChart } from "@/components/TradingSalesChart";
+import { DailyPointsChart } from "@/components/DailyPointsChart";
 import { Skeleton } from "@/components/ui/skeleton";
 import { useToast } from "@/hooks/use-toast";
 import {
@@ -24,7 +24,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import {
-  Users, Store, Activity, Droplets, AlertTriangle,
+  Users, Store, Activity, Droplets, ArrowDownCircle, AlertTriangle,
   TrendingUp, TrendingDown, User, Fuel, MapPin, Clock,
   Calendar, ChevronDown, Filter, Flame, Zap, Gauge, Trash2,
 } from "lucide-react";
@@ -521,6 +521,8 @@ export default function Dashboard() {
               <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" />
               <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-primary" />
               <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" />
+              <KpiCard title="Earn Transactions"     value={dashboard.earnTransactionsToday}    icon={Activity} color="text-emerald-600" />
+              <KpiCard title="Redeem Transactions"   value={dashboard.redeemTransactionsToday}  icon={ArrowDownCircle} color="text-amber-600" />
               <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" />
             </>
           ) : null}
@@ -529,17 +531,14 @@ export default function Dashboard() {
         {/* ── Sales Trend chart (full-width, Chart.js trading style) ── */}
         <div className="neumorphic p-4 md:p-6 flex flex-col gap-4">
           <div>
-            <h2 className="text-lg font-bold text-foreground">Sales Trend Over Time</h2>
-            <p className="text-xs text-muted-foreground mt-0.5">Monthly network fuel sales · hover for fuel and station details</p>
+            <h2 className="text-lg font-bold text-foreground">Daily Points Issued</h2>
+            <p className="text-xs text-muted-foreground mt-0.5">Points earned per Philippines business day · last 30 days</p>
           </div>
 
           {loadingDashboard ? (
             <Skeleton className="h-[320px] md:h-[470px] w-full rounded-2xl" />
           ) : (
-            <TradingSalesChart
-              data={dashboard?.monthlySalesHistory ?? []}
-              currentMonth={dashboard?.currentMonth ?? toYMD(new Date()).slice(0, 7)}
-            />
+            <DailyPointsChart data={dashboard?.dailyPointsHistory ?? []} />
           )}
         </div>
 

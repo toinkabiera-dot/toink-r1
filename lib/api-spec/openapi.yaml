@@ -1758,7 +1758,7 @@ components:
     # ── Admin schemas ─────────────────────────────────────────────────
     DashboardSummary:
       type: object
-      required: [currentMonth, totalStations, totalCustomers, totalTransactionsToday, totalPointsIssued, totalPointsRedeemed, transactionsByFuel, monthlySalesHistory]
+      required: [currentMonth, totalStations, totalCustomers, totalTransactionsToday, earnTransactionsToday, redeemTransactionsToday, totalPointsIssued, totalPointsRedeemed, dailyPointsHistory, transactionsByFuel, monthlySalesHistory]
       properties:
         currentMonth:
           type: string
@@ -1768,10 +1768,18 @@ components:
           type: integer
         totalTransactionsToday:
           type: integer
+        earnTransactionsToday:
+          type: integer
+        redeemTransactionsToday:
+          type: integer
         totalPointsIssued:
           type: integer
         totalPointsRedeemed:
           type: integer
+        dailyPointsHistory:
+          type: array
+          items:
+            $ref: "#/components/schemas/DailyPointsHistoryPoint"
         transactionsByFuel:
           type: array
           items:
@@ -1784,6 +1792,16 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Transaction"
+
+    DailyPointsHistoryPoint:
+      type: object
+      required: [date, points]
+      properties:
+        date:
+          type: string
+          format: date
+        points:
+          type: number
 
     FuelStat:
       type: object

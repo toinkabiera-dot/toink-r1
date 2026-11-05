@@ -5,6 +5,7 @@ import {
   SHIFT_HOURS,
   businessDateRange,
   businessDayBounds,
+  currentBusinessDate,
   currentBusinessDayStart,
 } from "../lib/cutoff";
 import fs from "fs";
@@ -373,6 +374,14 @@ router.get("/admin/dashboard", requireAdminAuth, async (_req, res) => {
   const [totalStationsRow] = await db.select({ count: sql<number>`count(*)::int` }).from(stationsTable);
   const [totalCustomersRow] = await db.select({ count: sql<number>`count(*)::int` }).from(customersTable);
   const [txTodayRow] = await db.select({ count: sql<number>`count(*)::int` }).from(transactionsTable).where(gte(transactionsTable.createdAt, todayStart));
+  const txTodayByType = await db.select({
+    type: transactionsTable.type,
+    count: sql<number>`count(*)::int`,
+  }).from(transactionsTable)
+    .where(gte(transactionsTable.createdAt, todayStart))
+    .groupBy(transactionsTable.type);
+  const earnTransactionsToday = txTodayByType.find(row => row.type === "earn")?.count ?? 0;
+  const redeemTransactionsToday = txTodayByType.find(row => row.type === "redeem")?.count ?? 0;
 
   const pointsRows = await db.select({
     type: transactionsTable.type,
@@ -422,6 +431,27 @@ router.get("/admin/dashboard", requireAdminAuth, async (_req, res) => {
     else if (row.fuel_type === "premium") entry.premium = liters;
   }
   const fuelTimeSeries = [...fuelByDate.values()].sort((a, b) => a.date.localeCompare(b.date));
+
+  const dailyPointsRaw = await db.execute(sql`
+    SELECT
+      DATE(created_at + INTERVAL '${sql.raw(String(SHIFT_HOURS))} hours') AS date,
+      COALESCE(SUM(points_earned), 0) AS points
+    FROM transactions
+    WHERE type = 'earn'
+      AND voided_at IS NULL
+      AND created_at >= ${thirtyDaysAgo}
+    GROUP BY DATE(created_at + INTERVAL '${sql.raw(String(SHIFT_HOURS))} hours')
+    ORDER BY date ASC
+  `);
+  const pointsByDate = new Map(
+    (dailyPointsRaw.rows as any[]).map(row => [String(row.date).slice(0, 10), Number(row.points) || 0]),
+  );
+  const [businessYear, businessMonth, businessDay] = currentBusinessDate().split("-").map(Number);
+  const firstPointsDay = new Date(Date.UTC(businessYear, businessMonth - 1, businessDay - 29));
+  const dailyPointsHistory = Array.from({ length: 30 }, (_, index) => {
+    const date = new Date(firstPointsDay.getTime() + index * 86_400_000).toISOString().slice(0, 10);
+    return { date, points: pointsByDate.get(date) ?? 0 };
+  });
 
   // All-time monthly sales history for the interactive Dashboard chart.
   // Monthly reporting uses Philippine calendar months. Converting UTC storage
@@ -510,8 +540,11 @@ router.get("/admin/dashboard", requireAdminAuth, async (_req, res) => {
     totalStations: totalStationsRow?.count ?? 0,
     totalCustomers: totalCustomersRow?.count ?? 0,
     totalTransactionsToday: txTodayRow?.count ?? 0,
+    earnTransactionsToday,
+    redeemTransactionsToday,
     totalPointsIssued,
     totalPointsRedeemed,
+    dailyPointsHistory,
     transactionsByFuel: fuelStats.map(r => ({
       fuelType: r.fuelType ?? "unknown",
       count: r.count,

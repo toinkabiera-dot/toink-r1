@@ -365,6 +365,11 @@ export interface DuplicateAlertActionResult {
   newBalance?: number;
 }
 
+export interface DailyPointsHistoryPoint {
+  date: string;
+  points: number;
+}
+
 export interface FuelStat {
   fuelType: string;
   count: number;
@@ -391,8 +396,11 @@ export interface DashboardSummary {
   totalStations: number;
   totalCustomers: number;
   totalTransactionsToday: number;
+  earnTransactionsToday: number;
+  redeemTransactionsToday: number;
   totalPointsIssued: number;
   totalPointsRedeemed: number;
+  dailyPointsHistory: DailyPointsHistoryPoint[];
   transactionsByFuel: FuelStat[];
   monthlySalesHistory: MonthlySalesPoint[];
   recentTransactions?: Transaction[];
