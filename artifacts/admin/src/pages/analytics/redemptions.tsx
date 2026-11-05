@@ -61,8 +61,9 @@ function shiftDateStr(dateStr: string, days: number): string {
   return toDateStr(new Date(Date.UTC(y, m - 1, d + days)));
 }
 
-type Preset = "today" | "yesterday" | "weekly" | "monthly" | "yearly" | "custom";
+type Preset = "all" | "today" | "yesterday" | "weekly" | "monthly" | "yearly" | "custom";
 const PRESETS: { key: Preset; label: string }[] = [
+  { key: "all", label: "All time" },
   { key: "today", label: "Today" },
   { key: "yesterday", label: "Yesterday" },
   { key: "weekly", label: "Weekly" },
@@ -74,6 +75,7 @@ const PRESETS: { key: Preset; label: string }[] = [
 function presetRange(p: Preset): { from: string; to: string } {
   const bd = currentBusinessDate();
   switch (p) {
+    case "all":       return { from: "2000-01-01", to: bd };
     case "today":     return { from: bd, to: bd };
     case "yesterday": { const y = shiftDateStr(bd, -1); return { from: y, to: y }; }
     case "weekly":    return { from: shiftDateStr(bd, -6), to: bd };
@@ -85,10 +87,15 @@ function presetRange(p: Preset): { from: string; to: string } {
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 export default function Redemptions() {
-  const [, setLocation] = useLocation();
-  const [preset, setPreset] = useState<Preset>("today");
+  const [location, setLocation] = useLocation();
+  const isRedeemHistory = location === "/redeem-history";
+  const [preset, setPreset] = useState<Preset>(() => isRedeemHistory ? "all" : "today");
   const [customFrom, setCustomFrom] = useState("");
   const [customTo, setCustomTo] = useState("");
+
+  useEffect(() => {
+    setPreset(isRedeemHistory ? "all" : "today");
+  }, [isRedeemHistory]);
 
   // Station multi-select: empty set = All Stations
   const [selectedStations, setSelectedStations] = useState<Set<number>>(new Set());
@@ -173,16 +180,16 @@ export default function Redemptions() {
         {/* Header */}
         <div className="flex items-center gap-3">
           <button
-            onClick={() => setLocation("/analytics")}
+            onClick={() => setLocation(isRedeemHistory ? "/transactions" : "/analytics")}
             className="neumorphic w-11 h-11 rounded-2xl flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors shrink-0"
-            aria-label="Back to Analytics"
+            aria-label={isRedeemHistory ? "Back to Transactions" : "Back to Analytics"}
           >
             <ArrowLeft className="w-5 h-5" />
           </button>
           <div>
-            <h1 className="text-3xl font-bold text-foreground">Points Redeemed</h1>
+            <h1 className="text-3xl font-bold text-foreground">{isRedeemHistory ? "Redeem History" : "Points Redeemed"}</h1>
             <p className="text-muted-foreground mt-1">
-              Mobile-web SMS-verified redemptions · business day cutoff 1:00 PM
+              All redemption sources · business day cutoff 1:00 PM
             </p>
           </div>
         </div>
@@ -381,11 +388,6 @@ export default function Redemptions() {
           )}
         </div>
 
-        {rows.length >= 1000 && (
-          <p className="text-xs text-muted-foreground text-center">
-            Showing the most recent 1,000 redemptions. Narrow the date range to see older records.
-          </p>
-        )}
       </div>
     </Layout>
   );

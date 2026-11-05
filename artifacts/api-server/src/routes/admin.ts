@@ -275,8 +275,7 @@ router.get("/admin/analytics", async (req, res) => {
 // Lists every redemption made through the mobile-web SMS-verified flow.
 // Filters: business-date range (1 PM PH cutoff via businessDateRange) and
 // station multi-select (?stationIds=1,2,3 — omit for all stations).
-// Only source='mobile_otp' rows (plus legacy NULL-source redeems, which all
-// came from the mobile OTP flow before tagging was introduced).
+// All redemption sources are included so the admin history is complete.
 router.get("/admin/redemptions", requireAdminAuth, async (req, res) => {
   try {
     const { from: fromStr, to: toStr, stationIds: stationIdsStr } = req.query as Record<string, string | undefined>;
@@ -308,8 +307,6 @@ router.get("/admin/redemptions", requireAdminAuth, async (req, res) => {
 
     const where = and(
       eq(transactionsTable.type, "redeem"),
-      // mobile-web OTP redemptions only (legacy rows predate the source tag)
-      or(eq(transactionsTable.source, "mobile_otp"), sql`${transactionsTable.source} IS NULL`),
       gte(transactionsTable.createdAt, fromDate),
       lte(transactionsTable.createdAt, toDate),
       ...(stationIds.length ? [inArray(transactionsTable.stationId, stationIds)] : []),
@@ -333,8 +330,7 @@ router.get("/admin/redemptions", requireAdminAuth, async (req, res) => {
       .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))
       .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
       .where(where)
-      .orderBy(desc(transactionsTable.createdAt))
-      .limit(1000);
+      .orderBy(desc(transactionsTable.createdAt));
 
     const [totals] = await db
       .select({

@@ -74,6 +74,7 @@ function Router() {
       <Route path="/stations" component={Stations} />
       <Route path="/stations/:id" component={StationDetail} />
       <Route path="/transactions" component={Transactions} />
+      <Route path="/redeem-history" component={Redemptions} />
       <Route path="/customers" component={Customers} />
       <Route path="/analytics" component={Analytics} />
       <Route path="/analytics/redemptions" component={Redemptions} />

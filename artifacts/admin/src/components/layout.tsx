@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation } from "wouter";
 import {
-  LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, BellRing,
+  LayoutDashboard, Store, Users, BarChart3, Settings, Zap, Gift, BellRing, ArrowDownCircle,
   Smartphone, UserCog, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu, ClipboardList,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -46,6 +46,7 @@ export function Layout({ children }: LayoutProps) {
     { href: "/dashboard", label: "Dashboard", icon: LayoutDashboard },
     { href: "/stations",  label: "Stations",  icon: Store },
     { href: "/transactions", label: "Transactions", icon: ClipboardList },
+    { href: "/redeem-history", label: "Redeem History", icon: ArrowDownCircle },
     { href: "/customers", label: "Customers", icon: Users },
     { href: "/analytics", label: "Analytics", icon: BarChart3 },
     { href: "/notifications", label: "Notifications", icon: BellRing },
@@ -69,13 +70,15 @@ export function Layout({ children }: LayoutProps) {
   const visibleAccountItems = accountItems.filter(filterItem);
   const mobileAccountItems = [
     ...visibleAccountItems,
-    ...visibleMainItems.filter(item => item.href === "/transactions"),
+    ...visibleMainItems.filter(item => item.href === "/transactions" || item.href === "/redeem-history"),
   ];
 
   const isOnAccountPage = visibleAccountItems.some(
     item => location === item.href || location.startsWith(`${item.href}/`),
   );
-  const isOnMobileAccountPage = isOnAccountPage || location === "/transactions" || location.startsWith("/transactions/");
+  const isOnMobileAccountPage = isOnAccountPage
+    || location === "/transactions" || location.startsWith("/transactions/")
+    || location === "/redeem-history" || location.startsWith("/redeem-history/");
 
   useEffect(() => {
     if (isOnAccountPage) setAccountGroupOpen(true);
