@@ -363,7 +363,17 @@ export default function Redemptions() {
                   {rows.map(r => (
                     <tr key={r.id} className="border-b border-border/20 last:border-b-0 hover:bg-muted/30 transition-colors">
                       <td className="px-5 py-3.5 whitespace-nowrap font-medium text-foreground">{fmtDateTime(r.createdAt)}</td>
-                      <td className="px-5 py-3.5 whitespace-nowrap font-semibold text-foreground">{r.customerName ?? "—"}</td>
+                      <td className="px-5 py-3.5 whitespace-nowrap font-semibold text-foreground">
+                        <button
+                          type="button"
+                          className="rounded-sm text-left hover:text-primary hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                          onClick={() => setLocation(`/customers?customerId=${r.customerId}&search=${encodeURIComponent(r.customerPhone || r.customerName || "")}`)}
+                          aria-label={`View transaction history for ${r.customerName || "customer"}`}
+                          data-testid={`redeem-customer-history-${r.customerId}`}
+                        >
+                          {r.customerName ?? "—"}
+                        </button>
+                      </td>
                       <td className="px-5 py-3.5 whitespace-nowrap text-muted-foreground font-medium">{r.customerPhone ?? "—"}</td>
                       <td className="px-5 py-3.5 whitespace-nowrap text-right font-black text-amber-600">{fmtPts(r.pointsRedeemed)}</td>
                       <td className="px-5 py-3.5 whitespace-nowrap text-right font-bold text-foreground">{fmtPts(r.balanceAfter)}</td>
