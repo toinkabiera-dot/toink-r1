@@ -706,6 +706,7 @@ router.get("/admin/analytics/monthly-points/day", requireAdminAuth, async (req, 
   else if (!isMaster && allowedStations.length > 0) conditions.push(inArray(transactionsTable.stationId, allowedStations) as any);
   const rows = await db.select({
     id: transactionsTable.id,
+    customerId: transactionsTable.customerId,
     type: transactionsTable.type,
     fuelType: transactionsTable.fuelType,
     amount: transactionsTable.amount,

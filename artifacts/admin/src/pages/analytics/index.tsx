@@ -82,6 +82,7 @@ interface MonthlyPointsResponse {
 }
 interface MonthlyDayTransaction {
   id: number;
+  customerId: number | null;
   type: "earn" | "redeem";
   fuelType: string | null;
   amount: number | null;
@@ -727,10 +728,28 @@ export default function Analytics() {
                         {historyRowsSorted.map(transaction => {
                           const voided = Boolean(transaction.voidedAt);
                           const earned = transaction.type === "earn";
+                          const customerSearch = transaction.customerPhone || transaction.customerName || "";
                           return (
                             <tr key={transaction.id} className={voided ? "voided-row" : ""} data-testid={`transaction-row-${transaction.id}`}>
                               <td className="whitespace-nowrap">{voided ? "Voided" : earned ? "Earned" : "Redeemed"}</td>
-                              <td><span className="font-semibold">{transaction.customerName || "Customer"}</span>{transaction.customerPhone && <span className="block text-[8px] opacity-75">{transaction.customerPhone}</span>}</td>
+                              <td>
+                                {transaction.customerId != null ? (
+                                  <button
+                                    type="button"
+                                    className="text-left rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
+                                    aria-label={`View transaction history for ${transaction.customerName || "customer"}`}
+                                    onClick={() => setLocation(`/customers?customerId=${transaction.customerId}&search=${encodeURIComponent(customerSearch)}`)}
+                                  >
+                                    <span className="font-semibold hover:text-primary hover:underline">{transaction.customerName || "Customer"}</span>
+                                    {transaction.customerPhone && <span className="block text-[8px] opacity-75">{transaction.customerPhone}</span>}
+                                  </button>
+                                ) : (
+                                  <>
+                                    <span className="font-semibold">{transaction.customerName || "Customer"}</span>
+                                    {transaction.customerPhone && <span className="block text-[8px] opacity-75">{transaction.customerPhone}</span>}
+                                  </>
+                                )}
+                              </td>
                               <td className="capitalize">{transaction.fuelType ?? "—"}</td>
                               <td>{transaction.stationName ?? `Station #${transaction.stationId}`}</td>
                               <td className={`points-cell whitespace-nowrap font-mono font-bold ${voided ? "" : earned ? "text-emerald-700" : "text-amber-700"}`}>{earned ? "+" : "−"}{Math.abs(Number(transaction.pointsEarned) || 0).toFixed(3)}</td>
