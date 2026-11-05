@@ -67,6 +67,7 @@ import type {
   StaffInput,
   StaffUpdate,
   Station,
+  StationHighPointAlert,
   StationInput,
   StationLoginInput,
   StationLoginResult,
@@ -1867,6 +1868,83 @@ export function useGetStationDuplicateAlerts<TData = Awaited<ReturnType<typeof g
  ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
 
   const queryOptions = getGetStationDuplicateAlertsQueryOptions(options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getGetStationHighPointAlertsUrl = () => {
+
+
+
+
+  return `/api/station/high-point-alerts`
+}
+
+/**
+ * @summary List large point additions for the authenticated station
+ */
+export const getStationHighPointAlerts = async ( options?: RequestInit): Promise<StationHighPointAlert[]> => {
+
+  return customFetch<StationHighPointAlert[]>(getGetStationHighPointAlertsUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getGetStationHighPointAlertsQueryKey = () => {
+    return [
+    `/api/station/high-point-alerts`
+    ] as const;
+    }
+
+
+export const getGetStationHighPointAlertsQueryOptions = <TData = Awaited<ReturnType<typeof getStationHighPointAlerts>>, TError = ErrorType<ErrorResponse>>( options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStationHighPointAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getGetStationHighPointAlertsQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof getStationHighPointAlerts>>> = ({ signal }) => getStationHighPointAlerts({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof getStationHighPointAlerts>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type GetStationHighPointAlertsQueryResult = NonNullable<Awaited<ReturnType<typeof getStationHighPointAlerts>>>
+export type GetStationHighPointAlertsQueryError = ErrorType<ErrorResponse>
+
+
+/**
+ * @summary List large point additions for the authenticated station
+ */
+
+export function useGetStationHighPointAlerts<TData = Awaited<ReturnType<typeof getStationHighPointAlerts>>, TError = ErrorType<ErrorResponse>>(
+  options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getStationHighPointAlerts>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetStationHighPointAlertsQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
 

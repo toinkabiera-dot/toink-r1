@@ -607,6 +607,27 @@ paths:
                 items:
                   $ref: "#/components/schemas/DuplicateAlert"
 
+  /station/high-point-alerts:
+    get:
+      operationId: getStationHighPointAlerts
+      tags: [transactions]
+      summary: List large point additions for the authenticated station
+      responses:
+        "200":
+          description: Earn transactions of at least 1,000 points for this station
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/StationHighPointAlert"
+        "401":
+          description: Station authentication required
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
   /station/duplicate-alerts/{alertId}/approve:
     post:
       operationId: approveStationDuplicateAlert
@@ -1771,6 +1792,28 @@ components:
         deletedAt:
           type: ["string", "null"]
           format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    StationHighPointAlert:
+      type: object
+      required: [transactionId, customerId, customerName, customerPhone, points, staffName, staffMessage, createdAt]
+      properties:
+        transactionId:
+          type: integer
+        customerId:
+          type: integer
+        customerName:
+          type: string
+        customerPhone:
+          type: string
+        points:
+          type: number
+        staffName:
+          type: ["string", "null"]
+        staffMessage:
+          type: ["string", "null"]
         createdAt:
           type: string
           format: date-time

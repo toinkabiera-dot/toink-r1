@@ -2,7 +2,7 @@
 import { Router } from "express";
 import { eq, desc, and, gte, gt, lte, sql, isNull } from "drizzle-orm";
 import { db, customersTable, transactionsTable, staffTable, pointRatesTable, duplicateAlertsTable } from "@workspace/db";
-import { EarnPointsBody, RedeemPointsBody } from "@workspace/api-zod";
+import { EarnPointsBody, GetStationHighPointAlertsResponse, RedeemPointsBody } from "@workspace/api-zod";
 import { requireStation } from "../middleware/requireStation";
 import { sendPushNotification } from "../lib/fcm";
 import {
@@ -190,6 +190,32 @@ router.get("/station/duplicate-alerts", requireStation, async (req, res) => {
     .where(eq(duplicateAlertsTable.stationId, stationId))
     .orderBy(desc(duplicateAlertsTable.createdAt));
   return res.json(rows);
+});
+
+router.get("/station/high-point-alerts", requireStation, async (req, res): Promise<void> => {
+  const stationId = req.verifiedStation!.stationId;
+  const rows = await db.select({
+    transactionId: transactionsTable.id,
+    customerId: customersTable.id,
+    customerName: customersTable.fullName,
+    customerPhone: customersTable.phone,
+    points: transactionsTable.pointsEarned,
+    staffName: staffTable.fullName,
+    staffMessage: transactionsTable.staffMessage,
+    createdAt: transactionsTable.createdAt,
+  })
+    .from(transactionsTable)
+    .innerJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
+    .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+    .where(and(
+      eq(transactionsTable.stationId, stationId),
+      eq(transactionsTable.type, "earn"),
+      gte(transactionsTable.pointsEarned, 1000),
+      isNull(transactionsTable.voidedAt),
+    ))
+    .orderBy(desc(transactionsTable.createdAt))
+    .limit(100);
+  res.json(GetStationHighPointAlertsResponse.parse(rows));
 });
 
 router.post("/station/duplicate-alerts/:alertId/approve", requireStation, async (req, res) => {

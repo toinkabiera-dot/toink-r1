@@ -508,6 +508,22 @@ export const GetStationDuplicateAlertsResponse = zod.array(GetStationDuplicateAl
 
 
 /**
+ * @summary List large point additions for the authenticated station
+ */
+export const GetStationHighPointAlertsResponseItem = zod.object({
+  "transactionId": zod.number(),
+  "customerId": zod.number(),
+  "customerName": zod.string(),
+  "customerPhone": zod.string(),
+  "points": zod.number(),
+  "staffName": zod.string().nullable(),
+  "staffMessage": zod.string().nullable(),
+  "createdAt": zod.coerce.date()
+})
+export const GetStationHighPointAlertsResponse = zod.array(GetStationHighPointAlertsResponseItem)
+
+
+/**
  * @summary Approve a pending duplicate transaction
  */
 export const ApproveStationDuplicateAlertParams = zod.object({

@@ -365,6 +365,19 @@ export interface DuplicateAlert {
   createdAt: string;
 }
 
+export interface StationHighPointAlert {
+  transactionId: number;
+  customerId: number;
+  customerName: string;
+  customerPhone: string;
+  points: number;
+  /** @nullable */
+  staffName: string | null;
+  /** @nullable */
+  staffMessage: string | null;
+  createdAt: string;
+}
+
 export interface DuplicateAlertActionResult {
   ok: boolean;
   transactionId?: number;

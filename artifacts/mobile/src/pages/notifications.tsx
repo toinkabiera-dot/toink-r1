@@ -1,4 +1,4 @@
-import { useGetStationDuplicateAlerts, useApproveStationDuplicateAlert, useDeleteStationDuplicateAlert, useRestoreStationDuplicateAlert } from '@workspace/api-client-react';
+import { useGetStationDuplicateAlerts, useGetStationHighPointAlerts, useApproveStationDuplicateAlert, useDeleteStationDuplicateAlert, useRestoreStationDuplicateAlert } from '@workspace/api-client-react';
 import { useLocation } from 'wouter';
 import { getStationSession } from '@/lib/session';
 import { Button } from '@/components/ui/button';
@@ -28,10 +28,18 @@ export default function Notifications() {
       refetchInterval: 5000,
     },
   });
+  const highPointQuery = useGetStationHighPointAlerts({
+    query: {
+      queryKey: ['station-high-point-alerts', station?.stationId],
+      enabled: !!station?.stationId,
+      refetchInterval: 5000,
+    },
+  });
   const approve = useApproveStationDuplicateAlert();
   const softDelete = useDeleteStationDuplicateAlert();
   const restore = useRestoreStationDuplicateAlert();
   const alerts = alertsQuery.data ?? [];
+  const highPointAlerts = highPointQuery.data ?? [];
   const pending = alerts.filter(alert => alert.status === 'pending');
   const deleted = alerts.filter(alert => alert.status === 'deleted');
   const busy = approve.isPending || softDelete.isPending || restore.isPending;
@@ -64,18 +72,24 @@ export default function Notifications() {
         </Button>
         <div>
           <h1 className="text-2xl font-bold text-foreground">Notifications</h1>
-          <p className="text-xs text-muted-foreground">{station?.stationName} · duplicate reviews</p>
+          <p className="text-xs text-muted-foreground">{station?.stationName} · station alerts</p>
         </div>
       </div>
 
-      {alertsQuery.isLoading ? (
+      {alertsQuery.isLoading || highPointQuery.isLoading ? (
         <div className="flex items-center justify-center py-16 text-muted-foreground">
           <Loader2 className="w-6 h-6 animate-spin" />
         </div>
-      ) : alertsQuery.isError ? (
+      ) : alertsQuery.isError || highPointQuery.isError ? (
         <div className="neumorphic rounded-2xl p-5 text-center text-sm text-destructive">
           Notifications could not be loaded. Check your connection and try again.
-          <Button variant="ghost" onClick={() => alertsQuery.refetch()} className="mt-2 block mx-auto">Retry</Button>
+          <Button
+            variant="ghost"
+            onClick={() => { void Promise.all([alertsQuery.refetch(), highPointQuery.refetch()]); }}
+            className="mt-2 block mx-auto"
+          >
+            Retry
+          </Button>
         </div>
       ) : (
         <>
@@ -116,6 +130,39 @@ export default function Notifications() {
                     Delete
                   </Button>
                 </div>
+              </article>
+            ))}
+          </section>
+
+          <section className="mt-7 space-y-3">
+            <h2 className="px-1 text-sm font-bold uppercase tracking-wide text-muted-foreground">
+              Large point additions <span className="text-primary">({highPointAlerts.length})</span>
+            </h2>
+            {highPointAlerts.length === 0 ? (
+              <div className="neumorphic rounded-2xl p-5 text-center">
+                <p className="text-sm font-semibold text-foreground">No large additions</p>
+                <p className="mt-1 text-xs text-muted-foreground">Earns of 1,000 points or more at this station will appear here.</p>
+              </div>
+            ) : highPointAlerts.map(alert => (
+              <article key={alert.transactionId} className="neumorphic rounded-2xl p-4 space-y-2">
+                <div className="flex items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-foreground">{alert.customerName}</p>
+                    <p className="mt-0.5 text-xs text-muted-foreground">{alert.customerPhone}</p>
+                  </div>
+                  <span className="shrink-0 rounded-full bg-primary/10 px-2.5 py-1 text-xs font-extrabold tabular-nums text-primary">
+                    +{alert.points.toLocaleString(undefined, { maximumFractionDigits: 3 })} pts
+                  </span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Added by <span className="font-semibold text-foreground">{alert.staffName ?? 'Unknown staff'}</span>
+                  {' · '}{formatTime(alert.createdAt)}
+                </p>
+                {alert.staffMessage && (
+                  <p className="rounded-xl bg-background/70 px-3 py-2 text-xs text-muted-foreground">
+                    Message: {alert.staffMessage}
+                  </p>
+                )}
               </article>
             ))}
           </section>
