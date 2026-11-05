@@ -6,10 +6,17 @@ import { useGetCustomer, getGetCustomerQueryKey } from '@workspace/api-client-re
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { useToast } from '@/hooks/use-toast';
-import { ArrowLeft, Loader2, MessageSquare, ShieldCheck, Clock, RefreshCw } from 'lucide-react';
+import { ArrowLeft, ChevronLeft, ChevronRight, Gift, Loader2, MessageSquare, ShieldCheck, Clock, RefreshCw, Sparkles } from 'lucide-react';
 import { PinPad } from '@/components/PinPad';
 
 type SmsStep = 'idle' | 'sending' | 'awaiting_code' | 'verifying' | 'done' | 'expired';
+type Reward = {
+  id: number;
+  name: string;
+  imageUrl: string | null;
+  pointsRequired: number;
+  description: string | null;
+};
 
 // API server is always at /api on the same origin regardless of this app's base path.
 const API_ROOT = '/api';
@@ -71,6 +78,10 @@ export default function RedeemPoints() {
   const [points, setPoints] = useState('');
   const [smsStep, setSmsStep] = useState<SmsStep>('idle');
   const [smsCode, setSmsCode] = useState('');
+  const [rewards, setRewards] = useState<Reward[]>([]);
+  const [rewardsLoading, setRewardsLoading] = useState(true);
+  const [rewardsError, setRewardsError] = useState(false);
+  const rewardsCarouselRef = useRef<HTMLDivElement>(null);
 
   // Countdown timer state
   const [expiresAt, setExpiresAt] = useState<number | null>(null);
@@ -85,6 +96,26 @@ export default function RedeemPoints() {
   const { data: customer } = useGetCustomer(customerId, {
     query: { enabled: !!customerId, queryKey: getGetCustomerQueryKey(customerId) },
   });
+
+  const loadRewards = useCallback(async () => {
+    setRewardsLoading(true);
+    setRewardsError(false);
+    try {
+      const response = await fetch(`${API_ROOT}/rewards/active`);
+      if (!response.ok) throw new Error(`Could not load rewards (${response.status})`);
+      const data = await response.json();
+      if (!Array.isArray(data)) throw new Error('Unexpected rewards response');
+      setRewards(data);
+    } catch {
+      setRewardsError(true);
+    } finally {
+      setRewardsLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRewards();
+  }, [loadRewards]);
 
   // ── Restore active session from sessionStorage on mount ─────────────────────
   useEffect(() => {
@@ -265,6 +296,120 @@ export default function RedeemPoints() {
             />
           </div>
         </div>
+
+        {/* Reward carousel */}
+        <section className="space-y-3" aria-label="Available rewards">
+          <div className="flex items-center justify-between gap-3 px-1">
+            <div>
+              <div className="flex items-center gap-2">
+                <Sparkles className="h-4 w-4 text-primary" />
+                <h2 className="font-bold text-foreground">Choose a Reward</h2>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">Swipe to browse · tap a reward to fill its points</p>
+            </div>
+            {rewards.length > 1 && (
+              <div className="flex shrink-0 gap-2">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label="Previous rewards"
+                  onClick={() => rewardsCarouselRef.current?.scrollBy({ left: -280, behavior: 'smooth' })}
+                  className="h-9 w-9 rounded-full neumorphic p-0"
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  aria-label="Next rewards"
+                  onClick={() => rewardsCarouselRef.current?.scrollBy({ left: 280, behavior: 'smooth' })}
+                  className="h-9 w-9 rounded-full neumorphic p-0"
+                >
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            )}
+          </div>
+
+          {rewardsLoading ? (
+            <div className="neumorphic h-64 animate-pulse rounded-3xl" aria-label="Loading rewards" />
+          ) : rewardsError ? (
+            <div className="neumorphic rounded-2xl p-5 text-center">
+              <p className="text-sm text-muted-foreground">Rewards couldn’t be loaded.</p>
+              <Button type="button" variant="ghost" onClick={() => void loadRewards()} className="mt-2 text-primary">
+                Try again
+              </Button>
+            </div>
+          ) : rewards.length === 0 ? (
+            <div className="neumorphic rounded-2xl p-5 text-center">
+              <Gift className="mx-auto mb-2 h-6 w-6 text-muted-foreground" />
+              <p className="text-sm font-semibold text-foreground">No rewards available</p>
+              <p className="mt-1 text-xs text-muted-foreground">Active rewards will appear here.</p>
+            </div>
+          ) : (
+            <div
+              ref={rewardsCarouselRef}
+              className="-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+            >
+              {rewards.map((reward) => {
+                const selected = Number(points) === reward.pointsRequired;
+                const insufficient = typeof customer?.points === 'number' && reward.pointsRequired > customer.points;
+                const locked = codeActive || isPending;
+                return (
+                  <button
+                    key={reward.id}
+                    type="button"
+                    data-reward-card
+                    aria-pressed={selected}
+                    aria-label={`${reward.name}, ${reward.pointsRequired.toLocaleString()} points${insufficient ? ', not enough points' : ''}`}
+                    disabled={locked || insufficient}
+                    onClick={() => setPoints(String(reward.pointsRequired))}
+                    className={`group relative min-w-[82%] max-w-[360px] snap-start overflow-hidden rounded-3xl border text-left shadow-lg transition-all sm:min-w-[72%] ${
+                      selected
+                        ? 'border-primary ring-2 ring-primary/30'
+                        : 'border-white/70'
+                    } ${insufficient || locked ? 'cursor-not-allowed opacity-60' : 'active:scale-[0.98]'}`}
+                  >
+                    <div className="relative h-40 overflow-hidden bg-gradient-to-br from-primary/15 via-secondary to-background">
+                      {reward.imageUrl ? (
+                        <img
+                          src={reward.imageUrl}
+                          alt={reward.name}
+                          loading="lazy"
+                          className="h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                      ) : (
+                        <div className="flex h-full items-center justify-center bg-gradient-to-br from-primary/15 via-background to-secondary">
+                          <div className="flex h-20 w-20 items-center justify-center rounded-3xl bg-white/75 text-primary shadow-xl">
+                            <Gift className="h-10 w-10" />
+                          </div>
+                        </div>
+                      )}
+                      <div className="absolute inset-0 bg-gradient-to-t from-slate-950/65 via-transparent to-slate-950/10" />
+                      <span className="absolute left-4 top-4 rounded-full border border-white/30 bg-black/25 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.16em] text-white backdrop-blur">
+                        {selected ? 'Selected' : 'Reward'}
+                      </span>
+                      <span className="absolute bottom-4 left-4 right-4 line-clamp-1 text-xl font-extrabold text-white drop-shadow">
+                        {reward.name}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-3 bg-card p-4">
+                      <div className="min-w-0">
+                        <p className="text-[10px] font-bold uppercase tracking-[0.14em] text-muted-foreground">Points required</p>
+                        {reward.description && (
+                          <p className="mt-1 line-clamp-1 text-xs text-muted-foreground">{reward.description}</p>
+                        )}
+                      </div>
+                      <span className="shrink-0 rounded-full bg-primary/10 px-3 py-1.5 text-sm font-extrabold tabular-nums text-primary">
+                        {reward.pointsRequired.toLocaleString(undefined, { maximumFractionDigits: 3 })} pts
+                      </span>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
         {/* Step 2 — SMS code input */}
         {(codeActive || codeExpired) && (
