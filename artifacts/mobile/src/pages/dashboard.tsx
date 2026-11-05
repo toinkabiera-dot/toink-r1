@@ -154,11 +154,19 @@ export default function Dashboard() {
 
       {/* ── Sticky top bar (Facebook-style) ── */}
       <div className="sticky top-0 z-10 px-4 pt-4 pb-3 flex items-center justify-between bg-background neumorphic rounded-none" style={{ borderRadius: 0 }}>
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Station</p>
-          <p className="text-xl font-black text-foreground leading-tight">{station?.stationName || 'Loading...'}</p>
+        <div className="flex min-w-0 items-center gap-2">
+          <div
+            className="neumorphic w-10 h-10 shrink-0 rounded-full flex items-center justify-center overflow-hidden cursor-pointer select-none"
+            onClick={handleLogoTap}
+          >
+            <img src="/r1-logo.png?v=20261104-logo" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
+          </div>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-muted-foreground">Station</p>
+            <p className="max-w-[58vw] truncate text-xl font-black text-foreground leading-tight">{station?.stationName || 'Loading...'}</p>
+          </div>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <div
             className={`w-9 h-9 rounded-xl flex items-center justify-center transition-colors duration-500 ${
               netStatus === 'offline' ? 'bg-red-500 shadow-[0_0_8px_rgba(239,68,68,0.6)]'
@@ -168,12 +176,6 @@ export default function Dashboard() {
             title={netStatus === 'offline' ? 'No internet connection' : netStatus === 'poor' ? 'Poor connection' : 'Connected'}
           >
             <Wifi className="w-4 h-4 text-white" />
-          </div>
-          <div
-            className="neumorphic w-10 h-10 rounded-full flex items-center justify-center overflow-hidden cursor-pointer select-none"
-            onClick={handleLogoTap}
-          >
-            <img src="/r1-logo.png?v=20261104-logo" alt="R1 Loyalty" className="w-8 h-8 object-contain" />
           </div>
         </div>
       </div>
