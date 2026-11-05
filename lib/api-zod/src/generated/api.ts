@@ -405,11 +405,16 @@ export const EarnPointsParams = zod.object({
   "customerId": zod.coerce.number()
 })
 
+export const earnPointsBodyStaffMessageMax = 500;
+
+
+
 export const EarnPointsBody = zod.object({
   "stationId": zod.number(),
   "staffId": zod.number(),
   "fuelType": zod.enum(['unleaded', 'diesel', 'premium']),
   "amount": zod.number(),
+  "staffMessage": zod.string().max(earnPointsBodyStaffMessageMax).optional(),
   "idempotencyKey": zod.string().optional()
 })
 
@@ -427,6 +432,7 @@ export const EarnPointsResponse = zod.object({
   "fuelType": zod.string().nullish(),
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
+  "staffMessage": zod.string().nullish(),
   "balanceAfter": zod.number(),
   "createdAt": zod.coerce.date(),
   "voidedAt": zod.coerce.date().nullish(),
@@ -466,6 +472,7 @@ export const RedeemPointsResponse = zod.object({
   "fuelType": zod.string().nullish(),
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
+  "staffMessage": zod.string().nullish(),
   "balanceAfter": zod.number(),
   "createdAt": zod.coerce.date(),
   "voidedAt": zod.coerce.date().nullish(),
@@ -491,6 +498,7 @@ export const GetStationDuplicateAlertsResponseItem = zod.object({
   "fuelType": zod.string(),
   "amount": zod.number(),
   "points": zod.number(),
+  "staffMessage": zod.string().nullable(),
   "status": zod.enum(['pending', 'deleted']),
   "deletedAt": zod.coerce.date().nullable(),
   "createdAt": zod.coerce.date()
@@ -561,6 +569,7 @@ export const GetCustomerTransactionsResponseItem = zod.object({
   "fuelType": zod.string().nullish(),
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
+  "staffMessage": zod.string().nullish(),
   "balanceAfter": zod.number(),
   "createdAt": zod.coerce.date(),
   "voidedAt": zod.coerce.date().nullish(),
@@ -590,6 +599,7 @@ export const GetAdminCustomerTransactionsResponseItem = zod.object({
   "fuelType": zod.string().nullish(),
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
+  "staffMessage": zod.string().nullish(),
   "balanceAfter": zod.number(),
   "createdAt": zod.coerce.date(),
   "voidedAt": zod.coerce.date().nullish(),
@@ -619,6 +629,7 @@ export const GetAdminNotificationAlertsResponseItem = zod.object({
   "customerPhone": zod.string().nullable(),
   "staffName": zod.string().nullable(),
   "points": zod.number(),
+  "staffMessage": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
   "status": zod.enum(['pending', 'deleted', 'recorded'])
 })
@@ -718,6 +729,7 @@ export const GetStationTransactionsResponseItem = zod.object({
   "fuelType": zod.string().nullish(),
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
+  "staffMessage": zod.string().nullish(),
   "balanceAfter": zod.number(),
   "createdAt": zod.coerce.date(),
   "voidedAt": zod.coerce.date().nullish(),
@@ -766,6 +778,7 @@ export const GetAdminDashboardResponse = zod.object({
   "fuelType": zod.string().nullish(),
   "amount": zod.number().nullish(),
   "pointsEarned": zod.number(),
+  "staffMessage": zod.string().nullish(),
   "balanceAfter": zod.number(),
   "createdAt": zod.coerce.date(),
   "voidedAt": zod.coerce.date().nullish(),

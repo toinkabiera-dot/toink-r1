@@ -12,6 +12,7 @@ export interface DuplicateAlertForReview {
   fuelType: string;
   amount: number;
   points: number;
+  staffMessage: string | null;
   idempotencyKey: string | null;
   createdAt: Date;
   customerName: string;

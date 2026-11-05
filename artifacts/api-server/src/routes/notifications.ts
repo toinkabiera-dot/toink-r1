@@ -1,6 +1,6 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
-import { and, desc, eq, gt, inArray, isNull } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
 import { db, customersTable, duplicateAlertsTable, staffTable, stationsTable, transactionsTable } from "@workspace/db";
 import {
   GetAdminNotificationAlertsQueryParams,
@@ -33,6 +33,7 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
       customerPhone: customersTable.phone,
       staffName: duplicateAlertsTable.staffName,
       points: duplicateAlertsTable.points,
+      staffMessage: duplicateAlertsTable.staffMessage,
       createdAt: duplicateAlertsTable.createdAt,
       status: duplicateAlertsTable.status,
     })
@@ -51,6 +52,7 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
       customerPhone: customersTable.phone,
       staffName: staffTable.fullName,
       points: transactionsTable.pointsEarned,
+      staffMessage: transactionsTable.staffMessage,
       createdAt: transactionsTable.createdAt,
     })
       .from(transactionsTable)
@@ -59,7 +61,7 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
       .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
       .where(and(
         eq(transactionsTable.type, "earn"),
-        gt(transactionsTable.pointsEarned, 500),
+        gte(transactionsTable.pointsEarned, 500),
         isNull(transactionsTable.voidedAt),
         stationFilter,
       ))
@@ -78,6 +80,7 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
       customerPhone: row.customerPhone,
       staffName: row.staffName,
       points: row.points,
+      staffMessage: row.staffMessage,
       createdAt: row.createdAt,
       status: row.status,
     })),
@@ -91,6 +94,7 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
       customerPhone: row.customerPhone,
       staffName: row.staffName,
       points: row.points,
+      staffMessage: row.staffMessage,
       createdAt: row.createdAt,
       status: "recorded" as const,
     })),

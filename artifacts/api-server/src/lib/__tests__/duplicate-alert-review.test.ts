@@ -19,6 +19,7 @@ const freshAlert: DuplicateAlertForReview = {
   fuelType: "diesel",
   amount: 14,
   points: 21,
+  staffMessage: null,
   idempotencyKey: "station-4-entry-12",
   createdAt: new Date("2026-11-04T11:58:00.000Z"),
   customerName: "Sample Customer",

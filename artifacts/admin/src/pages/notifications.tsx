@@ -44,7 +44,7 @@ export default function Notifications() {
           <div>
             <h1 className="text-2xl md:text-3xl font-bold text-foreground">Notifications</h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Duplicate entries and point additions over 500 are flagged automatically.
+              Duplicate entries and point additions of 500 or more are flagged automatically.
             </p>
           </div>
         </div>
@@ -96,7 +96,7 @@ export default function Notifications() {
             <BellRing className="mx-auto mb-3 h-9 w-9 text-muted-foreground/40" />
             <p className="font-semibold text-foreground">No matching alerts</p>
             <p className="mt-1 text-sm text-muted-foreground">
-              Duplicate entries and additions over 500 points will appear here.
+              Duplicate entries and additions of 500 or more points will appear here.
             </p>
           </section>
         ) : (
@@ -122,7 +122,7 @@ export default function Notifications() {
                             {duplicate ? "Possible duplicate entry" : "Large points addition"}
                           </h2>
                           <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${duplicate ? "bg-amber-500/10 text-amber-700" : "bg-primary/10 text-primary"}`}>
-                            {duplicate ? alert.status : "over 500"}
+                            {duplicate ? alert.status : "500+ points"}
                           </span>
                         </div>
                         <p className="mt-1 text-sm text-muted-foreground">
@@ -135,6 +135,11 @@ export default function Notifications() {
                           {alert.staffName ? ` · Added by ${alert.staffName}` : ""}
                           {" · "}{formatTime(alert.createdAt)}
                         </p>
+                        {alert.staffMessage && (
+                          <p className="mt-2 rounded-xl bg-background/70 px-3 py-2 text-sm text-foreground">
+                            <span className="font-semibold">Staff message: </span>{alert.staffMessage}
+                          </p>
+                        )}
                       </div>
                     </div>
                   </article>

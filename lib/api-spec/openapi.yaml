@@ -1537,6 +1537,9 @@ components:
           enum: [unleaded, diesel, premium]
         amount:
           type: number
+        staffMessage:
+          type: string
+          maxLength: 500
         idempotencyKey:
           type: string
 
@@ -1580,6 +1583,8 @@ components:
           type: ["number", "null"]
         pointsEarned:
           type: number
+        staffMessage:
+          type: ["string", "null"]
         balanceAfter:
           type: number
         createdAt:
@@ -1628,7 +1633,7 @@ components:
 
     AdminNotificationAlert:
       type: object
-      required: [id, type, stationId, customerId, stationName, customerName, customerPhone, staffName, points, createdAt, status]
+      required: [id, type, stationId, customerId, stationName, customerName, customerPhone, staffName, points, staffMessage, createdAt, status]
       properties:
         id:
           type: string
@@ -1649,6 +1654,8 @@ components:
           type: ["string", "null"]
         points:
           type: number
+        staffMessage:
+          type: ["string", "null"]
         createdAt:
           type: string
           format: date-time
@@ -1705,7 +1712,7 @@ components:
 
     DuplicateAlert:
       type: object
-      required: [id, stationId, customerId, staffId, customerName, staffName, fuelType, amount, points, status, deletedAt, createdAt]
+      required: [id, stationId, customerId, staffId, customerName, staffName, fuelType, amount, points, staffMessage, status, deletedAt, createdAt]
       properties:
         id:
           type: integer
@@ -1725,6 +1732,8 @@ components:
           type: number
         points:
           type: number
+        staffMessage:
+          type: ["string", "null"]
         status:
           type: string
           enum: [pending, deleted]

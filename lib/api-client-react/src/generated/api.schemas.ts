@@ -188,6 +188,8 @@ export interface EarnInput {
   staffId: number;
   fuelType: EarnInputFuelType;
   amount: number;
+  /** @maxLength 500 */
+  staffMessage?: string;
   idempotencyKey?: string;
 }
 
@@ -224,6 +226,8 @@ export interface Transaction {
   /** @nullable */
   amount?: number | null;
   pointsEarned: number;
+  /** @nullable */
+  staffMessage?: string | null;
   balanceAfter: number;
   createdAt: string;
   /** @nullable */
@@ -295,6 +299,8 @@ export interface AdminNotificationAlert {
   /** @nullable */
   staffName: string | null;
   points: number;
+  /** @nullable */
+  staffMessage: string | null;
   createdAt: string;
   status: AdminNotificationAlertStatus;
 }
@@ -345,6 +351,8 @@ export interface DuplicateAlert {
   fuelType: string;
   amount: number;
   points: number;
+  /** @nullable */
+  staffMessage: string | null;
   status: DuplicateAlertStatus;
   /** @nullable */
   deletedAt: string | null;

@@ -76,6 +76,7 @@ export const transactionsTable = pgTable("transactions", {
   fuelType: text("fuel_type"),
   amount: real("amount"),
   pointsEarned: real("points_earned").notNull(),
+  staffMessage: text("staff_message"),
   balanceAfter: real("balance_after").notNull(),
   // Offline-sync duplicate protection: clients supply a stable UUID per transaction attempt.
   // The server rejects (409) any second insert with the same key for the same station.
@@ -102,6 +103,7 @@ export const duplicateAlertsTable = pgTable("duplicate_alerts", {
   fuelType: text("fuel_type").notNull(),
   amount: real("amount").notNull(),
   points: real("points").notNull(),
+  staffMessage: text("staff_message"),
   idempotencyKey: text("idempotency_key").unique(),
   status: text("status", { enum: ["pending", "deleted"] }).notNull().default("pending"),
   deletedAt: timestamp("deleted_at"),

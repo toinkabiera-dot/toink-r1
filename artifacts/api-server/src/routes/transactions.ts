@@ -37,6 +37,7 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   // stationId comes from the verified JWT — ignore any stationId in the body
   const stationId = req.verifiedStation!.stationId;
   const { staffId, fuelType, amount } = parsed.data;
+  const staffMessage = parsed.data.staffMessage?.trim() || null;
 
   // Offline-sync duplicate protection: if client supplies an idempotencyKey,
   // return the existing transaction instead of inserting a duplicate.
@@ -87,6 +88,9 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
   }
 
   const pointsEarned = await calcPoints(fuelType, amount);
+  if (pointsEarned >= 500 && !staffMessage) {
+    return res.status(400).json({ error: "A message is required for point additions of 500 or more" });
+  }
   const earned = await db.transaction(async (tx) => {
     const [customer] = await tx.select().from(customersTable)
       .where(eq(customersTable.id, customerId)).for("update").limit(1);
@@ -117,7 +121,7 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
         .from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
       const [alert] = await tx.insert(duplicateAlertsTable).values({
         stationId, customerId, staffId, customerName: customer.fullName,
-        staffName: staff?.fullName ?? null, fuelType, amount, points: pointsEarned,
+        staffName: staff?.fullName ?? null, fuelType, amount, points: pointsEarned, staffMessage,
         idempotencyKey,
       }).returning({ id: duplicateAlertsTable.id });
       return { kind: "duplicate" as const, customer, alertId: alert.id };
@@ -134,7 +138,7 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
 
     const [transaction] = await tx.insert(transactionsTable).values({
       stationId, customerId, staffId, type: "earn", fuelType, amount,
-      pointsEarned, balanceAfter: updatedCustomer.points, idempotencyKey,
+      pointsEarned, staffMessage, balanceAfter: updatedCustomer.points, idempotencyKey,
     }).returning();
     return { kind: "earned" as const, customer: updatedCustomer, transaction };
   });
@@ -159,10 +163,10 @@ router.post("/customers/:customerId/earn", requireStation, async (req, res) => {
 
   const staffRow = await db.select({ fullName: staffTable.fullName }).from(staffTable).where(eq(staffTable.id, staffId)).limit(1);
 
-  if (pointsEarned > 500) {
+  if (pointsEarned >= 500) {
     sendPushNotification(
       "Large points addition",
-      `${customer.fullName} received ${pointsEarned} points at station ${stationId}.`,
+      `${customer.fullName} received ${pointsEarned} points at station ${stationId}. ${staffMessage}`,
       { type: "high_points", stationId: String(stationId), customerId: String(customerId), transactionId: String(transaction.id) },
     ).catch(() => {});
   }
@@ -224,6 +228,7 @@ router.post("/station/duplicate-alerts/:alertId/approve", requireStation, async 
           fuelType: alert.fuelType,
           amount: alert.amount,
           pointsEarned: alert.points,
+          staffMessage: alert.staffMessage,
           balanceAfter,
           idempotencyKey: alert.idempotencyKey,
           createdAt: alert.createdAt,

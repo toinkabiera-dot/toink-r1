@@ -1,5 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useRoute, useLocation } from 'wouter';
 import { getStationSession, getStaffSession } from '@/lib/session';
 import { useEarnPoints, EarnInputFuelType } from '@workspace/api-client-react';
@@ -15,10 +15,10 @@ const MULTIPLIER: Record<EarnInputFuelType, number> = {
   premium: 2,
 };
 
-function calcPreviewPoints(liters: string, fuel: EarnInputFuelType): number | null {
+function calcPreviewPoints(liters: string, fuel: EarnInputFuelType, multipliers: Record<EarnInputFuelType, number>): number | null {
   const n = parseFloat(liters);
   if (!liters || isNaN(n) || n <= 0) return null;
-  return parseFloat((n * MULTIPLIER[fuel]).toFixed(3));
+  return parseFloat((n * multipliers[fuel]).toFixed(3));
 }
 
 export default function EarnPoints() {
@@ -31,13 +31,45 @@ export default function EarnPoints() {
   const [showPin, setShowPin] = useState(!getStaffSession());
 
   const [fuelType, setFuelType] = useState<EarnInputFuelType>('unleaded');
+  const [multipliers, setMultipliers] = useState<Record<EarnInputFuelType, number>>(MULTIPLIER);
+  const [pointRatesLoading, setPointRatesLoading] = useState(true);
+  const [pointRatesError, setPointRatesError] = useState(false);
   const [liters, setLiters] = useState('');
+  const [staffMessage, setStaffMessage] = useState('');
   const [earnedPoints, setEarnedPoints] = useState<number | null>(null);
   const [duplicatePoints, setDuplicatePoints] = useState<number | null>(null);
 
   const earnMutation = useEarnPoints();
 
-  const previewPoints = calcPreviewPoints(liters, fuelType);
+  useEffect(() => {
+    let active = true;
+    fetch('/api/point-rates')
+      .then(async response => {
+        if (!response.ok) throw new Error('Could not load point rates');
+        return response.json() as Promise<Array<{ fuelType: string; multiplier: number }>>;
+      })
+      .then(rates => {
+        if (!active) return;
+        const updated = { ...MULTIPLIER };
+        for (const rate of rates) {
+          if (rate.fuelType in updated && Number.isFinite(Number(rate.multiplier)) && Number(rate.multiplier) > 0) {
+            updated[rate.fuelType as EarnInputFuelType] = Number(rate.multiplier);
+          }
+        }
+        setMultipliers(updated);
+        setPointRatesError(false);
+      })
+      .catch(() => {
+        if (active) setPointRatesError(true);
+      })
+      .finally(() => {
+        if (active) setPointRatesLoading(false);
+      });
+    return () => { active = false; };
+  }, []);
+
+  const previewPoints = calcPreviewPoints(liters, fuelType, multipliers);
+  const requiresStaffMessage = (previewPoints ?? 0) >= 500;
 
   const handleSubmit = async () => {
     const staff = getStaffSession();
@@ -50,6 +82,10 @@ export default function EarnPoints() {
       toast({ title: "Invalid liters", description: "Please enter a valid liter amount.", variant: "destructive" });
       return;
     }
+    if (requiresStaffMessage && !staffMessage.trim()) {
+      toast({ title: "Message required", description: "Add a short message for point additions of 500 or more.", variant: "destructive" });
+      return;
+    }
 
     try {
       const result = await earnMutation.mutateAsync({
@@ -59,6 +95,7 @@ export default function EarnPoints() {
           staffId: staff.staffId,
           fuelType,
           amount: Number(liters),
+          ...(requiresStaffMessage ? { staffMessage: staffMessage.trim() } : {}),
         }
       });
       if (result.duplicatePending) {
@@ -81,7 +118,7 @@ export default function EarnPoints() {
           <p className="text-muted-foreground font-semibold text-lg">Points Earned</p>
           <p className="text-6xl font-black text-foreground">{Number(earnedPoints).toFixed(3)}</p>
           <p className="text-muted-foreground text-sm">
-            {liters}L {fuelType} × {MULTIPLIER[fuelType]} = <strong>{Number(earnedPoints).toFixed(3)} pts</strong>
+            {liters}L {fuelType} × {multipliers[fuelType]} = <strong>{Number(earnedPoints).toFixed(3)} pts</strong>
           </p>
         </div>
         <Button
@@ -142,11 +179,32 @@ export default function EarnPoints() {
                 }`}
               >
                 <span className="block">{type}</span>
-                <span className="block text-xs font-normal opacity-70">×{MULTIPLIER[type]}</span>
+                <span className="block text-xs font-normal opacity-70">×{multipliers[type]}</span>
               </button>
             ))}
           </div>
         </div>
+
+        {requiresStaffMessage && (
+          <div className="space-y-2">
+            <label htmlFor="large-points-message" className="px-2 font-semibold text-foreground">
+              Message for admin <span className="text-destructive">*</span>
+            </label>
+            <textarea
+              id="large-points-message"
+              value={staffMessage}
+              onChange={(event) => setStaffMessage(event.target.value)}
+              maxLength={500}
+              required
+              rows={3}
+              placeholder="Explain why 500 or more points are being added"
+              className="w-full resize-y rounded-2xl neumorphic-inset border-none bg-background p-4 text-base text-foreground placeholder:text-muted-foreground/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+            />
+            <p className="px-2 text-xs text-muted-foreground">
+              Required for this point amount. Admins will see it in Notifications.
+            </p>
+          </div>
+        )}
 
         <div className="space-y-4">
           <label className="text-foreground font-semibold px-2">Liters Purchased</label>
@@ -171,10 +229,16 @@ export default function EarnPoints() {
           </div>
         )}
 
+        {pointRatesError && (
+          <p role="alert" className="rounded-xl bg-destructive/10 px-4 py-3 text-sm font-medium text-destructive">
+            Point rates could not be loaded. Reload this page before awarding points.
+          </p>
+        )}
+
         <div className="pt-4">
           <Button
             onClick={handleSubmit}
-            disabled={earnMutation.isPending || !previewPoints}
+            disabled={pointRatesLoading || pointRatesError || earnMutation.isPending || !previewPoints || (requiresStaffMessage && !staffMessage.trim())}
             className="w-full h-16 rounded-full bg-primary text-primary-foreground text-xl font-bold primary-glow border-none hover:bg-primary/90 disabled:opacity-50"
           >
             {earnMutation.isPending ? <Loader2 className="w-8 h-8 animate-spin" /> : "Award Points"}
