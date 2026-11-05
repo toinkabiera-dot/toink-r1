@@ -3,7 +3,7 @@ import { useState, useEffect, useRef } from 'react';
 import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import QRCode from 'qrcode';
-import { Home, Gift, Info, UserPlus, RefreshCw } from 'lucide-react';
+import { Home, Gift, Wrench, UserPlus, RefreshCw } from 'lucide-react';
 import './index.css';
 import MessengerBanner from '@/components/MessengerBanner';
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -956,7 +956,7 @@ type TabId = 'home' | 'rewards' | 'mechanics' | 'register';
 const TABS: { id: TabId; label: string; icon: React.ElementType }[] = [
   { id: 'home',      label: 'Home',      icon: Home     },
   { id: 'rewards',   label: 'Rewards',   icon: Gift     },
-  { id: 'mechanics', label: 'Mechanics', icon: Info     },
+  { id: 'mechanics', label: 'Mechanics', icon: Wrench   },
   { id: 'register',  label: 'Register',  icon: UserPlus },
 ];
 
