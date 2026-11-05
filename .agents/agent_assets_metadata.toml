@@ -36,3 +36,17 @@ mtime_ms = 1793880783343
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:951325e9-e98c-4b79-8ad7-0705c30515ab/cf66af91-2edf-45f1-b76f-948708d552d6/dc8975c9-3abd-43e9-8dca-9c61ca1c08a5"
 storage_version_token = "1793880996943455"
 content_type = "image/png"
+
+[[outputs]]
+id = "vOSv5A-gFMAdmB-il2u6g"
+uri = "file://artifacts/customer/public/r1-loyalty-favicon-master.png"
+type = "image"
+title = "R1 Loyalty favicon — transparent"
+description = "Transparent-background loyalty badge used for the customer and mobile web icons."
+logical_id = "8211653a-ceb8-48a1-bc2a-56ef788dc61e"
+content_hash = "sha256:6166f41598710efce4543d0255d7be07345acc6594a4f2b4fbef48dfe06bcd27"
+size = 203096
+mtime_ms = 1793881068723
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:951325e9-e98c-4b79-8ad7-0705c30515ab/8211653a-ceb8-48a1-bc2a-56ef788dc61e/ecd22cc2-62b2-4361-bb93-11fef1b037c9"
+storage_version_token = "1793881339748257"
+content_type = "image/png"
