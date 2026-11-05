@@ -6,6 +6,8 @@ import {
   Smartphone, UserCog, LogOut, RefreshCw, ChevronDown, ChevronRight, Menu, ClipboardList,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { useGetAdminNotificationAlerts } from "@workspace/api-client-react";
+import { ADMIN_NOTIFICATION_LIMIT, adminNotificationAlertsQueryKey } from "@/lib/admin-notifications";
 
 const SIDEBAR_KEY = "r1-sidebar-expanded";
 
@@ -15,7 +17,18 @@ interface LayoutProps {
 
 export function Layout({ children }: LayoutProps) {
   const [location] = useLocation();
-  const { isMaster, permissions, logout, fullName } = useAuth();
+  const { isMaster, permissions, logout, fullName, isAuthenticated, adminId } = useAuth();
+  const notificationQuery = useGetAdminNotificationAlerts(
+    { limit: ADMIN_NOTIFICATION_LIMIT },
+    {
+      query: {
+        queryKey: adminNotificationAlertsQueryKey(adminId),
+        enabled: isAuthenticated,
+        refetchInterval: 20_000,
+      },
+    },
+  );
+  const unreadNotificationCount = notificationQuery.data?.filter(alert => !alert.isRead).length ?? 0;
   const [refreshSpinning, setRefreshSpinning] = useState(false);
   const [accountSheetOpen, setAccountSheetOpen] = useState(false);
   const [accountGroupOpen, setAccountGroupOpen] = useState(false);
@@ -122,6 +135,11 @@ export function Layout({ children }: LayoutProps) {
         )}
 
         <Icon className="w-4 h-4 shrink-0" />
+        {href === "/notifications" && unreadNotificationCount > 0 && (
+          <span className="absolute -top-1 right-1 min-w-5 h-5 px-1 rounded-full bg-primary text-primary-foreground text-[10px] font-bold flex items-center justify-center">
+            {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+          </span>
+        )}
 
         {/* Label — visible when expanded */}
         <span
@@ -423,6 +441,11 @@ export function Layout({ children }: LayoutProps) {
                     <span className="absolute top-0 left-1/2 -translate-x-1/2 w-8 h-0.5 bg-primary rounded-b-full" />
                   )}
                   <Icon className={`w-5 h-5 ${isActive ? "text-primary" : "text-muted-foreground"}`} />
+                  {item.href === "/notifications" && unreadNotificationCount > 0 && (
+                    <span className="absolute top-1 right-1 min-w-4 h-4 px-1 rounded-full bg-primary text-primary-foreground text-[9px] font-bold flex items-center justify-center">
+                      {unreadNotificationCount > 99 ? "99+" : unreadNotificationCount}
+                    </span>
+                  )}
                   <span className={`text-[10px] font-semibold ${isActive ? "text-primary" : "text-muted-foreground"}`}>
                     {item.label}
                   </span>

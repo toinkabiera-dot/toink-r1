@@ -32,6 +32,7 @@ import type {
   AdminLoginInput,
   AdminLoginResult,
   AdminNotificationAlert,
+  AdminNotificationReadResponse,
   AdminPointsAdjust,
   AdminTransactionRow,
   AdminVerifyPasswordInput,
@@ -2327,6 +2328,76 @@ export function useGetAdminNotificationAlerts<TData = Awaited<ReturnType<typeof 
 
 
 
+
+export const getMarkAdminNotificationsReadUrl = () => {
+
+
+
+
+  return `/api/admin/notifications/read`
+}
+
+/**
+ * @summary Mark the current admin account's alerts as read
+ */
+export const markAdminNotificationsRead = async ( options?: RequestInit): Promise<AdminNotificationReadResponse> => {
+
+  return customFetch<AdminNotificationReadResponse>(getMarkAdminNotificationsReadUrl(),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getMarkAdminNotificationsReadMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAdminNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof markAdminNotificationsRead>>, TError,void, TContext> => {
+
+const mutationKey = ['markAdminNotificationsRead'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof markAdminNotificationsRead>>, void> = () => {
+
+
+          return  markAdminNotificationsRead(requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type MarkAdminNotificationsReadMutationResult = NonNullable<Awaited<ReturnType<typeof markAdminNotificationsRead>>>
+
+    export type MarkAdminNotificationsReadMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Mark the current admin account's alerts as read
+ */
+export const useMarkAdminNotificationsRead = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof markAdminNotificationsRead>>, TError,void, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof markAdminNotificationsRead>>,
+        TError,
+        void,
+        TContext
+      > => {
+      return useMutation(getMarkAdminNotificationsReadMutationOptions(options));
+    }
 
 export const getListAdminTransactionsUrl = (params?: ListAdminTransactionsParams,) => {
   const normalizedParams = new URLSearchParams();

@@ -24,7 +24,7 @@ const router = Router();
 
 function safeAccount(row: typeof adminSubaccountsTable.$inferSelect) {
   // Strip both legacy plaintext and hash — never expose either to the client
-  const { password: _pw, passwordHash: _ph, ...safe } = row;
+  const { password: _pw, passwordHash: _ph, notificationsReadAt: _notificationsReadAt, ...safe } = row;
   return safe;
 }
 

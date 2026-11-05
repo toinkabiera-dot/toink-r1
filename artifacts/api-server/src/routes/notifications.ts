@@ -1,7 +1,7 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { Router } from "express";
 import { and, desc, eq, gte, inArray, isNull } from "drizzle-orm";
-import { db, customersTable, duplicateAlertsTable, staffTable, stationsTable, transactionsTable } from "@workspace/db";
+import { db, adminSubaccountsTable, customersTable, duplicateAlertsTable, staffTable, stationsTable, transactionsTable } from "@workspace/db";
 import {
   GetAdminNotificationAlertsQueryParams,
   GetAdminNotificationAlertsResponse,
@@ -23,7 +23,7 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
   const isScoped = req.admin?.accountType !== "master" && allowedStations.length > 0;
   const stationFilter = isScoped ? inArray(stationsTable.id, allowedStations) : undefined;
 
-  const [duplicates, highPointTransactions] = await Promise.all([
+  const [duplicates, highPointTransactions, accountRows] = await Promise.all([
     db.select({
       id: duplicateAlertsTable.id,
       stationId: duplicateAlertsTable.stationId,
@@ -67,7 +67,12 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
       ))
       .orderBy(desc(transactionsTable.createdAt))
       .limit(limit),
+    db.select({ notificationsReadAt: adminSubaccountsTable.notificationsReadAt })
+      .from(adminSubaccountsTable)
+      .where(eq(adminSubaccountsTable.id, req.admin!.adminId))
+      .limit(1),
   ]);
+  const notificationsReadAt = accountRows[0]?.notificationsReadAt ?? null;
 
   const alerts = [
     ...duplicates.map(row => ({
@@ -100,7 +105,22 @@ router.get("/admin/notifications/alerts", requireAdminAuth, async (req, res): Pr
     })),
   ].sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime()).slice(0, limit);
 
-  res.json(GetAdminNotificationAlertsResponse.parse(alerts));
+  res.json(GetAdminNotificationAlertsResponse.parse(alerts.map(alert => ({
+    ...alert,
+    isRead: notificationsReadAt !== null && alert.createdAt <= notificationsReadAt,
+  }))));
+});
+
+router.post("/admin/notifications/read", requireAdminAuth, async (req, res): Promise<void> => {
+  const [account] = await db.update(adminSubaccountsTable)
+    .set({ notificationsReadAt: new Date() })
+    .where(eq(adminSubaccountsTable.id, req.admin!.adminId))
+    .returning({ notificationsReadAt: adminSubaccountsTable.notificationsReadAt });
+  if (!account) {
+    res.status(404).json({ error: "Admin account not found" });
+    return;
+  }
+  res.json(account);
 });
 
 /**

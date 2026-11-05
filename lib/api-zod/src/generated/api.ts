@@ -45,7 +45,8 @@ export const AdminLoginBody = zod.object({
 })
 
 export const AdminLoginResponse = zod.object({
-  "token": zod.string()
+  "token": zod.string(),
+  "adminId": zod.number()
 })
 
 
@@ -631,9 +632,18 @@ export const GetAdminNotificationAlertsResponseItem = zod.object({
   "points": zod.number(),
   "staffMessage": zod.string().nullable(),
   "createdAt": zod.coerce.date(),
-  "status": zod.enum(['pending', 'deleted', 'recorded'])
+  "status": zod.enum(['pending', 'deleted', 'recorded']),
+  "isRead": zod.boolean()
 })
 export const GetAdminNotificationAlertsResponse = zod.array(GetAdminNotificationAlertsResponseItem)
+
+
+/**
+ * @summary Mark the current admin account's alerts as read
+ */
+export const MarkAdminNotificationsReadResponse = zod.object({
+  "notificationsReadAt": zod.coerce.date()
+})
 
 
 /**

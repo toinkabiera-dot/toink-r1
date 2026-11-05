@@ -6,6 +6,7 @@ const ADMIN_TOKEN_KEY = "admin_token";
 const ADMIN_SESSION_KEY = "admin_session";
 
 export interface AdminSession {
+  adminId?: number;
   isMaster: boolean;
   fullName: string;
   allowedStations: number[];
@@ -68,6 +69,7 @@ export function useAuth() {
   return {
     isAuthenticated: !!token,
     token,
+    adminId: session.adminId,
     logout,
     isMaster: session.isMaster,
     fullName: session.fullName,

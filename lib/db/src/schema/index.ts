@@ -166,6 +166,7 @@ export const adminSubaccountsTable = pgTable("admin_subaccounts", {
   permissionsJson: text("permissions_json").notNull().default('{}'),
   allowedStations: text("allowed_stations").notNull().default('[]'),
   isActive: boolean("is_active").default(true).notNull(),
+  notificationsReadAt: timestamp("notifications_read_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

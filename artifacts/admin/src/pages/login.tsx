@@ -41,6 +41,7 @@ export default function Login() {
         onSuccess: (result) => {
           setAdminToken(result.token);
           setAdminSession({
+            adminId: result.adminId,
             isMaster: (result as any).isMaster ?? true,
             fullName: (result as any).fullName ?? "HQ Admin",
             allowedStations: (result as any).allowedStations ?? [],
@@ -62,6 +63,7 @@ export default function Login() {
               const result = await r.json();
               setAdminToken(result.token);
               setAdminSession({
+                adminId: result.adminId,
                 isMaster: false,
                 fullName: result.fullName ?? "",
                 allowedStations: result.allowedStations ?? [],

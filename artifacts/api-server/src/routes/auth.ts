@@ -314,6 +314,7 @@ router.post("/auth/admin-login", async (req, res) => {
 
   return res.json({
     token,
+    adminId: account.id,
     isMaster,
     fullName: account.fullName,
     allowedStations: isMaster ? [] : allowedStations,

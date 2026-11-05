@@ -38,6 +38,7 @@ export interface AdminLoginInput {
 
 export interface AdminLoginResult {
   token: string;
+  adminId: number;
 }
 
 export interface PinVerifyInput {
@@ -303,6 +304,11 @@ export interface AdminNotificationAlert {
   staffMessage: string | null;
   createdAt: string;
   status: AdminNotificationAlertStatus;
+  isRead: boolean;
+}
+
+export interface AdminNotificationReadResponse {
+  notificationsReadAt: string;
 }
 
 export interface VoidAdminTransactionResponse {

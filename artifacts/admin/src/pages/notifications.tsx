@@ -1,10 +1,13 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "wouter";
-import { useGetAdminNotificationAlerts, getGetAdminNotificationAlertsQueryKey } from "@workspace/api-client-react";
+import { useGetAdminNotificationAlerts, useMarkAdminNotificationsRead } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, BellRing, CircleAlert, Star } from "lucide-react";
 import { Layout } from "@/components/layout";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
+import { useAuth } from "@/lib/auth";
+import { ADMIN_NOTIFICATION_LIMIT, adminNotificationAlertsQueryKey } from "@/lib/admin-notifications";
 
 type AlertFilter = "all" | "duplicate" | "high_points";
 
@@ -21,14 +24,25 @@ function formatTime(value: string): string {
 }
 
 export default function Notifications() {
+  const { adminId } = useAuth();
+  const queryClient = useQueryClient();
+  const markRead = useMarkAdminNotificationsRead();
+  const didMarkRead = useRef(false);
   const [filter, setFilter] = useState<AlertFilter>("all");
-  const params = { limit: 500 };
+  const params = { limit: ADMIN_NOTIFICATION_LIMIT };
   const query = useGetAdminNotificationAlerts(params, {
     query: {
-      queryKey: getGetAdminNotificationAlertsQueryKey(params),
+      queryKey: adminNotificationAlertsQueryKey(adminId),
       refetchInterval: 20_000,
     },
   });
+  useEffect(() => {
+    if (didMarkRead.current) return;
+    didMarkRead.current = true;
+    markRead.mutate(undefined, {
+      onSuccess: () => queryClient.invalidateQueries({ queryKey: adminNotificationAlertsQueryKey(adminId) }),
+    });
+  }, [adminId, markRead, queryClient]);
   const alerts = useMemo(
     () => (query.data ?? []).filter(alert => filter === "all" || alert.type === filter),
     [query.data, filter],
@@ -111,7 +125,7 @@ export default function Notifications() {
                   href={`/customers?customerId=${alert.customerId}&search=${encodeURIComponent(customerSearch)}`}
                   className="block rounded-2xl text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
                 >
-                  <article className="neumorphic rounded-2xl p-4 transition-shadow hover:shadow-md md:p-5">
+                  <article className={`neumorphic rounded-2xl p-4 transition-shadow hover:shadow-md md:p-5 ${alert.isRead ? "grayscale opacity-60" : ""}`}>
                     <div className="flex items-start gap-3">
                       <div className={`mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${duplicate ? "bg-amber-500/10 text-amber-700" : "bg-primary/10 text-primary"}`}>
                         <Icon className="h-5 w-5" />
