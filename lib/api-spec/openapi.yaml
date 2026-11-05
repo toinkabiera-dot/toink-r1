@@ -1113,6 +1113,30 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/AdminMinusPointEntry"
+  /admin/minus-points/{id}/restore:
+    post:
+      operationId: restoreAdminMinusPoint
+      tags: [admin]
+      summary: Restore a manual point deduction (master admin only)
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Points restored to the customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AdminMinusPointRestoreResult"
+        "409":
+          description: Deduction was already restored
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
 
   /admin/customers:
     get:
@@ -2109,7 +2133,7 @@ components:
 
     AdminMinusPointEntry:
       type: object
-      required: [id, customerId, customerName, customerPhone, stationId, stationName, amountDeducted, accountUsername, createdAt]
+      required: [id, customerId, customerName, customerPhone, stationId, stationName, amountDeducted, accountUsername, createdAt, restored, restoredAt, canRestore]
       properties:
         id:
           type: integer
@@ -2130,3 +2154,24 @@ components:
         createdAt:
           type: string
           format: date-time
+        restored:
+          type: boolean
+        restoredAt:
+          type: ["string", "null"]
+          format: date-time
+        canRestore:
+          type: boolean
+
+    AdminMinusPointRestoreResult:
+      type: object
+      required: [kind, customerId, amountRestored, newBalance]
+      properties:
+        kind:
+          type: string
+          enum: [restored]
+        customerId:
+          type: integer
+        amountRestored:
+          type: number
+        newBalance:
+          type: number

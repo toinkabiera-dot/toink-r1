@@ -1285,8 +1285,9 @@ router.get("/admin/stations/summary", async (_req, res) => {
   return res.json(summaries);
 });
 
-router.post("/admin/customers/:id/points", async (req, res) => {
-  const id = parseInt(req.params.id);
+router.post("/admin/customers/:id/points", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
   const { delta } = req.body as { delta?: number };
@@ -1360,6 +1361,28 @@ router.get("/admin/minus-points", requireAdminAuth, requireMasterAdmin, async (_
     }
   });
 
+  const restorationRows = deductions.length
+    ? await db
+        .select({
+          entityIds: auditLogTable.entityIds,
+          createdAt: auditLogTable.createdAt,
+        })
+        .from(auditLogTable)
+        .where(and(
+          eq(auditLogTable.action, "restore_customer_point_deduction"),
+          inArray(auditLogTable.entityIds, deductions.map((deduction) => JSON.stringify([deduction.id]))),
+        ))
+    : [];
+  const restoredAtByDeductionId = new Map<number, Date>();
+  for (const row of restorationRows) {
+    try {
+      const [deductionId] = JSON.parse(row.entityIds ?? "[]") as number[];
+      if (Number.isInteger(deductionId)) restoredAtByDeductionId.set(deductionId, row.createdAt);
+    } catch {
+      // Ignore malformed legacy audit rows.
+    }
+  }
+
   const customerIds = [...new Set(deductions.map((row) => row.customerId))];
   const customerRows = customerIds.length
     ? await db
@@ -1408,8 +1431,118 @@ router.get("/admin/minus-points", requireAdminAuth, requireMasterAdmin, async (_
       amountDeducted: deduction.amountDeducted,
       accountUsername: deduction.accountUsername,
       createdAt: deduction.createdAt,
+      restoredAt: restoredAtByDeductionId.get(deduction.id) ?? null,
+      restored: restoredAtByDeductionId.has(deduction.id),
+      canRestore: customer !== undefined,
     };
   }));
+});
+
+router.post("/admin/minus-points/:id/restore", requireAdminAuth, requireMasterAdmin, async (req, res): Promise<void> => {
+  const deductionId = Number(req.params.id);
+  if (!Number.isInteger(deductionId) || deductionId <= 0) {
+    res.status(400).json({ error: "A valid deduction ID is required" });
+    return;
+  }
+
+  try {
+    const result = await db.transaction(async (tx) => {
+      const [source] = await tx
+        .select({
+          id: auditLogTable.id,
+          action: auditLogTable.action,
+          entityIds: auditLogTable.entityIds,
+          details: auditLogTable.details,
+        })
+        .from(auditLogTable)
+        .where(eq(auditLogTable.id, deductionId))
+        .limit(1)
+        .for("update");
+
+      if (!source || source.action !== "adjust_customer_points") return { kind: "not_found" as const };
+
+      let customerId: number;
+      let stationId: number | null;
+      let delta: number;
+      try {
+        const [parsedCustomerId] = JSON.parse(source.entityIds ?? "[]") as number[];
+        const details = JSON.parse(source.details ?? "{}") as { delta?: unknown; stationId?: unknown };
+        customerId = parsedCustomerId;
+        stationId = Number(details.stationId) || null;
+        delta = Number(details.delta);
+      } catch {
+        return { kind: "invalid_deduction" as const };
+      }
+      if (!Number.isInteger(customerId) || !Number.isFinite(delta) || delta >= 0) {
+        return { kind: "invalid_deduction" as const };
+      }
+
+      const [alreadyRestored] = await tx
+        .select({ id: auditLogTable.id })
+        .from(auditLogTable)
+        .where(and(
+          eq(auditLogTable.action, "restore_customer_point_deduction"),
+          eq(auditLogTable.entityIds, JSON.stringify([source.id])),
+        ))
+        .limit(1);
+      if (alreadyRestored) return { kind: "already_restored" as const };
+
+      const [customer] = await tx
+        .select({ id: customersTable.id })
+        .from(customersTable)
+        .where(eq(customersTable.id, customerId))
+        .limit(1);
+      if (!customer) return { kind: "customer_not_found" as const };
+
+      const amountRestored = Math.abs(delta);
+      const [updatedCustomer] = await tx
+        .update(customersTable)
+        .set({
+          points: sql`${customersTable.points} + ${amountRestored}`,
+          lastUpdatedDate: new Date(),
+        })
+        .where(eq(customersTable.id, customerId))
+        .returning({ points: customersTable.points });
+      if (!updatedCustomer) return { kind: "customer_not_found" as const };
+
+      await tx.insert(auditLogTable).values({
+        accountId: req.admin!.adminId,
+        accountUsername: req.admin!.username,
+        action: "restore_customer_point_deduction",
+        entityType: "audit_log",
+        entityIds: JSON.stringify([source.id]),
+        details: JSON.stringify({ customerId, stationId, amountRestored }),
+      });
+
+      return {
+        kind: "restored" as const,
+        customerId,
+        amountRestored,
+        newBalance: updatedCustomer.points,
+      };
+    });
+
+    if (result.kind === "not_found") {
+      res.status(404).json({ error: "Point deduction not found" });
+      return;
+    }
+    if (result.kind === "invalid_deduction") {
+      res.status(400).json({ error: "This record is not a valid point deduction" });
+      return;
+    }
+    if (result.kind === "already_restored") {
+      res.status(409).json({ error: "This deduction has already been restored" });
+      return;
+    }
+    if (result.kind === "customer_not_found") {
+      res.status(404).json({ error: "Customer is no longer active" });
+      return;
+    }
+    res.json(result);
+  } catch (error) {
+    req.log?.error({ error, deductionId }, "Failed to restore manual point deduction");
+    res.status(500).json({ error: "Point deduction could not be restored" });
+  }
 });
 
 router.get("/admin/customers", async (req, res) => {

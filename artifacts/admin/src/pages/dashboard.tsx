@@ -518,12 +518,48 @@ export default function Dashboard() {
             Array(4).fill(0).map((_, i) => <Skeleton key={i} className="h-[88px] sm:h-32 neumorphic rounded-3xl" />)
           ) : dashboard ? (
             <>
-              <KpiCard title="Total Stations"       value={dashboard.totalStations}           icon={Store}    color="text-blue-500" />
-              <KpiCard title="Active Customers"      value={dashboard.totalCustomers}           icon={Users}    color="text-primary" />
-              <KpiCard title="Transactions Today"    value={dashboard.totalTransactionsToday}   icon={Activity} color="text-primary" />
-              <KpiCard title="Earn Transactions"     value={dashboard.earnTransactionsToday}    icon={Activity} color="text-emerald-600" />
-              <KpiCard title="Redeem Transactions"   value={dashboard.redeemTransactionsToday}  icon={ArrowDownCircle} color="text-amber-600" />
-              <KpiCard title="Points Issued"         value={dashboard.totalPointsIssued}        icon={Droplets} color="text-orange-500" />
+              <KpiCard
+                title="Total Stations"
+                value={dashboard.totalStations}
+                icon={Store}
+                color="text-blue-500"
+                onClick={() => setLocation("/stations")}
+              />
+              <KpiCard
+                title="Active Customers"
+                value={dashboard.totalCustomers}
+                icon={Users}
+                color="text-primary"
+                onClick={() => setLocation("/customers")}
+              />
+              <KpiCard
+                title="Transactions Today"
+                value={dashboard.totalTransactionsToday}
+                icon={Activity}
+                color="text-primary"
+                onClick={() => setLocation("/transactions")}
+              />
+              <KpiCard
+                title="Earn Transactions"
+                value={dashboard.earnTransactionsToday}
+                icon={Activity}
+                color="text-emerald-600"
+                onClick={() => setLocation("/transactions")}
+              />
+              <KpiCard
+                title="Redeem Transactions"
+                value={dashboard.redeemTransactionsToday}
+                icon={ArrowDownCircle}
+                color="text-amber-600"
+                onClick={() => setLocation("/redeem-history")}
+              />
+              <KpiCard
+                title="Points Issued"
+                value={dashboard.totalPointsIssued}
+                icon={Droplets}
+                color="text-orange-500"
+                onClick={() => setLocation("/analytics")}
+              />
             </>
           ) : null}
         </div>
@@ -554,12 +590,38 @@ export default function Dashboard() {
 }
 
 // ─── Original KPI card — animated ────────────────────────────────────────────
-function KpiCard({ title, value, icon: Icon, color }: { title: string; value: number | string; icon: any; color: string }) {
+function KpiCard({
+  title,
+  value,
+  icon: Icon,
+  color,
+  onClick,
+}: {
+  title: string;
+  value: number | string;
+  icon: any;
+  color: string;
+  onClick?: () => void;
+}) {
   const num = typeof value === "number" ? value : 0;
   const animated = useCountUp(num);
   const display = typeof value === "number" ? Math.round(animated).toLocaleString() : value;
   return (
-    <div className="neumorphic p-3 sm:p-6 flex flex-col justify-center sm:justify-between h-[88px] sm:h-32 relative overflow-hidden">
+    <div
+      role={onClick ? "button" : undefined}
+      tabIndex={onClick ? 0 : undefined}
+      aria-label={onClick ? `${title}: ${display}. Open stations` : undefined}
+      onClick={onClick}
+      onKeyDown={(event) => {
+        if (onClick && (event.key === "Enter" || event.key === " ")) {
+          event.preventDefault();
+          onClick();
+        }
+      }}
+      className={`neumorphic p-3 sm:p-6 flex flex-col justify-center sm:justify-between h-[88px] sm:h-32 relative overflow-hidden ${
+        onClick ? "cursor-pointer transition-transform hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60" : ""
+      }`}
+    >
       <div className="flex sm:hidden items-center gap-2 relative z-10 min-w-0">
         <div className="w-9 h-9 shrink-0 rounded-xl bg-secondary flex items-center justify-center">
           <Icon className={`w-4 h-4 ${color}`} />

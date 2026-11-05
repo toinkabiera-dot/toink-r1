@@ -423,8 +423,7 @@ export default function Customers() {
     },
   });
 
-  const { isMaster, permissions, allowedStations: allowedStationIds } = useAuth();
-  const canEditCustomers = isMaster || !!permissions.editCustomers;
+  const { isMaster, allowedStations: allowedStationIds } = useAuth();
   const { data: allStations } = useListStations({
     query: { queryKey: getListStationsQueryKey() },
   });
@@ -933,7 +932,7 @@ export default function Customers() {
                     </div>
                     <History className="h-4 w-4 shrink-0 text-muted-foreground" />
                   </button>
-                  {canEditCustomers && (
+                  {isMaster && (
                     <KebabMenu
                       customer={customer as AdminCustomerRow}
                       onEdit={openEdit}
@@ -1006,7 +1005,7 @@ export default function Customers() {
                   <th className={thClass}>Points Added Today</th>
                   <th className={thClass}>Staff (Today)</th>
                   <th className={thClass}>Station</th>
-                  {canEditCustomers && (
+                  {isMaster && (
                     <th className={`${thClass} rounded-tr-3xl text-center`}>Actions</th>
                   )}
                 </tr>
@@ -1015,7 +1014,7 @@ export default function Customers() {
                 {isLoading ? (
                   Array(6).fill(0).map((_, i) => (
                     <tr key={i} className="border-b border-border/30">
-                      {Array(isMaster ? 9 : canEditCustomers ? 8 : 7).fill(0).map((_, j) => (
+                      {Array(isMaster ? 9 : 7).fill(0).map((_, j) => (
                         <td key={j} className={tdClass}>
                           <Skeleton className="h-5 w-full max-w-[120px]" />
                         </td>
@@ -1024,7 +1023,7 @@ export default function Customers() {
                   ))
                 ) : customers?.length === 0 ? (
                   <tr>
-                    <td colSpan={isMaster ? 9 : canEditCustomers ? 8 : 7} className="py-20 text-center">
+                    <td colSpan={isMaster ? 9 : 7} className="py-20 text-center">
                       <Users className="w-10 h-10 mx-auto mb-3 text-muted-foreground/30" />
                       <p className="text-muted-foreground font-semibold">No customers found</p>
                       {(searchTerm || selectedStationId !== undefined) && (
@@ -1116,7 +1115,7 @@ export default function Customers() {
                       </td>
 
                       {/* Actions */}
-                      {canEditCustomers && (
+                      {isMaster && (
                         <td className={`${tdClass} text-center`}>
                           <KebabMenu
                             customer={customer as AdminCustomerRow}

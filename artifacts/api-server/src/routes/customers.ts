@@ -4,6 +4,7 @@ import { eq, and, ilike, or, asc, desc, ne } from "drizzle-orm";
 import { db, customersTable, customerNameEditsTable, staffTable } from "@workspace/db";
 import { CreateCustomerBody, UpdateCustomerNameBody, UpdateCustomerNameResponse } from "@workspace/api-zod";
 import { requireStation } from "../middleware/requireStation";
+import { requireAdminAuth, requireMasterAdmin } from "../middleware/adminAuth";
 import { sendPushNotification } from "../lib/fcm";
 import crypto from "crypto";
 
@@ -86,8 +87,9 @@ router.post("/stations/:stationId/customers", requireStation, async (req, res) =
   return res.status(201).json(customer);
 });
 
-router.patch("/customers/:id", async (req, res) => {
-  const id = parseInt(req.params.id);
+router.patch("/customers/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
   const { fullName, phone } = req.body as { fullName?: string; phone?: string };
@@ -204,8 +206,9 @@ router.patch("/customers/:id/name", requireStation, async (req, res) => {
   res.json(UpdateCustomerNameResponse.parse(updated.customer));
 });
 
-router.delete("/customers/:id", async (req, res) => {
-  const id = parseInt(req.params.id);
+router.delete("/customers/:id", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+  const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const id = parseInt(rawId, 10);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
   await db.delete(customersTable).where(eq(customersTable.id, id));

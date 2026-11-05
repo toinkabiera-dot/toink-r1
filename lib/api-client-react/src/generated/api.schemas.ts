@@ -537,6 +537,24 @@ export interface AdminMinusPointEntry {
   amountDeducted: number;
   accountUsername: string;
   createdAt: string;
+  restored: boolean;
+  /** @nullable */
+  restoredAt: string | null;
+  canRestore: boolean;
+}
+
+export type AdminMinusPointRestoreResultKind = typeof AdminMinusPointRestoreResultKind[keyof typeof AdminMinusPointRestoreResultKind];
+
+
+export const AdminMinusPointRestoreResultKind = {
+  restored: 'restored',
+} as const;
+
+export interface AdminMinusPointRestoreResult {
+  kind: AdminMinusPointRestoreResultKind;
+  customerId: number;
+  amountRestored: number;
+  newBalance: number;
 }
 
 export type ListCustomersParams = {

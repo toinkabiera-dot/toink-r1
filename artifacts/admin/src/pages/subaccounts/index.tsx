@@ -16,6 +16,7 @@ import {
   getGetAdminMinusPointsQueryKey,
   useGetAdminMinusPoints,
   useListStations,
+  useRestoreAdminMinusPoint,
 } from "@workspace/api-client-react";
 
 // ── Types ─────────────────────────────────────────────────────────────────
@@ -138,6 +139,11 @@ export default function SubaccountsPage() {
   const [activeTab, setActiveTab] = useState<"admin" | "stations" | "audit" | "deleted" | "deletedTransactions" | "minusPoints">("admin");
   const [tabMenuOpen, setTabMenuOpen] = useState(false);
   const tabMenuRef = useRef<HTMLDivElement>(null);
+  const [minusPointRestoreTarget, setMinusPointRestoreTarget] = useState<{
+    id: number;
+    customerName: string;
+    amountDeducted: number;
+  } | null>(null);
   const minusPointsQuery = useGetAdminMinusPoints({
     query: {
       queryKey: getGetAdminMinusPointsQueryKey(),
@@ -146,6 +152,25 @@ export default function SubaccountsPage() {
     },
   });
   const minusPointEntries = minusPointsQuery.data ?? [];
+  const restoreMinusPointMutation = useRestoreAdminMinusPoint({
+    mutation: {
+      onSuccess: (result) => {
+        setMinusPointRestoreTarget(null);
+        toast({
+          title: "Deduction restored",
+          description: `${Number(result.amountRestored).toFixed(3)} points were returned to the customer's balance.`,
+        });
+        void minusPointsQuery.refetch();
+      },
+      onError: (error) => {
+        toast({
+          title: "Could not restore deduction",
+          description: error instanceof Error ? error.message : "Try again.",
+          variant: "destructive",
+        });
+      },
+    },
+  });
 
   // ── Admin accounts state ─────────────────────────────────────────────
   const [accounts, setAccounts] = useState<AdminAccount[]>([]);
@@ -986,14 +1011,50 @@ export default function SubaccountsPage() {
                           −{Number(entry.amountDeducted).toFixed(3)} pts
                         </p>
                       </div>
-                      <span className="rounded-full bg-destructive/10 px-2.5 py-1 text-xs font-semibold text-destructive">
-                        Deducted
-                      </span>
+                        <div className="flex flex-col items-end gap-2">
+                          <span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                            entry.restored
+                              ? "bg-emerald-500/10 text-emerald-700"
+                              : "bg-destructive/10 text-destructive"
+                          }`}>
+                            {entry.restored ? "Restored" : "Deducted"}
+                          </span>
+                          {!entry.restored && entry.canRestore && (
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={restoreMinusPointMutation.isPending}
+                              onClick={() => setMinusPointRestoreTarget({
+                                id: entry.id,
+                                customerName: entry.customerName,
+                                amountDeducted: Number(entry.amountDeducted),
+                              })}
+                              className="rounded-xl text-primary border-primary/30 hover:bg-primary/10"
+                              data-testid={`button-restore-minus-point-${entry.id}`}
+                            >
+                              {restoreMinusPointMutation.isPending
+                                ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                : <RotateCcw className="mr-1 h-3.5 w-3.5" />}
+                              Restore
+                            </Button>
+                          )}
+                          {!entry.restored && !entry.canRestore && (
+                            <span className="text-xs text-muted-foreground">
+                              Customer is no longer active
+                            </span>
+                          )}
+                        </div>
                     </div>
                     <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-border/40 pt-3 text-xs text-muted-foreground">
                       <span>Deducted by <strong className="text-foreground">@{entry.accountUsername}</strong></span>
                       <span>{new Date(entry.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}</span>
                     </div>
+                      {entry.restoredAt && (
+                        <p className="mt-2 text-xs text-emerald-700">
+                          Restored: {new Date(entry.restoredAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}
+                        </p>
+                      )}
                   </article>
                 ))}
               </div>
@@ -1001,6 +1062,48 @@ export default function SubaccountsPage() {
           </>
         )}
       </div>
+
+      <Modal
+        open={minusPointRestoreTarget !== null}
+        onClose={() => setMinusPointRestoreTarget(null)}
+        title="Restore Deducted Points?"
+      >
+        {minusPointRestoreTarget && (
+          <div className="space-y-5">
+            <p className="text-sm leading-relaxed text-muted-foreground">
+              Restore{" "}
+              <strong className="text-foreground">
+                {Number(minusPointRestoreTarget.amountDeducted).toFixed(3)} points
+              </strong>{" "}
+              to {minusPointRestoreTarget.customerName}? This adds the points back and can only be done once.
+            </p>
+            <div className="flex justify-end gap-3">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={restoreMinusPointMutation.isPending}
+                onClick={() => setMinusPointRestoreTarget(null)}
+                className="rounded-xl"
+              >
+                No, Cancel
+              </Button>
+              <Button
+                type="button"
+                disabled={restoreMinusPointMutation.isPending}
+                onClick={() => {
+                  if (minusPointRestoreTarget) {
+                    restoreMinusPointMutation.mutate({ id: minusPointRestoreTarget.id });
+                  }
+                }}
+                className="rounded-xl"
+              >
+                {restoreMinusPointMutation.isPending && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                Yes, Restore
+              </Button>
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* ── Add / Edit admin account modal ──────────────────────────── */}
       <Modal open={modalOpen} onClose={() => setModalOpen(false)} title={editing ? "Edit Account" : "New Business Account"}>

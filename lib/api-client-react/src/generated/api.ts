@@ -32,6 +32,7 @@ import type {
   AdminLoginInput,
   AdminLoginResult,
   AdminMinusPointEntry,
+  AdminMinusPointRestoreResult,
   AdminNotificationAlert,
   AdminNotificationReadResponse,
   AdminPointsAdjust,
@@ -3262,6 +3263,76 @@ export function useGetAdminMinusPoints<TData = Awaited<ReturnType<typeof getAdmi
 
 
 
+
+export const getRestoreAdminMinusPointUrl = (id: number,) => {
+
+
+
+
+  return `/api/admin/minus-points/${id}/restore`
+}
+
+/**
+ * @summary Restore a manual point deduction (master admin only)
+ */
+export const restoreAdminMinusPoint = async (id: number, options?: RequestInit): Promise<AdminMinusPointRestoreResult> => {
+
+  return customFetch<AdminMinusPointRestoreResult>(getRestoreAdminMinusPointUrl(id),
+  {
+    ...options,
+    method: 'POST'
+
+
+  }
+);}
+
+
+
+
+export const getRestoreAdminMinusPointMutationOptions = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreAdminMinusPoint>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof restoreAdminMinusPoint>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['restoreAdminMinusPoint'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof restoreAdminMinusPoint>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  restoreAdminMinusPoint(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type RestoreAdminMinusPointMutationResult = NonNullable<Awaited<ReturnType<typeof restoreAdminMinusPoint>>>
+
+    export type RestoreAdminMinusPointMutationError = ErrorType<ErrorResponse>
+
+    /**
+ * @summary Restore a manual point deduction (master admin only)
+ */
+export const useRestoreAdminMinusPoint = <TError = ErrorType<ErrorResponse>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof restoreAdminMinusPoint>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof restoreAdminMinusPoint>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getRestoreAdminMinusPointMutationOptions(options));
+    }
 
 export const getListAdminCustomersUrl = (params?: ListAdminCustomersParams,) => {
   const normalizedParams = new URLSearchParams();

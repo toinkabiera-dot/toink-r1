@@ -937,9 +937,27 @@ export const GetAdminMinusPointsResponseItem = zod.object({
   "stationName": zod.string().nullable(),
   "amountDeducted": zod.number(),
   "accountUsername": zod.string(),
-  "createdAt": zod.coerce.date()
+  "createdAt": zod.coerce.date(),
+  "restored": zod.boolean(),
+  "restoredAt": zod.coerce.date().nullable(),
+  "canRestore": zod.boolean()
 })
 export const GetAdminMinusPointsResponse = zod.array(GetAdminMinusPointsResponseItem)
+
+
+/**
+ * @summary Restore a manual point deduction (master admin only)
+ */
+export const RestoreAdminMinusPointParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const RestoreAdminMinusPointResponse = zod.object({
+  "kind": zod.enum(['restored']),
+  "customerId": zod.number(),
+  "amountRestored": zod.number(),
+  "newBalance": zod.number()
+})
 
 
 /**
