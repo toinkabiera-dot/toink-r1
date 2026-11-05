@@ -64,6 +64,23 @@ interface DeletedCustomerEntry {
   transactionCount: number;
 }
 
+interface DeletedTransactionEntry {
+  id: number;
+  customerId: number;
+  customerName: string | null;
+  customerPhone: string | null;
+  currentPoints: number | null;
+  stationId: number;
+  stationName: string | null;
+  staffName: string | null;
+  type: "earn" | "redeem";
+  pointsEarned: number;
+  balanceAfter: number;
+  createdAt: string;
+  voidedAt: string | null;
+  voidedBy: number | null;
+}
+
 const ACTION_LABELS: Record<string, string> = {
   delete_customers:       "Deleted customer(s)",
   restore_customer:       "Restored customer",
@@ -114,7 +131,7 @@ export default function SubaccountsPage() {
   const [, setLocation] = useLocation();
   const { toast } = useToast();
   const { data: stations } = useListStations({});
-  const [activeTab, setActiveTab] = useState<"admin" | "stations" | "audit" | "deleted">("admin");
+  const [activeTab, setActiveTab] = useState<"admin" | "stations" | "audit" | "deleted" | "deletedTransactions">("admin");
   const [tabMenuOpen, setTabMenuOpen] = useState(false);
   const tabMenuRef = useRef<HTMLDivElement>(null);
 
@@ -153,6 +170,9 @@ export default function SubaccountsPage() {
   const [deletedLoading, setDeletedLoading] = useState(false);
   const [restoreTarget, setRestoreTarget] = useState<DeletedCustomerEntry | null>(null);
   const [restoring, setRestoring] = useState(false);
+  const [deletedTransactions, setDeletedTransactions] = useState<DeletedTransactionEntry[]>([]);
+  const [deletedTransactionsLoading, setDeletedTransactionsLoading] = useState(false);
+  const [restoringTransactionId, setRestoringTransactionId] = useState<number | null>(null);
 
   useEffect(() => {
     if (!isAuthenticated) { setLocation("/login"); return; }
@@ -163,6 +183,7 @@ export default function SubaccountsPage() {
     if (activeTab === "stations" && isMaster) fetchStationAccounts();
     if (activeTab === "audit"    && isMaster) fetchAuditLog();
     if (activeTab === "deleted"  && isMaster) fetchDeletedCustomers();
+    if (activeTab === "deletedTransactions" && isMaster) fetchDeletedTransactions();
   }, [activeTab]);
 
   useEffect(() => {
@@ -368,6 +389,56 @@ export default function SubaccountsPage() {
     setDeletedLoading(false);
   }
 
+  async function fetchDeletedTransactions() {
+    setDeletedTransactionsLoading(true);
+    try {
+      const response = await fetch("/api/admin/deleted-transactions", {
+        headers: { Authorization: `Bearer ${authToken ?? ""}` },
+      });
+      if (!response.ok) throw new Error("Could not load deleted transactions");
+      setDeletedTransactions(await response.json());
+    } catch (error) {
+      toast({
+        title: "Could not load deleted transactions",
+        description: error instanceof Error ? error.message : "Try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setDeletedTransactionsLoading(false);
+    }
+  }
+
+  async function restoreDeletedTransaction(transaction: DeletedTransactionEntry) {
+    const pointsAdjustment = -Number(transaction.pointsEarned);
+    const accepted = window.confirm(
+      `Restore this ${transaction.type === "earn" ? "earned" : "redeemed"} transaction for ${transaction.customerName ?? "this customer"}? This will apply ${pointsAdjustment >= 0 ? "+" : "−"}${Math.abs(pointsAdjustment).toFixed(3)} points to the customer again.`,
+    );
+    if (!accepted) return;
+
+    setRestoringTransactionId(transaction.id);
+    try {
+      const response = await fetch(`/api/admin/transactions/${transaction.id}/restore`, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${authToken ?? ""}` },
+      });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error || "Transaction could not be restored");
+      toast({
+        title: "Transaction restored",
+        description: `${transaction.customerName ?? "Customer"}'s balance was adjusted by ${pointsAdjustment >= 0 ? "+" : "−"}${Math.abs(pointsAdjustment).toFixed(3)} points.`,
+      });
+      await fetchDeletedTransactions();
+    } catch (error) {
+      toast({
+        title: "Transaction restore failed",
+        description: error instanceof Error ? error.message : "Try again.",
+        variant: "destructive",
+      });
+    } finally {
+      setRestoringTransactionId(null);
+    }
+  }
+
   async function handleRestore() {
     if (!restoreTarget) return;
     setRestoring(true);
@@ -405,6 +476,7 @@ export default function SubaccountsPage() {
     ...(isMaster ? [
       { id: "audit" as const, label: "Activity Log", icon: Activity },
       { id: "deleted" as const, label: "Deleted Customers", icon: UserMinus },
+      { id: "deletedTransactions" as const, label: "Deleted Transactions", icon: RotateCcw },
     ] : []),
   ];
   const activeTabItem = tabItems.find(item => item.id === activeTab) ?? tabItems[0];
@@ -738,6 +810,100 @@ export default function SubaccountsPage() {
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+          </>
+        )}
+
+        {activeTab === "deletedTransactions" && (
+          <>
+            {!isMaster ? (
+              <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
+                <ShieldCheck className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-semibold">Master admin access required</p>
+              </div>
+            ) : deletedTransactionsLoading ? (
+              <div className="flex items-center gap-2 text-muted-foreground">
+                <Loader2 className="w-5 h-5 animate-spin" /> Loading deleted transactions…
+              </div>
+            ) : deletedTransactions.length === 0 ? (
+              <div className="neumorphic p-10 rounded-3xl text-center text-muted-foreground">
+                <RotateCcw className="w-10 h-10 mx-auto mb-3 opacity-40" />
+                <p className="font-semibold">No deleted transactions</p>
+                <p className="text-sm mt-1">Deleted point transactions for active customers will appear here.</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm text-muted-foreground px-1">
+                    {deletedTransactions.length} recent deleted transaction(s). Restoring reapplies their point change.
+                  </p>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => void fetchDeletedTransactions()}
+                    className="shrink-0 rounded-xl"
+                    data-testid="button-refresh-deleted-transactions"
+                  >
+                    Refresh
+                  </Button>
+                </div>
+                {deletedTransactions.map((transaction) => {
+                  const pointsAdjustment = -Number(transaction.pointsEarned);
+                  return (
+                    <article key={transaction.id} className="neumorphic rounded-2xl p-4" data-testid={`deleted-transaction-${transaction.id}`}>
+                      <div className="flex flex-wrap items-start justify-between gap-3">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <p className="font-bold text-foreground">
+                              {transaction.customerName ?? `Customer #${transaction.customerId}`}
+                            </p>
+                            <span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+                              transaction.type === "earn"
+                                ? "bg-emerald-500/10 text-emerald-700"
+                                : "bg-amber-500/10 text-amber-700"
+                            }`}>
+                              {transaction.type === "earn" ? "Earn" : "Redeem"}
+                            </span>
+                          </div>
+                          <p className="mt-1 text-sm text-muted-foreground">
+                            {transaction.customerPhone ?? "No phone"} · {transaction.stationName ?? `Station #${transaction.stationId}`}
+                            {transaction.staffName ? ` · Staff: ${transaction.staffName}` : ""}
+                          </p>
+                          <p className={`mt-2 font-mono text-sm font-bold ${pointsAdjustment < 0 ? "text-destructive" : "text-emerald-700"}`}>
+                            Points reversed: {pointsAdjustment < 0 ? "−" : "+"}{Math.abs(pointsAdjustment).toFixed(3)}
+                          </p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Customer balance now: {Number(transaction.currentPoints ?? 0).toFixed(3)} pts
+                          </p>
+                          <p className="mt-1 text-xs text-muted-foreground">
+                            Transaction: {new Date(transaction.createdAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })}
+                            {" · Deleted: "}
+                            {transaction.voidedAt
+                              ? new Date(transaction.voidedAt).toLocaleString("en-PH", { timeZone: "Asia/Manila" })
+                              : "—"}
+                            {transaction.voidedBy ? ` · Admin #${transaction.voidedBy}` : ""}
+                          </p>
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={restoringTransactionId !== null}
+                          onClick={() => void restoreDeletedTransaction(transaction)}
+                          className="shrink-0 rounded-xl text-primary border-primary/30 hover:bg-primary/10"
+                          data-testid={`button-restore-transaction-${transaction.id}`}
+                        >
+                          {restoringTransactionId === transaction.id
+                            ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                            : <RotateCcw className="mr-1 h-3.5 w-3.5" />}
+                          Restore
+                        </Button>
+                      </div>
+                    </article>
+                  );
+                })}
               </div>
             )}
           </>

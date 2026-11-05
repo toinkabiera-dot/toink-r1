@@ -856,6 +856,36 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
   return res.json(rows);
 });
 
+// ── Master-only list of deleted customer transactions ────────────────────────
+router.get("/admin/deleted-transactions", requireAdminAuth, requireMasterAdmin, async (_req, res) => {
+  const rows = await db
+    .select({
+      id: transactionsTable.id,
+      customerId: transactionsTable.customerId,
+      customerName: customersTable.fullName,
+      customerPhone: customersTable.phone,
+      currentPoints: customersTable.points,
+      stationId: transactionsTable.stationId,
+      stationName: stationsTable.name,
+      staffName: staffTable.fullName,
+      type: transactionsTable.type,
+      pointsEarned: transactionsTable.pointsEarned,
+      balanceAfter: transactionsTable.balanceAfter,
+      createdAt: transactionsTable.createdAt,
+      voidedAt: transactionsTable.voidedAt,
+      voidedBy: transactionsTable.voidedBy,
+    })
+    .from(transactionsTable)
+    .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
+    .leftJoin(stationsTable, eq(transactionsTable.stationId, stationsTable.id))
+    .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
+    .where(isNotNull(transactionsTable.voidedAt))
+    .orderBy(desc(transactionsTable.voidedAt))
+    .limit(500);
+
+  return res.json(rows);
+});
+
 // ── Master-only transaction void from customer history ───────────────────────
 // Keep the ledger entry for audit while reversing its current-balance impact.
 router.post("/admin/transactions/:id/void", requireAdminAuth, requireMasterAdmin, async (req, res): Promise<void> => {
