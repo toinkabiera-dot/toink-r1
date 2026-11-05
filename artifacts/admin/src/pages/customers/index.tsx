@@ -1056,17 +1056,11 @@ export default function Customers() {
                       <td className={tdClass}>
                         <button
                           type="button"
-                          onClick={isMobile ? () => openHistory(customer as AdminCustomerRow) : undefined}
-                          onDoubleClick={() => openHistory(customer as AdminCustomerRow)}
-                          onKeyDown={event => {
-                            if (event.key === "Enter" || event.key === " ") {
-                              event.preventDefault();
-                              openHistory(customer as AdminCustomerRow);
-                            }
-                          }}
+                          onClick={() => openHistory(customer as AdminCustomerRow)}
                           className="group flex items-center gap-2.5 text-left rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/60"
                           aria-label={`View transaction history for ${customer.fullName}`}
-                          title={isMobile ? "Tap to view customer history" : "Double-click to view customer history"}
+                          title="Click to view customer history"
+                          data-testid={`customer-history-${customer.id}`}
                         >
                           <div className="w-8 h-8 rounded-full neumorphic-inset flex items-center justify-center text-primary font-bold text-sm shrink-0">
                             {customer.fullName.charAt(0).toUpperCase()}
