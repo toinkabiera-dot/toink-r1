@@ -69,7 +69,10 @@ export function PinPad({ open, onOpenChange, onSuccess, title = "Enter Staff PIN
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-[400px] bg-background border-none neumorphic p-8">
+      <DialogContent
+        overlayClassName="pin-pad-dialog-overlay"
+        className="pin-pad-dialog-content sm:max-w-[400px] bg-background border-none neumorphic p-8"
+      >
         <DialogHeader>
           <DialogTitle className="text-center text-2xl font-bold text-foreground mb-4">
             {title}

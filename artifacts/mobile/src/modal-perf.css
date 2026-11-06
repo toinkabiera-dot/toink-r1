@@ -65,3 +65,9 @@
 .fixed.inset-0[class*="z-50"] {
   will-change: opacity;
 }
+
+/* The staff PIN keypad opens immediately; other dialogs keep their animation. */
+.pin-pad-dialog-overlay,
+.pin-pad-dialog-content {
+  animation: none !important;
+}
