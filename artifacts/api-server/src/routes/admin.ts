@@ -886,9 +886,10 @@ router.get("/admin/deleted-transactions", requireAdminAuth, requireMasterAdmin, 
   return res.json(rows);
 });
 
-// ── Master-only transaction void from customer history ───────────────────────
-// Keep the ledger entry for audit while reversing its current-balance impact.
-router.post("/admin/transactions/:id/void", requireAdminAuth, requireMasterAdmin, async (req, res): Promise<void> => {
+// ── Scoped transaction void from customer history ────────────────────────────
+// Subaccounts may void transactions at their assigned stations. Keep the ledger
+// entry for audit while reversing its current-balance impact.
+router.post("/admin/transactions/:id/void", requireAdminAuth, async (req, res): Promise<void> => {
   const transactionId = Number(req.params.id);
   if (!Number.isInteger(transactionId) || transactionId <= 0) {
     res.status(400).json({ error: "A valid transaction ID is required" });
@@ -912,6 +913,14 @@ router.post("/admin/transactions/:id/void", requireAdminAuth, requireMasterAdmin
         .limit(1);
 
       if (!transactionRow) return { kind: "not_found" as const };
+      const allowedStations = req.admin?.allowedStations ?? [];
+      if (
+        req.admin?.accountType !== "master" &&
+        allowedStations.length > 0 &&
+        !allowedStations.includes(transactionRow.stationId)
+      ) {
+        return { kind: "station_access_denied" as const };
+      }
       if (transactionRow.voidedAt) return { kind: "already_voided" as const };
 
       const [customer] = await tx
@@ -976,6 +985,10 @@ router.post("/admin/transactions/:id/void", requireAdminAuth, requireMasterAdmin
 
     if (result.kind === "not_found") {
       res.status(404).json({ error: "Transaction not found" });
+      return;
+    }
+    if (result.kind === "station_access_denied") {
+      res.status(403).json({ error: "Station access denied" });
       return;
     }
     if (result.kind === "already_voided") {

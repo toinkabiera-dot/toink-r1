@@ -1266,7 +1266,7 @@ export default function Customers() {
                 <table className="w-full min-w-[760px] text-left">
                   <thead className="sticky top-0 z-10 bg-background">
                     <tr className="border-b border-border/60">
-                      {["Activity", "Station", "Points", "Date & Time", "Staff", ...(isMaster ? ["Action"] : [])].map(label => (
+                      {["Activity", "Station", "Points", "Date & Time", "Staff", "Action"].map(label => (
                         <th
                           key={label}
                           className={`px-4 py-3 text-xs font-bold uppercase tracking-wider text-muted-foreground ${label === "Action" ? "text-right" : ""}`}
@@ -1326,11 +1326,11 @@ export default function Customers() {
                           <td className={`px-4 py-3 text-sm ${isVoided ? "text-muted-foreground" : "text-foreground"}`}>
                             {transaction.staffName || `Staff #${transaction.staffId}`}
                           </td>
-                          {isMaster && (
-                            <td className="px-4 py-3 text-right">
-                              {isVoided ? (
-                                <div className="flex flex-col items-end gap-1">
-                                  <span className="text-xs font-semibold text-muted-foreground">Deleted</span>
+                          <td className="px-4 py-3 text-right">
+                            {isVoided ? (
+                              <div className="flex flex-col items-end gap-1">
+                                <span className="text-xs font-semibold text-muted-foreground">Deleted</span>
+                                {isMaster && (
                                   <Button
                                     type="button"
                                     variant="ghost"
@@ -1352,31 +1352,31 @@ export default function Customers() {
                                       : <Undo2 className="mr-1 h-3.5 w-3.5" />}
                                     Restore
                                   </Button>
-                                </div>
-                              ) : (
-                                <Button
-                                  type="button"
-                                  variant="ghost"
-                                  size="sm"
-                                  disabled={voidTransactionMutation.isPending}
-                                  aria-label={`Delete ${isEarn ? "earned" : "redeemed"} transaction of ${points.toFixed(3)} points`}
-                                  onClick={() => setTransactionDeleteConfirmation({
-                                    id: transaction.id,
-                                    isEarn,
-                                    points,
-                                    customerName: activeCustomer.fullName,
-                                  })}
-                                  data-testid={`button-delete-transaction-${transaction.id}`}
-                                  className="text-destructive hover:bg-destructive/10 hover:text-destructive"
-                                >
-                                  {voidTransactionMutation.isPending
-                                    ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                                    : <Trash2 className="mr-1 h-3.5 w-3.5" />}
-                                  Delete
-                                </Button>
-                              )}
-                            </td>
-                          )}
+                                )}
+                              </div>
+                            ) : (
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                disabled={voidTransactionMutation.isPending}
+                                aria-label={`Delete ${isEarn ? "earned" : "redeemed"} transaction of ${points.toFixed(3)} points`}
+                                onClick={() => setTransactionDeleteConfirmation({
+                                  id: transaction.id,
+                                  isEarn,
+                                  points,
+                                  customerName: activeCustomer.fullName,
+                                })}
+                                data-testid={`button-delete-transaction-${transaction.id}`}
+                                className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                              >
+                                {voidTransactionMutation.isPending
+                                  ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                  : <Trash2 className="mr-1 h-3.5 w-3.5" />}
+                                Delete
+                              </Button>
+                            )}
+                          </td>
                         </tr>
                       );
                     })}

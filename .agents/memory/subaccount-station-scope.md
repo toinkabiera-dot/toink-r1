@@ -7,4 +7,8 @@ For R1 Loyalty subaccounts, an empty `allowedStations` list means access to all 
 
 **Why:** the user chose all stations as the default when no stations are assigned.
 
-**How to apply:** Keep server-side route filters and admin UI labels consistent with this rule. Do not treat an empty list as zero access.
+Subaccounts may void transactions within their station scope. Restoring voided transactions and permanently deleting transactions remain master-admin-only.
+
+**Why:** the user approved transaction voids for subaccounts while keeping restoration and permanent deletion restricted.
+
+**How to apply:** Keep server-side route checks and admin UI actions aligned with station scope. Do not treat an empty list as zero access.
