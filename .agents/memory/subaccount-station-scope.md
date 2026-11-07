@@ -11,8 +11,8 @@ Subaccounts may void transactions within their station scope. Restoring voided t
 
 **Why:** the user approved transaction voids for subaccounts while keeping restoration and permanent deletion restricted.
 
-Manual point additions are recorded as earn transactions. Master-admin additions show `Admin` as the staff name; subaccount additions show the subaccount's full name.
+Manual point additions are recorded as earn transactions. Master-admin additions show `Admin` as the staff name; subaccount additions show the subaccount's full name. Leave the Station cell blank for these additions in customer history.
 
 **Why:** the user requested these attribution and transaction-history behaviors.
 
-**How to apply:** Keep server-side route checks and admin UI actions aligned with station scope. Do not treat an empty list as zero access.
+**How to apply:** Keep server-side route checks and admin UI actions aligned with station scope. Do not treat an empty list as zero access, and identify manual additions by their null staff ID when rendering the station column.

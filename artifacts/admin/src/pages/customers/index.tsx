@@ -1348,7 +1348,9 @@ export default function Customers() {
                             </div>
                           </td>
                           <td className={`px-4 py-3 text-sm font-semibold ${isVoided ? "text-muted-foreground" : "text-foreground"}`}>
-                            {stationNamesById.get(transaction.stationId) ?? `Station #${transaction.stationId}`}
+                            {transaction.staffId === null
+                              ? ""
+                              : stationNamesById.get(transaction.stationId) ?? `Station #${transaction.stationId}`}
                           </td>
                           <td className={`px-4 py-3 font-mono text-sm font-black ${isVoided ? "text-muted-foreground line-through" : isEarn ? "text-emerald-600" : "text-amber-600"}`}>
                             {isEarn ? "+" : "−"}{points.toFixed(3)}
