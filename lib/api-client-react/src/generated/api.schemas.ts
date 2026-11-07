@@ -136,6 +136,7 @@ export interface CustomerNameEdit {
 
 export interface AdminPointsAdjust {
   delta: number;
+  stationId?: number;
 }
 
 export interface AnalyticsSummary {
@@ -218,7 +219,8 @@ export interface Transaction {
   customerPhone?: string | null;
   /** @nullable */
   customerQrCode?: string | null;
-  staffId: number;
+  /** @nullable */
+  staffId: number | null;
   /** @nullable */
   staffName?: string | null;
   type: TransactionType;
@@ -254,7 +256,8 @@ export interface AdminTransactionRow {
   customerName: string | null;
   /** @nullable */
   customerPhone: string | null;
-  staffId: number;
+  /** @nullable */
+  staffId: number | null;
   /** @nullable */
   staffName: string | null;
   type: AdminTransactionRowType;

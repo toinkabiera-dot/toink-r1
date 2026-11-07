@@ -1529,6 +1529,8 @@ components:
       properties:
         delta:
           type: number
+        stationId:
+          type: integer
 
     AnalyticsSummary:
       type: object
@@ -1652,7 +1654,7 @@ components:
         customerQrCode:
           type: ["string", "null"]
         staffId:
-          type: integer
+          type: ["integer", "null"]
         staffName:
           type: ["string", "null"]
         type:
@@ -1692,7 +1694,7 @@ components:
         customerPhone:
           type: ["string", "null"]
         staffId:
-          type: integer
+          type: ["integer", "null"]
         staffName:
           type: ["string", "null"]
         type:

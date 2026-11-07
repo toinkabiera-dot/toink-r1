@@ -326,6 +326,7 @@ export default function Customers() {
   // Modal state
   const [modalMode, setModalMode] = useState<ModalMode>(null);
   const [activeCustomer, setActiveCustomer] = useState<AdminCustomerRow | null>(null);
+  const [returnToHistoryAfterAdd, setReturnToHistoryAfterAdd] = useState(false);
   const [transactionDeleteConfirmation, setTransactionDeleteConfirmation] = useState<{
     id: number;
     isEarn: boolean;
@@ -478,10 +479,11 @@ export default function Customers() {
     setFormError("");
     setModalMode("edit");
   };
-  const openAdd = (c: AdminCustomerRow) => {
+  const openAdd = (c: AdminCustomerRow, returnToHistory = false) => {
     setActiveCustomer(c);
     setPointsAmount("");
     setFormError("");
+    setReturnToHistoryAfterAdd(returnToHistory);
     setModalMode("add");
   };
   const openMinus = (c: AdminCustomerRow) => {
@@ -499,6 +501,17 @@ export default function Customers() {
     setModalMode(null);
     setActiveCustomer(null);
     setFormError("");
+    setReturnToHistoryAfterAdd(false);
+  };
+
+  const closeAddModal = () => {
+    if (returnToHistoryAfterAdd && activeCustomer) {
+      setModalMode("history");
+      setFormError("");
+      setReturnToHistoryAfterAdd(false);
+      return;
+    }
+    closeModal();
   };
 
   // Submit handlers
@@ -534,12 +547,29 @@ export default function Customers() {
       return;
     }
     try {
-      await adjustMutation.mutateAsync({
+      const updatedCustomer = await adjustMutation.mutateAsync({
         id: activeCustomer.id,
-        data: { delta: sign * n },
+        data: {
+          delta: sign * n,
+          ...(sign > 0 ? { stationId: selectedStationId ?? activeCustomer.stationId } : {}),
+        },
       });
       invalidate();
-      closeModal();
+      if (sign > 0 && returnToHistoryAfterAdd) {
+        setActiveCustomer((current) =>
+          current?.id === updatedCustomer.id
+            ? { ...current, points: updatedCustomer.points }
+            : current,
+        );
+        queryClient.invalidateQueries({
+          queryKey: getGetAdminCustomerTransactionsQueryKey(updatedCustomer.id),
+        });
+        setPointsAmount("");
+        setModalMode("history");
+        setReturnToHistoryAfterAdd(false);
+      } else {
+        closeModal();
+      }
     } catch {
       setFormError("Failed to adjust points.");
     }
@@ -1238,9 +1268,19 @@ export default function Customers() {
                 <p className="text-sm font-bold text-foreground">Transaction History</p>
                 <p className="text-xs text-muted-foreground">Newest activity appears first</p>
               </div>
-              <Badge variant="outline" className="shrink-0 border-primary/30 bg-primary/5 px-3 py-1 font-bold text-primary">
-                {Number(activeCustomer.points).toFixed(3)} pts current
-              </Badge>
+              <div className="flex shrink-0 items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  onClick={() => openAdd(activeCustomer, true)}
+                  className="h-9 rounded-xl bg-primary px-3 text-xs font-bold text-primary-foreground"
+                >
+                  Add Points
+                </Button>
+                <Badge variant="outline" className="border-primary/30 bg-primary/5 px-3 py-1 font-bold text-primary">
+                  {Number(activeCustomer.points).toFixed(3)} pts current
+                </Badge>
+              </div>
             </div>
 
             <div className="min-h-0 flex-1 overflow-auto rounded-2xl border border-border/50">
@@ -1474,7 +1514,7 @@ export default function Customers() {
       </Modal>
 
       {/* ── Add Points Modal ─────────────────────────────────────────────── */}
-      <Modal open={modalMode === "add"} onClose={closeModal} title="Add Points">
+      <Modal open={modalMode === "add"} onClose={closeAddModal} title="Add Points">
         {activeCustomer && (
           <div className="space-y-4">
             <div className="neumorphic-inset rounded-2xl px-4 py-3 text-sm text-muted-foreground">
@@ -1501,7 +1541,7 @@ export default function Customers() {
             )}
             {formError && <p className="text-sm text-destructive font-medium">{formError}</p>}
             <div className="flex gap-3 pt-2">
-              <Button variant="outline" onClick={closeModal} className="flex-1 h-11 rounded-2xl">Cancel</Button>
+              <Button variant="outline" onClick={closeAddModal} className="flex-1 h-11 rounded-2xl">Cancel</Button>
               <Button
                 onClick={() => handleAdjust(1)}
                 disabled={isBusy}

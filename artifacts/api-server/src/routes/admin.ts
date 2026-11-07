@@ -524,7 +524,7 @@ router.get("/admin/dashboard", requireAdminAuth, async (_req, res) => {
       createdAt: transactionsTable.createdAt,
       voidedAt: transactionsTable.voidedAt,
       voidedBy: transactionsTable.voidedBy,
-      staffName: staffTable.fullName,
+      staffName: sql<string | null>`coalesce(${transactionsTable.staffName}, ${staffTable.fullName})`,
       customerName: customersTable.fullName,
       customerPhone: customersTable.phone,
     })
@@ -804,7 +804,7 @@ router.get("/admin/transactions", requireAdminAuth, async (req, res) => {
       pointsEarned: transactionsTable.pointsEarned,
       balanceAfter: transactionsTable.balanceAfter,
       createdAt: transactionsTable.createdAt,
-      staffName: staffTable.fullName,
+      staffName: sql<string | null>`coalesce(${transactionsTable.staffName}, ${staffTable.fullName})`,
       customerName: customersTable.fullName,
       customerPhone: customersTable.phone,
       currentPoints: customersTable.points,
@@ -846,7 +846,7 @@ router.get("/admin/customers/:customerId/transactions", requireAdminAuth, async 
       balanceAfter: transactionsTable.balanceAfter,
       createdAt: transactionsTable.createdAt,
       voidedAt: transactionsTable.voidedAt,
-      staffName: staffTable.fullName,
+      staffName: sql<string | null>`coalesce(${transactionsTable.staffName}, ${staffTable.fullName})`,
     })
     .from(transactionsTable)
     .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
@@ -1298,47 +1298,97 @@ router.get("/admin/stations/summary", async (_req, res) => {
   return res.json(summaries);
 });
 
-router.post("/admin/customers/:id/points", requireAdminAuth, requireMasterAdmin, async (req, res) => {
+router.post("/admin/customers/:id/points", requireAdminAuth, async (req, res) => {
   const rawId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const id = parseInt(rawId, 10);
   if (isNaN(id)) return res.status(400).json({ error: "Invalid id" });
 
-  const { delta } = req.body as { delta?: number };
-  if (typeof delta !== "number" || isNaN(delta)) {
+  const { delta, stationId: requestedStationId } = req.body as { delta?: number; stationId?: number };
+  if (typeof delta !== "number" || !Number.isFinite(delta) || delta === 0) {
     return res.status(400).json({ error: "delta must be a number" });
   }
-
-  const rows = await db
-    .select()
-    .from(customersTable)
-    .where(eq(customersTable.id, id))
-    .limit(1);
-  if (!rows[0]) return res.status(404).json({ error: "Customer not found" });
-
-  const newPoints = rows[0].points + delta;
-  const [updated] = await db
-    .update(customersTable)
-    .set({ points: newPoints, lastUpdatedDate: new Date() })
-    .where(eq(customersTable.id, id))
-    .returning();
-
-  let actorUsername = "master";
-  let actorId: number | null = null;
-  const auth = req.headers.authorization;
-  if (auth?.startsWith("Bearer ")) {
-    const payload = verifyAdminToken(auth.slice(7));
-    if (payload) { actorUsername = payload.username; actorId = payload.adminId; }
+  if (delta < 0 && req.admin?.accountType !== "master") {
+    return res.status(403).json({ error: "Master admin access required to deduct points" });
   }
-  await db.insert(auditLogTable).values({
-    accountId: actorId,
-    accountUsername: actorUsername,
-    action: "adjust_customer_points",
-    entityType: "customer",
-    entityIds: JSON.stringify([id]),
-    details: JSON.stringify({ stationId: rows[0].stationId, delta }),
+  if (requestedStationId !== undefined && (!Number.isInteger(requestedStationId) || requestedStationId <= 0)) {
+    return res.status(400).json({ error: "Invalid station ID" });
+  }
+
+  const account = req.admin!;
+  const actorName = account.accountType === "master"
+    ? "Admin"
+    : (account.fullName.trim() || account.username);
+  const allowedStations = account.allowedStations ?? [];
+  const result = await db.transaction(async (tx) => {
+    const [customer] = await tx
+      .select()
+      .from(customersTable)
+      .where(eq(customersTable.id, id))
+      .limit(1)
+      .for("update");
+    if (!customer) return { kind: "not_found" as const };
+
+    const transactionStationId = requestedStationId ?? customer.stationId;
+    if (
+      account.accountType !== "master" &&
+      allowedStations.length > 0 &&
+      !allowedStations.includes(transactionStationId)
+    ) {
+      return { kind: "station_access_denied" as const };
+    }
+
+    const [updated] = await tx
+      .update(customersTable)
+      .set({ points: sql`${customersTable.points} + ${delta}`, lastUpdatedDate: new Date() })
+      .where(eq(customersTable.id, id))
+      .returning();
+    if (!updated) throw new Error("Customer point balance could not be updated");
+
+    let transactionId: number | null = null;
+    if (delta > 0) {
+      const [createdTransaction] = await tx
+        .insert(transactionsTable)
+        .values({
+          stationId: transactionStationId,
+          customerId: id,
+          staffId: null,
+          staffName: actorName,
+          type: "earn",
+          fuelType: null,
+          amount: null,
+          pointsEarned: delta,
+          staffMessage: "Manual points addition",
+          balanceAfter: updated.points,
+          source: "admin_adjustment",
+        })
+        .returning({ id: transactionsTable.id });
+      transactionId = createdTransaction.id;
+    }
+
+    await tx.insert(auditLogTable).values({
+      accountId: account.adminId,
+      accountUsername: account.username,
+      action: "adjust_customer_points",
+      entityType: delta > 0 ? "transaction" : "customer",
+      entityIds: JSON.stringify([transactionId ?? id]),
+      details: JSON.stringify({
+        stationId: transactionStationId,
+        delta,
+        actorName,
+        transactionId,
+      }),
+    });
+
+    return { kind: "updated" as const, updated };
   });
 
-  return res.json(updated);
+  if (result.kind === "not_found") {
+    return res.status(404).json({ error: "Customer not found" });
+  }
+  if (result.kind === "station_access_denied") {
+    return res.status(403).json({ error: "Station access denied" });
+  }
+  return res.json(result.updated);
 });
 
 router.get("/admin/minus-points", requireAdminAuth, requireMasterAdmin, async (_req, res) => {
@@ -1788,6 +1838,7 @@ router.post("/admin/customers/batch-delete", async (req, res) => {
           originalTransactionId: transaction.id,
           stationId: transaction.stationId,
           staffId: transaction.staffId,
+          staffName: transaction.staffName,
           type: transaction.type,
           fuelType: transaction.fuelType,
           amount: transaction.amount,

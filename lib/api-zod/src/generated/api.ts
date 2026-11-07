@@ -427,7 +427,7 @@ export const EarnPointsResponse = zod.object({
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
   "customerQrCode": zod.string().nullish(),
-  "staffId": zod.number(),
+  "staffId": zod.number().nullable(),
   "staffName": zod.string().nullish(),
   "type": zod.enum(['earn', 'redeem']),
   "fuelType": zod.string().nullish(),
@@ -467,7 +467,7 @@ export const RedeemPointsResponse = zod.object({
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
   "customerQrCode": zod.string().nullish(),
-  "staffId": zod.number(),
+  "staffId": zod.number().nullable(),
   "staffName": zod.string().nullish(),
   "type": zod.enum(['earn', 'redeem']),
   "fuelType": zod.string().nullish(),
@@ -580,7 +580,7 @@ export const GetCustomerTransactionsResponseItem = zod.object({
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
   "customerQrCode": zod.string().nullish(),
-  "staffId": zod.number(),
+  "staffId": zod.number().nullable(),
   "staffName": zod.string().nullish(),
   "type": zod.enum(['earn', 'redeem']),
   "fuelType": zod.string().nullish(),
@@ -610,7 +610,7 @@ export const GetAdminCustomerTransactionsResponseItem = zod.object({
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
   "customerQrCode": zod.string().nullish(),
-  "staffId": zod.number(),
+  "staffId": zod.number().nullable(),
   "staffName": zod.string().nullish(),
   "type": zod.enum(['earn', 'redeem']),
   "fuelType": zod.string().nullish(),
@@ -682,7 +682,7 @@ export const ListAdminTransactionsResponseItem = zod.object({
   "stationName": zod.string().nullable(),
   "customerName": zod.string().nullable(),
   "customerPhone": zod.string().nullable(),
-  "staffId": zod.number(),
+  "staffId": zod.number().nullable(),
   "staffName": zod.string().nullable(),
   "type": zod.enum(['earn', 'redeem']),
   "fuelType": zod.string().nullish(),
@@ -749,7 +749,7 @@ export const GetStationTransactionsResponseItem = zod.object({
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
   "customerQrCode": zod.string().nullish(),
-  "staffId": zod.number(),
+  "staffId": zod.number().nullable(),
   "staffName": zod.string().nullish(),
   "type": zod.enum(['earn', 'redeem']),
   "fuelType": zod.string().nullish(),
@@ -804,7 +804,7 @@ export const GetAdminDashboardResponse = zod.object({
   "customerName": zod.string().nullish(),
   "customerPhone": zod.string().nullish(),
   "customerQrCode": zod.string().nullish(),
-  "staffId": zod.number(),
+  "staffId": zod.number().nullable(),
   "staffName": zod.string().nullish(),
   "type": zod.enum(['earn', 'redeem']),
   "fuelType": zod.string().nullish(),
@@ -911,7 +911,8 @@ export const AdminAdjustPointsParams = zod.object({
 })
 
 export const AdminAdjustPointsBody = zod.object({
-  "delta": zod.number()
+  "delta": zod.number(),
+  "stationId": zod.number().optional()
 })
 
 export const AdminAdjustPointsResponse = zod.object({

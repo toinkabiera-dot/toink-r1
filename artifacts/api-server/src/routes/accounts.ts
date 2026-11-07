@@ -339,6 +339,7 @@ router.post(
               customerId: customer.id,
               stationId: transaction.stationId,
               staffId: transaction.staffId,
+              staffName: transaction.staffName,
               type: transaction.type,
               fuelType: transaction.fuelType,
               amount: transaction.amount,
