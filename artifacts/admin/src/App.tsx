@@ -26,7 +26,7 @@ setAuthTokenGetter(() => getAdminToken());
 
 /**
  * Global 401 handler — fires when any query or mutation receives an
- * Unauthorized response (expired / revoked token).  Clears the stored
+ * Unauthorized response (invalid / revoked token).  Clears the stored
  * token and sends the admin to /login so they see a clean login screen
  * instead of broken error states.  This is the ONLY automatic logout
  * path; all other navigations require the admin to tap "Sign Out".

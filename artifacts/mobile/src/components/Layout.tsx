@@ -52,6 +52,22 @@ export function Layout({ children }: { children: React.ReactNode }) {
     return () => { cancelled = true; };
   }, []); // Run once on mount
 
+  // Keep the 60-minute access JWT fresh while the app stays open. Failed
+  // refreshes caused by offline connectivity leave the saved session intact.
+  useEffect(() => {
+    const refreshWhenOnline = () => {
+      if (navigator.onLine && getStationSession()?.refreshToken) {
+        void tryRefreshSession();
+      }
+    };
+    const interval = window.setInterval(refreshWhenOnline, 45 * 60 * 1000);
+    window.addEventListener("online", refreshWhenOnline);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("online", refreshWhenOnline);
+    };
+  }, []);
+
   // After init, keep routing consistent when the user navigates
   useEffect(() => {
     if (initializing) return;

@@ -14,6 +14,8 @@ import {
 } from "@workspace/db";
 import { StationLoginBody, AdminLoginBody, VerifyPinBody } from "@workspace/api-zod";
 import { signStationToken, signAdminToken } from "../lib/jwt";
+import { createAdminSession, revokeAdminSession } from "../lib/admin-session";
+import { requireAdminAuth } from "../middleware/adminAuth";
 import { sendPushNotification } from "../lib/fcm";
 import { getFirebaseAuth } from "../lib/firebase-admin";
 
@@ -31,8 +33,6 @@ function generateRefreshToken(): string {
 async function createSession(stationId: number, deviceId: string): Promise<string> {
   const rawToken = generateRefreshToken();
   const tokenHash = hashToken(rawToken);
-  const expiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000); // 1 year
-
   // Delete any previous session for this station+device (rotate)
   await db
     .delete(stationSessionsTable)
@@ -47,7 +47,7 @@ async function createSession(stationId: number, deviceId: string): Promise<strin
     stationId,
     deviceId,
     refreshTokenHash: tokenHash,
-    expiresAt,
+    expiresAt: null,
     lastUsedAt: new Date(),
     isRevoked: false,
   });
@@ -208,7 +208,7 @@ router.post("/auth/station-refresh", async (req, res) => {
 
   const session = sessions[0];
 
-  if (!session || session.isRevoked || session.expiresAt < new Date()) {
+  if (!session || session.isRevoked) {
     return res.status(401).json({ error: "Session expired or revoked. Please log in again." });
   }
 
@@ -223,16 +223,15 @@ router.post("/auth/station-refresh", async (req, res) => {
     return res.status(401).json({ error: "Station not found" });
   }
 
-  // Rotate: replace the refresh token with a fresh one (extends 1 year from now)
+  // Rotate the refresh token without an inactivity expiry.
   const newRawToken = generateRefreshToken();
   const newHash = hashToken(newRawToken);
-  const newExpiresAt = new Date(Date.now() + 365 * 24 * 60 * 60 * 1000);
 
   await db
     .update(stationSessionsTable)
     .set({
       refreshTokenHash: newHash,
-      expiresAt: newExpiresAt,
+      expiresAt: null,
       lastUsedAt: new Date(),
       deviceId: deviceId ?? session.deviceId,
     })
@@ -303,8 +302,10 @@ router.post("/auth/admin-login", async (req, res) => {
   try { permissions = JSON.parse(account.permissionsJson); } catch {}
 
   const isMaster = account.accountType === "master";
+  const sessionId = await createAdminSession(account.id);
   const token = signAdminToken({
     adminId: account.id,
+    sessionId,
     username: account.username,
     accountType: isMaster ? "master" : "sub",
     fullName: account.fullName,
@@ -320,6 +321,13 @@ router.post("/auth/admin-login", async (req, res) => {
     allowedStations: isMaster ? [] : allowedStations,
     permissions: isMaster ? {} : permissions,
   });
+});
+
+router.post("/auth/admin-logout", requireAdminAuth, async (req, res) => {
+  if (req.admin?.sessionId !== undefined) {
+    await revokeAdminSession(req.admin.sessionId);
+  }
+  res.json({ loggedOut: true });
 });
 
 // ── Verify staff PIN ──────────────────────────────────────────────────────

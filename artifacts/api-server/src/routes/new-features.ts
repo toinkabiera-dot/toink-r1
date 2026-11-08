@@ -17,6 +17,7 @@ import { logger } from "../lib/logger";
 import bcrypt from "bcryptjs";
 import { verifyMasterPassword } from "../lib/seed-admin";
 import { signAdminToken } from "../lib/jwt";
+import { createAdminSession } from "../lib/admin-session";
 
 const router = Router();
 
@@ -220,25 +221,18 @@ router.get("/admin/devices", async (req, res) => {
     : await query;
 
   // Enrich each device with refresh-token session status
-  const now = new Date();
   const activeSessions = await db
     .select({
       stationId: stationSessionsTable.stationId,
       deviceId: stationSessionsTable.deviceId,
       lastUsedAt: stationSessionsTable.lastUsedAt,
-      expiresAt: stationSessionsTable.expiresAt,
     })
     .from(stationSessionsTable)
     .where(eq(stationSessionsTable.isRevoked, false));
 
-  const sessionMap = new Map<string, { lastUsedAt: Date; expiresAt: Date }>();
+  const sessionMap = new Map<string, { lastUsedAt: Date }>();
   for (const s of activeSessions) {
-    if (s.expiresAt > now) {
-      sessionMap.set(`${s.stationId}:${s.deviceId}`, {
-        lastUsedAt: s.lastUsedAt,
-        expiresAt: s.expiresAt,
-      });
-    }
+    sessionMap.set(`${s.stationId}:${s.deviceId}`, { lastUsedAt: s.lastUsedAt });
   }
 
   const enriched = rows.map((d) => {
@@ -434,8 +428,10 @@ router.post("/auth/subaccount-login", async (req, res) => {
   try { permissions = JSON.parse(account.permissionsJson || "{}"); } catch {}
 
   const isMaster = account.accountType === "master";
+  const sessionId = await createAdminSession(account.id);
   const token = signAdminToken({
     adminId: account.id,
+    sessionId,
     username: account.username,
     accountType: isMaster ? "master" : "sub",
     fullName: account.fullName,

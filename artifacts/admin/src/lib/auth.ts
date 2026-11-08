@@ -61,9 +61,19 @@ export function useAuth() {
   }, []);
 
   const logout = () => {
+    const token = getAdminToken();
     removeAdminToken();
     setTokenState(null);
     setLocation("/login");
+    if (token) {
+      void fetch("/api/auth/admin-logout", {
+        method: "POST",
+        keepalive: true,
+        headers: { Authorization: `Bearer ${token}` },
+      }).catch(() => {
+        // Offline logout still clears this device's local session.
+      });
+    }
   };
 
   return {

@@ -18,7 +18,8 @@ export function signStationToken(stationId: number, stationName: string): string
 
 /**
  * Verify a station JWT and return its payload.
- * Returns null if the token is missing, tampered, or expired.
+ * Returns null if the token is missing or tampered. Admin inactivity is not
+ * an expiry condition; new sessions are checked for server-side revocation.
  */
 export function verifyStationToken(token: string): StationTokenPayload | null {
   try {
@@ -34,6 +35,7 @@ export function verifyStationToken(token: string): StationTokenPayload | null {
 
 export interface AdminTokenPayload {
   adminId: number;
+  sessionId?: number;
   username: string;
   accountType: "master" | "sub";
   fullName: string;
@@ -41,9 +43,9 @@ export interface AdminTokenPayload {
   permissions: Record<string, boolean>;
 }
 
-/** Issue a signed JWT for an admin account. Expires in 30 days. */
+/** Issue a signed JWT for an admin account; its server-side session controls revocation. */
 export function signAdminToken(payload: AdminTokenPayload): string {
-  return jwt.sign(payload, SECRET!, { expiresIn: "30d" });
+  return jwt.sign(payload, SECRET!);
 }
 
 /**
@@ -52,10 +54,13 @@ export function signAdminToken(payload: AdminTokenPayload): string {
  */
 export function verifyAdminToken(token: string): AdminTokenPayload | null {
   try {
-    const p = jwt.verify(token, SECRET!) as jwt.JwtPayload & AdminTokenPayload;
+    // Legacy admin tokens had a 30-day exp claim. Ignore that claim so existing
+    // devices remain signed in; new tokens are revocable through admin_sessions.
+    const p = jwt.verify(token, SECRET!, { ignoreExpiration: true }) as jwt.JwtPayload & AdminTokenPayload;
     if (typeof p.adminId !== "number" || !p.username) return null;
     return {
       adminId: p.adminId,
+      ...(typeof p.sessionId === "number" ? { sessionId: p.sessionId } : {}),
       username: p.username,
       accountType: p.accountType === "master" ? "master" : "sub",
       fullName: p.fullName ?? "",

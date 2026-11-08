@@ -6,7 +6,7 @@ export interface StationSession {
   stationName: string;
   /** Short-lived access JWT (60 min). Used as Bearer token on API calls. */
   token: string;
-  /** Long-lived opaque refresh token (1 year, auto-renewed). Stored in localStorage. */
+  /** Rotating refresh token without an inactivity expiry. Stored in localStorage. */
   refreshToken?: string;
   deviceId?: string;
 }
@@ -40,7 +40,17 @@ export const clearStationSession = () => {
 // a fresh access JWT. If the session was force-loggedout, the server returns 401
 // and we clear the session so the user lands on the login screen.
 
-export async function tryRefreshSession(): Promise<boolean> {
+let refreshInFlight: Promise<boolean> | null = null;
+
+export function tryRefreshSession(): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = refreshSessionOnce().finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
+}
+
+async function refreshSessionOnce(): Promise<boolean> {
   const session = getStationSession();
   if (!session?.refreshToken) return false;
 
