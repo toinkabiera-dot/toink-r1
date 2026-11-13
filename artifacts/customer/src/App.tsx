@@ -19,6 +19,19 @@ interface Customer {
   station_name: string | null;
 }
 
+function maskPhoneNumber(phone: string): string {
+  let digits = phone.replace(/\D/g, '');
+  if (digits.startsWith('63') && digits.length === 12) {
+    digits = `0${digits.slice(2)}`;
+  } else if (digits.startsWith('9') && digits.length === 10) {
+    digits = `0${digits}`;
+  }
+  if (digits.length === 11 && digits.startsWith('09')) {
+    return `09xx xxx ${digits.slice(-4)}`;
+  }
+  return digits.length > 4 ? `•••• ${digits.slice(-4)}` : '••••';
+}
+
 interface Reward {
   id: number;
   name: string;
@@ -71,9 +84,9 @@ function roundedRect(
   ctx.closePath();
 }
 
-async function downloadQR(qrValue: string, name: string) {
+async function downloadQR(qrValue: string, name: string, phone: string) {
   // ── Canvas setup ──────────────────────────────────────────────────────────
-  const W = 960, H = 1040;
+  const W = 960, H = 1080;
   const STRIP_W = 180;
 
   const canvas = document.createElement('canvas');
@@ -160,11 +173,14 @@ async function downloadQR(qrValue: string, name: string) {
   ctx.fillStyle = '#000000';
   ctx.font = 'bold 30px monospace';
   ctx.fillText(qrValue, W / 2, 900);
+  ctx.fillStyle = '#555555';
+  ctx.font = '24px sans-serif';
+  ctx.fillText(`PHONE  ${maskPhoneNumber(phone)}`, W / 2, 936);
 
   // ── Bottom pill — customer name ───────────────────────────────────────────
   const PILL_W = 520, PILL_H = 82, PILL_R = 41;
   const pillX = (W - PILL_W) / 2;
-  const pillY = 936;
+  const pillY = 972;
 
   ctx.fillStyle = '#000000';
   roundedRect(ctx, pillX, pillY, PILL_W, PILL_H, PILL_R);
@@ -195,7 +211,7 @@ async function downloadQR(qrValue: string, name: string) {
 // ── Download as Image (used by HomeTab profile card) ───────────────────────
 // Pure canvas render — avoids html2canvas CORS / taint issues inside Replit proxy.
 
-async function downloadAsImage(name: string, qrCode: string, stationName: string | null) {
+async function downloadAsImage(name: string, qrCode: string, phone: string, stationName: string | null) {
   const W = 600, H = 820;
   const BG     = '#E0E5EC';
   const DARK_S = '#B8C6D6';
@@ -321,9 +337,12 @@ async function downloadAsImage(name: string, qrCode: string, stationName: string
   ctx.fillStyle = MUTED;
   ctx.font = 'bold 14px monospace';
   ctx.fillText(qrCode, W / 2, QY + QBOX + 43);
+  ctx.fillStyle = MUTED;
+  ctx.font = '12px sans-serif';
+  ctx.fillText(`PHONE  ${maskPhoneNumber(phone)}`, W / 2, QY + QBOX + 64);
 
   // ── Footer branding ────────────────────────────────────────────────────────
-  const FY = QY + QBOX + 64;
+  const FY = QY + QBOX + 84;
 
   // Primary accent pill
   const PW = 220, PH = 38;
@@ -453,7 +472,7 @@ function HomeTab() {
               className="w-full neumorphic px-5 py-4 text-left flex flex-col gap-0.5 hover:scale-[1.01] transition-transform active:scale-[0.99]"
             >
               <span className="font-bold text-foreground">{c.full_name}</span>
-              <span className="text-sm text-muted-foreground">{c.phone} · {c.station_name}</span>
+              <span className="text-sm text-muted-foreground">{maskPhoneNumber(c.phone)} · {c.station_name}</span>
             </button>
           ))}
         </div>
@@ -476,6 +495,7 @@ function HomeTab() {
           <p className="text-sm font-semibold text-muted-foreground text-center tracking-wide">
             📍 {selected.station_name ?? 'R1 Station'}
           </p>
+          <p className="text-sm text-muted-foreground">{maskPhoneNumber(selected.phone)}</p>
 
           {/* QR code */}
           <div className="neumorphic-inset p-4 rounded-2xl">
@@ -498,7 +518,7 @@ function HomeTab() {
           {/* Download button */}
           <button
             ref={dlBtnRef}
-            onClick={() => downloadAsImage(selected.full_name, selected.qr_code, selected.station_name)}
+            onClick={() => downloadAsImage(selected.full_name, selected.qr_code, selected.phone, selected.station_name)}
             className="w-full h-12 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
           >
             ⬇ Download as Image
@@ -828,7 +848,7 @@ function RegisterTab() {
   const [stations, setStations] = useState<Station[]>([]);
   const [form, setForm] = useState({ fullName: '', phone: '', stationId: '' });
   const [loading, setLoading] = useState(false);
-  const [success, setSuccess] = useState<{ full_name: string; qr_code: string; points: number } | null>(null);
+  const [success, setSuccess] = useState<{ full_name: string; phone: string; qr_code: string; points: number } | null>(null);
   const [error, setError] = useState('');
   const BASE = '';
 
@@ -859,7 +879,7 @@ function RegisterTab() {
       });
       const data = await r.json();
       if (!r.ok) { setError(data.error ?? 'Registration failed.'); return; }
-      setSuccess({ full_name: data.full_name, qr_code: data.qr_code, points: data.points });
+      setSuccess({ full_name: data.full_name, phone: data.phone, qr_code: data.qr_code, points: data.points });
     } catch { setError('Network error. Please try again.'); }
     finally { setLoading(false); }
   }
@@ -887,9 +907,10 @@ function RegisterTab() {
           <div className="text-center">
           <p className="text-sm text-muted-foreground">Your Card ID</p>
             <p className="text-xs font-mono text-foreground mt-1">{success.qr_code}</p>
+            <p className="text-sm text-muted-foreground mt-2">Phone: {maskPhoneNumber(success.phone)}</p>
           </div>
           <button
-            onClick={() => { downloadQR(success.qr_code, success.full_name); }}
+            onClick={() => { downloadQR(success.qr_code, success.full_name, success.phone); }}
             className="w-full h-12 rounded-full bg-primary text-white font-bold primary-glow"
           >
             ⬇ Download QR Code
