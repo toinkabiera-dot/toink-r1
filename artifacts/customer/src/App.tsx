@@ -73,7 +73,7 @@ function roundedRect(
 
 async function downloadQR(qrValue: string, name: string) {
   // ── Canvas setup ──────────────────────────────────────────────────────────
-  const W = 960, H = 960;
+  const W = 960, H = 1040;
   const STRIP_W = 180;
 
   const canvas = document.createElement('canvas');
@@ -151,10 +151,20 @@ async function downloadQR(qrValue: string, name: string) {
   const qrY = QR_FRAME_Y + (QR_CONTAINER - QR_SIZE) / 2;
   ctx.drawImage(qrCanvas, qrX, qrY, QR_SIZE, QR_SIZE);
 
+  // ── Card ID below the QR code ──────────────────────────────────────────────
+  ctx.fillStyle = '#555555';
+  ctx.font = 'bold 24px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('CARD ID', W / 2, 862);
+  ctx.fillStyle = '#000000';
+  ctx.font = 'bold 30px monospace';
+  ctx.fillText(qrValue, W / 2, 900);
+
   // ── Bottom pill — customer name ───────────────────────────────────────────
   const PILL_W = 520, PILL_H = 82, PILL_R = 41;
   const pillX = (W - PILL_W) / 2;
-  const pillY = QR_FRAME_Y + QR_CONTAINER + 28; // ~848
+  const pillY = 936;
 
   ctx.fillStyle = '#000000';
   roundedRect(ctx, pillX, pillY, PILL_W, PILL_H, PILL_R);
@@ -302,8 +312,18 @@ async function downloadAsImage(name: string, qrCode: string, stationName: string
   });
   ctx.drawImage(qrCanvas, QX + QPAD, QY + QPAD, QR, QR);
 
+  // The QR payload is also the customer's card ID.
+  ctx.fillStyle = INK;
+  ctx.font = 'bold 12px sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('CARD ID', W / 2, QY + QBOX + 22);
+  ctx.fillStyle = MUTED;
+  ctx.font = 'bold 14px monospace';
+  ctx.fillText(qrCode, W / 2, QY + QBOX + 43);
+
   // ── Footer branding ────────────────────────────────────────────────────────
-  const FY = QY + QBOX + 36;
+  const FY = QY + QBOX + 64;
 
   // Primary accent pill
   const PW = 220, PH = 38;
@@ -865,7 +885,7 @@ function RegisterTab() {
             />
           </div>
           <div className="text-center">
-            <p className="text-sm text-muted-foreground">Your QR Code</p>
+          <p className="text-sm text-muted-foreground">Your Card ID</p>
             <p className="text-xs font-mono text-foreground mt-1">{success.qr_code}</p>
           </div>
           <button
