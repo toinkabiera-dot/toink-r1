@@ -50,3 +50,31 @@ mtime_ms = 1793881068723
 storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:951325e9-e98c-4b79-8ad7-0705c30515ab/8211653a-ceb8-48a1-bc2a-56ef788dc61e/ecd22cc2-62b2-4361-bb93-11fef1b037c9"
 storage_version_token = "1793881339748257"
 content_type = "image/png"
+
+[[outputs]]
+id = "pBczyQcnHF5V1IJRSrBLk"
+uri = "file://generated-artifacts/customer-qr-previews/search-profile-download.png"
+type = "image"
+title = "Search profile QR download"
+description = "Demo preview of the card image downloaded from a customer found through Search. Uses a demo name and card ID."
+logical_id = "a179edd6-bcbc-4ca4-9075-e440d555e702"
+content_hash = "sha256:5824cb8a67de8720fc47f5904f02557562a75f11168200aabace2d460c18f7ab"
+size = 102997
+mtime_ms = 1794546715493
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:951325e9-e98c-4b79-8ad7-0705c30515ab/a179edd6-bcbc-4ca4-9075-e440d555e702/e1b06ff6-8575-44da-9e3b-ed9040fc5d37"
+storage_version_token = "1794546753205627"
+content_type = "image/png"
+
+[[outputs]]
+id = "jiuCLdTPF_bNNCpCwVjCv"
+uri = "file://generated-artifacts/customer-qr-previews/register-download.png"
+type = "image"
+title = "Registration QR download"
+description = "Demo preview of the QR image downloaded after Register. Uses a demo name and card ID."
+logical_id = "d9e23a8a-cd63-4f43-a97c-249f763d1a60"
+content_hash = "sha256:b2ecca55526a94cb632c4d0cdacd34f9b93d719ae1bdc5eff25146c7993cc74e"
+size = 79717
+mtime_ms = 1794546715508
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:951325e9-e98c-4b79-8ad7-0705c30515ab/d9e23a8a-cd63-4f43-a97c-249f763d1a60/74905cce-879c-433a-9b32-25bb4eae4390"
+storage_version_token = "1794546754534100"
+content_type = "image/png"
