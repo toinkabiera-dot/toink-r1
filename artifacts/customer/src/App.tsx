@@ -1,6 +1,5 @@
 //Toink © 2026 — Original Creator: Toink — All Rights Reserved — Proof of Ownership of gerald jay abiera
 import { useState, useEffect, useRef } from 'react';
-import html2canvas from 'html2canvas';
 import { QRCodeSVG } from 'qrcode.react';
 import QRCode from 'qrcode';
 import { Home, Gift, Wrench, UserPlus, RefreshCw } from 'lucide-react';
@@ -84,292 +83,146 @@ function roundedRect(
   ctx.closePath();
 }
 
-async function downloadQR(qrValue: string, name: string, phone: string) {
-  // ── Canvas setup ──────────────────────────────────────────────────────────
-  const W = 960, H = 1080;
-  const STRIP_W = 180;
-
+async function downloadQuietPremiumCard(
+  name: string,
+  qrValue: string,
+  phone: string,
+  fileName: string,
+) {
+  const W = 600;
+  const H = 1030;
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Unable to create QR card canvas');
 
-  // White background
-  ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, W, H);
-
-  // ── Left black strip ──────────────────────────────────────────────────────
-  ctx.fillStyle = '#000000';
-  ctx.fillRect(0, 0, STRIP_W, H);
-
-  // Vertical text — "Ndf and sons corp." rotated 90° counter-clockwise
-  ctx.save();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 52px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.translate(STRIP_W / 2, H / 2);
-  ctx.rotate(-Math.PI / 2);
-  ctx.fillText('Ndf and sons corp.', 0, 0);
-  ctx.restore();
-
-  // ── R1 shield logo — top-center ────────────────────────────────────────────
-  const LOGO_W = 194, LOGO_H = 180;
-  const logoX = (W - LOGO_W) / 2;
-  const logoY = 22;
-  try {
-    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png?v=20261104-logo');
-    ctx.drawImage(logo, logoX, logoY, LOGO_W, LOGO_H);
-  } catch {
-    // Logo load failed — draw a placeholder circle
-    ctx.save();
-    ctx.fillStyle = '#CC0000';
-    ctx.beginPath();
-    ctx.arc(W / 2, logoY + LOGO_H / 2, LOGO_H / 2, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+  function cardRect(x: number, y: number, width: number, height: number, radius: number) {
+    roundedRect(ctx as CanvasRenderingContext2D, x, y, width, height, radius);
   }
 
-  // ── QR frame (600 × 600, centered, starting at y = 220) ──────────────────
-  const QR_CONTAINER = 600;
-  const QR_FRAME_X = (W - QR_CONTAINER) / 2; // 180
-  const QR_FRAME_Y = 220;
-  const CORNER_R = 24;
-
-  // Outer light-gray rounded rect
-  ctx.fillStyle = '#E0E5EC';
-  roundedRect(ctx, QR_FRAME_X, QR_FRAME_Y, QR_CONTAINER, QR_CONTAINER, CORNER_R);
+  ctx.fillStyle = '#e9ece7';
+  ctx.fillRect(0, 0, W, H);
+  ctx.save();
+  ctx.shadowColor = 'rgba(41, 54, 49, .14)';
+  ctx.shadowBlur = 24;
+  ctx.shadowOffsetY = 10;
+  ctx.fillStyle = '#faf9f5';
+  cardRect(30, 30, 540, 970, 28);
   ctx.fill();
+  ctx.restore();
 
-  // Inner black border (8 px)
-  ctx.strokeStyle = '#000000';
-  ctx.lineWidth = 8;
-  roundedRect(ctx, QR_FRAME_X + 4, QR_FRAME_Y + 4, QR_CONTAINER - 8, QR_CONTAINER - 8, CORNER_R - 2);
+  // Restrained header with the actual R1 logo and a fallback brand mark.
+  try {
+    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png?v=20261104-logo');
+    ctx.drawImage(logo, 72, 70, 58, 58);
+  } catch {
+    ctx.fillStyle = '#b64045';
+    cardRect(76, 74, 50, 50, 14);
+    ctx.fill();
+    ctx.fillStyle = '#fffaf4';
+    ctx.font = '800 20px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('R1', 101, 99);
+  }
+
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = '#222b29';
+  ctx.font = '700 18px sans-serif';
+  ctx.fillText('R1 REWARDS', 144, 92);
+  ctx.fillStyle = '#858a83';
+  ctx.font = '12px sans-serif';
+  ctx.fillText('FUEL & OIL', 144, 113);
+  ctx.textAlign = 'right';
+  ctx.fillText('MEMBER CARD', 528, 101);
+  ctx.strokeStyle = '#e8e7df';
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(72, 154);
+  ctx.lineTo(528, 154);
   ctx.stroke();
 
-  // White fill inside border
-  ctx.fillStyle = '#FFFFFF';
-  roundedRect(ctx, QR_FRAME_X + 8, QR_FRAME_Y + 8, QR_CONTAINER - 16, QR_CONTAINER - 16, CORNER_R - 4);
-  ctx.fill();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#737b72';
+  ctx.font = '600 13px sans-serif';
+  ctx.fillText('SCAN TO EARN & REDEEM', W / 2, 196);
 
-  // ── QR code (480 × 480), centered inside frame ────────────────────────────
-  const QR_SIZE = 480;
+  // Keep the QR black on white with a generous quiet zone for reliable scanning.
+  const qrSize = 360;
   const qrCanvas = document.createElement('canvas');
   await QRCode.toCanvas(qrCanvas, qrValue, {
-    width: QR_SIZE,
-    margin: 1,
+    width: qrSize,
+    margin: 3,
     color: { dark: '#000000', light: '#FFFFFF' },
   });
-  const qrX = QR_FRAME_X + (QR_CONTAINER - QR_SIZE) / 2;
-  const qrY = QR_FRAME_Y + (QR_CONTAINER - QR_SIZE) / 2;
-  ctx.drawImage(qrCanvas, qrX, qrY, QR_SIZE, QR_SIZE);
+  ctx.fillStyle = '#ffffff';
+  cardRect(90, 220, 420, 420, 18);
+  ctx.fill();
+  ctx.strokeStyle = '#ebe9e1';
+  ctx.stroke();
+  ctx.drawImage(qrCanvas, 120, 250, qrSize, qrSize);
 
-  // ── Card ID below the QR code ──────────────────────────────────────────────
-  ctx.fillStyle = '#555555';
-  ctx.font = 'bold 24px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('CARD ID', W / 2, 862);
-  ctx.fillStyle = '#000000';
-  ctx.font = 'bold 30px monospace';
-  ctx.fillText(qrValue, W / 2, 900);
-  ctx.fillStyle = '#555555';
-  ctx.font = '24px sans-serif';
-  ctx.fillText(`PHONE  ${maskPhoneNumber(phone)}`, W / 2, 936);
+  ctx.fillStyle = '#8a8e86';
+  ctx.font = '13px sans-serif';
+  ctx.fillText('Present this code at checkout', W / 2, 672);
+  ctx.strokeStyle = '#e8e7df';
+  ctx.beginPath();
+  ctx.moveTo(72, 714);
+  ctx.lineTo(528, 714);
+  ctx.stroke();
 
-  // ── Bottom pill — customer name ───────────────────────────────────────────
-  const PILL_W = 520, PILL_H = 82, PILL_R = 41;
-  const pillX = (W - PILL_W) / 2;
-  const pillY = 972;
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#8a8d84';
+  ctx.font = '700 12px sans-serif';
+  ctx.fillText('CARD ID', 76, 760);
+  ctx.fillStyle = '#313936';
+  ctx.font = '500 18px monospace';
+  ctx.fillText(qrValue, 76, 790, 448);
+  ctx.fillStyle = '#8a8d84';
+  ctx.font = '700 12px sans-serif';
+  ctx.fillText('PHONE', 76, 831);
+  ctx.fillStyle = '#5f6963';
+  ctx.font = '15px sans-serif';
+  ctx.fillText(maskPhoneNumber(phone), 140, 831);
 
-  ctx.fillStyle = '#000000';
-  roundedRect(ctx, pillX, pillY, PILL_W, PILL_H, PILL_R);
+  ctx.fillStyle = '#8a8d84';
+  ctx.font = '700 12px sans-serif';
+  ctx.fillText('MEMBER', 76, 906);
+  ctx.fillStyle = '#27312d';
+  ctx.font = '600 25px sans-serif';
+  ctx.fillText(name, 76, 943, 420);
+  ctx.fillStyle = '#b64045';
+  ctx.beginPath();
+  ctx.arc(512, 936, 6, 0, Math.PI * 2);
   ctx.fill();
 
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 48px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(name, W / 2, pillY + PILL_H / 2);
+  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+  if (!blob) throw new Error('Unable to export QR card image');
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement('a');
+  anchor.href = url;
+  anchor.download = fileName;
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
 
-  // ── Trigger download ──────────────────────────────────────────────────────
-  // Convert to blob + object URL so the download works reliably inside iframes.
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.style.display = 'none';
-    a.href = url;
-    a.download = `R1_QR_${name}.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  }, 'image/png');
+async function downloadQR(qrValue: string, name: string, phone: string) {
+  await downloadQuietPremiumCard(name, qrValue, phone, `R1_QR_${name}.png`);
 }
 
 // ── Download as Image (used by HomeTab profile card) ───────────────────────
-// Pure canvas render — avoids html2canvas CORS / taint issues inside Replit proxy.
 
-async function downloadAsImage(name: string, qrCode: string, phone: string, stationName: string | null) {
-  const W = 600, H = 820;
-  const BG     = '#E0E5EC';
-  const DARK_S = '#B8C6D6';
-  const LITE_S = '#FFFFFF';
-  const INK    = '#2d3748';
-  const MUTED  = '#718096';
-  const PRIMARY = '#e63946';
-
-  const canvas = document.createElement('canvas');
-  canvas.width  = W;
-  canvas.height = H;
-  const ctx = canvas.getContext('2d')!;
-
-  // ── helpers ────────────────────────────────────────────────────────────────
-
-  function rrect(x: number, y: number, w: number, h: number, r: number) {
-    ctx.beginPath();
-    ctx.moveTo(x + r, y);
-    ctx.lineTo(x + w - r, y);
-    ctx.quadraticCurveTo(x + w, y, x + w, y + r);
-    ctx.lineTo(x + w, y + h - r);
-    ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
-    ctx.lineTo(x + r, y + h);
-    ctx.quadraticCurveTo(x, y + h, x, y + h - r);
-    ctx.lineTo(x, y + r);
-    ctx.quadraticCurveTo(x, y, x + r, y);
-    ctx.closePath();
-  }
-
-  // Raised neumorphic element: two-pass shadow then opaque fill
-  function raised(x: number, y: number, w: number, h: number, r: number, fill = BG) {
-    // dark shadow bottom-right
-    ctx.save();
-    ctx.shadowColor = DARK_S; ctx.shadowBlur = 18; ctx.shadowOffsetX = 8; ctx.shadowOffsetY = 8;
-    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
-    ctx.restore();
-    // light shadow top-left
-    ctx.save();
-    ctx.shadowColor = LITE_S; ctx.shadowBlur = 18; ctx.shadowOffsetX = -8; ctx.shadowOffsetY = -8;
-    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
-    ctx.restore();
-    // solid fill to clean up centre
-    ctx.fillStyle = fill; rrect(x, y, w, h, r); ctx.fill();
-  }
-
-  // Inset neumorphic: clip + reversed shadows drawn outside shape
-  function inset(x: number, y: number, w: number, h: number, r: number) {
-    ctx.fillStyle = BG; rrect(x, y, w, h, r); ctx.fill();
-    ctx.save();
-    // clip to the OUTSIDE of the shape (even-odd rule) so shadows stay inside
-    ctx.beginPath(); ctx.rect(0, 0, W, H); rrect(x, y, w, h, r); ctx.clip('evenodd');
-    ctx.save();
-    ctx.shadowColor = DARK_S; ctx.shadowBlur = 14; ctx.shadowOffsetX = 6; ctx.shadowOffsetY = 6;
-    ctx.fillStyle = DARK_S; rrect(x - 30, y - 30, w + 60, h + 60, r + 30); ctx.fill();
-    ctx.restore();
-    ctx.save();
-    ctx.shadowColor = LITE_S; ctx.shadowBlur = 14; ctx.shadowOffsetX = -6; ctx.shadowOffsetY = -6;
-    ctx.fillStyle = LITE_S; rrect(x - 30, y - 30, w + 60, h + 60, r + 30); ctx.fill();
-    ctx.restore();
-    ctx.restore();
-  }
-
-  // ── Background ─────────────────────────────────────────────────────────────
-  ctx.fillStyle = BG;
-  ctx.fillRect(0, 0, W, H);
-
-  // Raised card body
-  raised(24, 24, W - 48, H - 48, 28);
-
-  // ── R1 Logo ────────────────────────────────────────────────────────────────
-  const LCX = W / 2, LCY = 24 + 72;
-  const LOGO_W = 138, LOGO_H = 128;
-  // Raised shield-shaped logo area
-  raised(LCX - 75, LCY - 75, 150, 150, 20);
-  try {
-    const logo = await loadImage(import.meta.env.BASE_URL + 'r1-logo.png?v=20261104-logo');
-    ctx.drawImage(logo, LCX - LOGO_W / 2, LCY - LOGO_H / 2, LOGO_W, LOGO_H);
-  } catch {
-    ctx.fillStyle = PRIMARY;
-    ctx.fillRect(LCX - LOGO_W / 2, LCY - LOGO_H / 2, LOGO_W, LOGO_H);
-  }
-
-  // ── Customer name ──────────────────────────────────────────────────────────
-  const nameY = LCY + LOGO_H / 2 + 36;
-  ctx.fillStyle = INK;
-  ctx.font = 'bold 30px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(name, W / 2, nameY);
-
-  // Station name
-  const stY = nameY + 36;
-  ctx.fillStyle = MUTED;
-  ctx.font = '15px sans-serif';
-  ctx.fillText(stationName ? `📍 ${stationName}` : '📍 R1 Station', W / 2, stY);
-
-  // ── QR code in neumorphic inset ────────────────────────────────────────────
-  const QR = 240, QPAD = 20;
-  const QBOX = QR + QPAD * 2;
-  const QX = (W - QBOX) / 2, QY = stY + 32;
-
-  inset(QX, QY, QBOX, QBOX, 22);
-
-  // white fill inside inset
-  ctx.fillStyle = '#FFFFFF';
-  rrect(QX + 8, QY + 8, QBOX - 16, QBOX - 16, 16);
-  ctx.fill();
-
-  // QR code
-  const qrCanvas = document.createElement('canvas');
-  await QRCode.toCanvas(qrCanvas, qrCode, {
-    width: QR, margin: 1,
-    color: { dark: '#1a1a2e', light: '#FFFFFF' },
-  });
-  ctx.drawImage(qrCanvas, QX + QPAD, QY + QPAD, QR, QR);
-
-  // The QR payload is also the customer's card ID.
-  ctx.fillStyle = INK;
-  ctx.font = 'bold 12px sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText('CARD ID', W / 2, QY + QBOX + 22);
-  ctx.fillStyle = MUTED;
-  ctx.font = 'bold 14px monospace';
-  ctx.fillText(qrCode, W / 2, QY + QBOX + 43);
-  ctx.fillStyle = MUTED;
-  ctx.font = '12px sans-serif';
-  ctx.fillText(`PHONE  ${maskPhoneNumber(phone)}`, W / 2, QY + QBOX + 64);
-
-  // ── Footer branding ────────────────────────────────────────────────────────
-  const FY = QY + QBOX + 84;
-
-  // Primary accent pill
-  const PW = 220, PH = 38;
-  const PX = (W - PW) / 2;
-  ctx.fillStyle = PRIMARY;
-  rrect(PX, FY, PW, PH, 19); ctx.fill();
-  ctx.fillStyle = '#FFFFFF';
-  ctx.font = 'bold 14px sans-serif';
-  ctx.fillText('R1 LOYALTY PROGRAM', W / 2, FY + PH / 2);
-
-  ctx.fillStyle = MUTED;
-  ctx.font = '12px sans-serif';
-  ctx.fillText('Ndf and Sons Corp.', W / 2, FY + PH + 20);
-
-  // ── Trigger download ───────────────────────────────────────────────────────
-  canvas.toBlob((blob) => {
-    if (!blob) return;
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.style.display = 'none';
-    a.href = url;
-    a.download = `R1-Loyalty-Card-${name.replace(/\s+/g, '_')}.png`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    setTimeout(() => URL.revokeObjectURL(url), 5000);
-  }, 'image/png');
+async function downloadAsImage(name: string, qrCode: string, phone: string) {
+  await downloadQuietPremiumCard(
+    name,
+    qrCode,
+    phone,
+    `R1-Loyalty-Card-${name.replace(/\s+/g, '_')}.png`,
+  );
 }
 
 // ── Shared UI ─────────────────────────────────────────────────────────────
@@ -518,7 +371,7 @@ function HomeTab() {
           {/* Download button */}
           <button
             ref={dlBtnRef}
-            onClick={() => downloadAsImage(selected.full_name, selected.qr_code, selected.phone, selected.station_name)}
+            onClick={() => downloadAsImage(selected.full_name, selected.qr_code, selected.phone)}
             className="w-full h-12 rounded-full bg-primary text-white font-bold text-base primary-glow flex items-center justify-center gap-2 hover:bg-red-500 transition-colors"
           >
             ⬇ Download as Image
