@@ -516,7 +516,12 @@ router.get("/stations/:stationId/performance", async (req, res) => {
   const stationId = parseInt(req.params.stationId);
   if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
 
-  const { dateFrom, dateTo, staffId: staffIdStr, customerId: customerIdStr } = req.query as {
+  const { dateFrom, dateTo, staffId: staffIdStr, customerId: customerIdStr, limit: limitStr } = req.query as {
+    dateFrom?: string;
+    dateTo?: string;
+    staffId?: string;
+    customerId?: string;
+    limit?: string;
   };
 
   const limit = limitStr ? parseInt(limitStr) : 500;

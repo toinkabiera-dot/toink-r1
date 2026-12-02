@@ -14,3 +14,4 @@
 - [R1 Loyalty database target](r1-loyalty-database-target.md) — use Replit's dev/prod databases for app data; the configured Neon project is separate.
 - [Duplicate transaction review](duplicate-transaction-review.md) — same-station name/points matches within five seconds are held for approval; deleted alerts can be restored for 30 days.
 - [Subaccount station scope](subaccount-station-scope.md) — manual adds show the actor but no station label; adds and voids stay scoped, restores and permanent deletes remain master-only.
+- [SheetJS security classification](sheetjs-security.md) — OSV's npm-only ranges also flag patched official CDN releases; verify vendor advisories rather than renaming packages.
