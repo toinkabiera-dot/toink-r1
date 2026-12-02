@@ -107,9 +107,11 @@ export async function logoutStation(): Promise<void> {
 
   // 2. Sign out of Firebase (clears browserLocalPersistence session)
   try {
-    const { signOut } = await import('firebase/auth');
     const { firebaseAuth } = await import('./firebase');
-    await signOut(firebaseAuth);
+    if (firebaseAuth) {
+      const { signOut } = await import('firebase/auth');
+      await signOut(firebaseAuth);
+    }
   } catch {
     // Best-effort — don't block logout if Firebase is unavailable
   }

@@ -134,7 +134,7 @@ export default function Login() {
 
       // Sign into Firebase with the custom token for extra browserLocalPersistence
       // (best-effort — JWT refresh-token session works even if this fails)
-      if (data.firebaseToken) {
+      if (data.firebaseToken && firebaseAuth) {
         signInWithCustomToken(firebaseAuth, data.firebaseToken).catch((err) => {
           console.warn('[Firebase] Custom token sign-in failed:', err);
         });
