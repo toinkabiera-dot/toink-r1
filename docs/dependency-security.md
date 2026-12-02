@@ -4,6 +4,25 @@ Run `pnpm test:dependency-security` after dependency changes, followed by
 `pnpm run typecheck`. When upgrading Orval, run
 `pnpm --filter @workspace/api-spec run codegen` before typechecking.
 
+## Whole-tree verification
+
+The dependency regression suite walks the filesystem, including untracked and
+nested manifests, pruning dependency, VCS, and build-output directories before
+descending. It checks every discovered JavaScript manifest, workspace catalog,
+and lockfile for all originally reported vulnerable package/version pairs, in
+addition to checking patched version floors in the resolved workspace graph.
+
+The 2026-12-02 inventory found 18 JavaScript manifests: 11 workspace projects
+sharing the root pnpm lockfile and seven inactive skill templates. Running
+`pnpm audit --fix` from each of those 18 directories made no additional changes.
+The templates have no independent lockfiles or installed application dependency
+graphs. The remaining manifest is an inactive Windows .NET skill template; it
+does not reference any package in the reported findings.
+
+The pnpm registry audit reports zero vulnerabilities. The independent OSV scan
+reports the two SheetJS classification discrepancies explained below; this is
+not a claim that every scanner reports zero findings.
+
 The workspace keeps its one-day minimum release age policy. Scoped overrides
 are limited to vulnerable pins still present in the latest parent packages:
 Firebase's gRPC client, Babel's browser targets, and Tailwind's source-map and

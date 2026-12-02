@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 
@@ -14,6 +14,74 @@ const atLeast = (actual, minimum) => {
   }
   return true;
 };
+
+// Walk the filesystem rather than Git's index so untracked nested manifests
+// cannot silently escape this regression check. Prune before descending.
+const prunedDirectories = new Set([
+  "node_modules", ".git", "vendor", ".venv", "venv", "target",
+  "dist", "build", ".next", ".cache",
+]);
+function dependencyFiles(directory = root) {
+  return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+    const path = new URL(entry.name, directory);
+    if (entry.isDirectory()) {
+      return prunedDirectories.has(entry.name) ? [] : dependencyFiles(new URL(`${entry.name}/`, directory));
+    }
+    return entry.isFile() && [
+      "package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml",
+      "package-lock.json", "npm-shrinkwrap.json", "yarn.lock",
+    ].includes(entry.name) ? [path] : [];
+  });
+}
+
+test("every nested manifest and lockfile excludes the originally reported versions", () => {
+  const reported = {
+    "@fastify/busboy": ["3.2.0"],
+    "@grpc/grpc-js": ["1.14.4", "1.9.16"],
+    "baseline-browser-mapping": ["2.10.38"],
+    "body-parser": ["2.3.0"],
+    "brace-expansion": ["2.1.3", "5.0.6"],
+    "browserslist": ["4.28.2"],
+    "cross-spawn": ["7.0.6"],
+    "esbuild": ["0.27.3"],
+    "fast-copy": ["4.0.3"],
+    "fast-uri": ["3.1.2"],
+    "fast-xml-parser": ["5.10.1"],
+    "glob": ["10.5.0"],
+    "js-yaml": ["4.2.0"],
+    "linkify-it": ["5.0.1"],
+    "markdown-it": ["14.2.0"],
+    "minimatch": ["10.2.5", "9.0.9"],
+    "nanoid": ["3.3.14"],
+    "orval": ["8.18.0"],
+    "postcss": ["8.5.15"],
+    "postcss-selector-parser": ["6.0.10"],
+    "proxy-addr": ["2.0.7"],
+    "qs": ["6.15.2"],
+    "source-map-js": ["1.2.1"],
+    "undici": ["6.19.7"],
+    "uuid": ["9.0.1"],
+    "vite": ["7.3.5"],
+    "websocket-driver": ["0.7.5"],
+    "xlsx": ["0.18.5"],
+    "zod": ["3.25.76"],
+  };
+  const files = dependencyFiles();
+  assert.ok(files.filter(path => path.pathname.endsWith("/package.json")).length >= 18);
+  const escape = value => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const file of files) {
+    const content = readFileSync(file, "utf8");
+    for (const [name, versions] of Object.entries(reported)) {
+      for (const version of versions) {
+        const pin = new RegExp(
+          `(?:^|[\\s'"/])${escape(name)}(?:@|['"]?:\\s*['"]?[~^]?)${escape(version)}(?![\\d.])`,
+          "m",
+        );
+        assert.ok(!pin.test(content), `${file.pathname} still references ${name}@${version}`);
+      }
+    }
+  }
+});
 
 test("lockfile keeps reported dependencies on patched release lines", () => {
   const floors = {
