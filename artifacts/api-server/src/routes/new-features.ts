@@ -18,6 +18,7 @@ import bcrypt from "bcryptjs";
 import { verifyMasterPassword } from "../lib/seed-admin";
 import { signAdminToken } from "../lib/jwt";
 import { createAdminSession } from "../lib/admin-session";
+import { requireStation } from "../middleware/requireStation";
 
 const router = Router();
 
@@ -182,19 +183,21 @@ router.delete("/rewards/:id", async (req, res) => {
 
 // ── Device Management ─────────────────────────────────────────────────────
 
-router.post("/devices/heartbeat", async (req, res) => {
-  const { stationId, deviceId } = req.body as { stationId?: number; deviceId?: string };
-  if (!stationId || !deviceId) return res.status(400).json({ error: "stationId and deviceId required" });
-  await db
+router.post("/devices/heartbeat", requireStation, async (req, res) => {
+  const { deviceId } = req.body as { deviceId?: string };
+  if (!deviceId?.trim()) return res.status(400).json({ error: "deviceId required" });
+  const [updated] = await db
     .update(stationDevicesTable)
     .set({ lastActive: new Date() })
     .where(
       and(
-        eq(stationDevicesTable.stationId, stationId),
-        eq(stationDevicesTable.deviceId, deviceId),
+        eq(stationDevicesTable.stationId, req.verifiedStation!.stationId),
+        eq(stationDevicesTable.deviceId, deviceId.trim()),
         eq(stationDevicesTable.isActive, true),
       ),
-    );
+    )
+    .returning({ id: stationDevicesTable.id });
+  if (!updated) return res.status(404).json({ error: "Active device not found" });
   return res.json({ ok: true });
 });
 

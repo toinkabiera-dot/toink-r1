@@ -11,6 +11,13 @@ import { useAuth } from "@/lib/auth";
 import { useLocation } from "wouter";
 import { useListStations } from "@workspace/api-client-react";
 
+const ONLINE_WINDOW_MS = 5 * 60 * 1000;
+
+function isOnline(lastActive: string, now: number) {
+  const age = now - new Date(lastActive).getTime();
+  return Number.isFinite(age) && age >= 0 && age <= ONLINE_WINDOW_MS;
+}
+
 interface Device {
   id: number;
   stationId: number;
@@ -50,6 +57,7 @@ export default function DevicesPage() {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [limitEdits, setLimitEdits] = useState<Record<number, number>>({});
+  const [clock, setClock] = useState(Date.now());
 
   useEffect(() => {
     if (!isAuthenticated) { setLocation("/login"); return; }
@@ -57,15 +65,22 @@ export default function DevicesPage() {
   }, [isAuthenticated]);
 
   useEffect(() => {
-    fetchDevices();
+    void fetchDevices();
+    const interval = window.setInterval(() => void fetchDevices(true), 60_000);
+    return () => window.clearInterval(interval);
   }, [selectedStation]);
+
+  useEffect(() => {
+    const interval = window.setInterval(() => setClock(Date.now()), 30_000);
+    return () => window.clearInterval(interval);
+  }, []);
 
   async function fetchAll() {
     await Promise.all([fetchDevices(), fetchSettings()]);
   }
 
-  async function fetchDevices() {
-    setLoading(true);
+  async function fetchDevices(quiet = false) {
+    if (!quiet) setLoading(true);
     try {
       const url = selectedStation
         ? `/api/admin/devices?stationId=${selectedStation}`
@@ -73,9 +88,9 @@ export default function DevicesPage() {
       const r = await fetch(url);
       setDevices(await r.json());
     } catch {
-      toast({ title: "Error loading devices", variant: "destructive" });
+      if (!quiet) toast({ title: "Error loading devices", variant: "destructive" });
     } finally {
-      setLoading(false);
+      if (!quiet) setLoading(false);
     }
   }
 
@@ -152,6 +167,7 @@ export default function DevicesPage() {
   }
 
   const activeDevices = devices.filter((d) => d.isActive);
+  const onlineDevices = activeDevices.filter((d) => isOnline(d.lastActive, clock));
 
   return (
     <Layout>
@@ -201,10 +217,15 @@ export default function DevicesPage() {
         {/* ── Device list ── */}
         <div className="neumorphic p-6 rounded-3xl space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
-              <Smartphone className="w-5 h-5 text-primary" />
-              Active Devices ({activeDevices.length})
-            </h2>
+            <div>
+              <h2 className="text-lg font-bold text-foreground flex items-center gap-2">
+                <Smartphone className="w-5 h-5 text-primary" />
+                Devices ({activeDevices.length})
+              </h2>
+              <p className="text-xs text-muted-foreground mt-1">
+                {onlineDevices.length} online now · Online means a ping within 5 minutes; sessions may remain active while offline.
+              </p>
+            </div>
           </div>
 
           {loading ? (
@@ -236,6 +257,15 @@ export default function DevicesPage() {
                         <p className="font-semibold text-foreground text-sm">
                           {device.brandModel ?? "Unknown Device"}
                         </p>
+                        {isOnline(device.lastActive, clock) ? (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-green-100 text-green-700 inline-flex items-center gap-1">
+                            <Wifi className="w-3 h-3" /> ONLINE
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-muted text-muted-foreground inline-flex items-center gap-1">
+                            <WifiOff className="w-3 h-3" /> OFFLINE
+                          </span>
+                        )}
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
                           device.hasActiveSession
                             ? "bg-green-100 text-green-700"

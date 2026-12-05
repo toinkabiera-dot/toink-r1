@@ -68,6 +68,49 @@ export function Layout({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  // Keep the device's last-ping timestamp current while the station app is open.
+  // Online status is separate from whether its long-lived session still exists.
+  useEffect(() => {
+    if (initializing) return;
+
+    const sendHeartbeat = () => {
+      const session = getStationSession();
+      if (!navigator.onLine || !session?.deviceId || !session.token) return;
+
+      void fetch("/api/devices/heartbeat", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${session.token}`,
+        },
+        body: JSON.stringify({ deviceId: session.deviceId }),
+      }).catch(() => {
+        // A missed heartbeat should not interrupt station work.
+      });
+    };
+    const resumeAndPing = async () => {
+      const session = getStationSession();
+      if (session?.refreshToken) await tryRefreshSession();
+      sendHeartbeat();
+    };
+    const onOnline = () => {
+      void resumeAndPing();
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "visible") void resumeAndPing();
+    };
+
+    sendHeartbeat();
+    const interval = window.setInterval(sendHeartbeat, 60_000);
+    window.addEventListener("online", onOnline);
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("online", onOnline);
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [initializing, location]);
+
   // After init, keep routing consistent when the user navigates
   useEffect(() => {
     if (initializing) return;
