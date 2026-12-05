@@ -47,7 +47,21 @@ async function fetchPerformance(
     headers: { Authorization: `Bearer ${token}` },
   });
   if (!res.ok) throw new Error('Failed to load performance data');
-  return res.json();
+  const data: unknown = await res.json();
+  if (
+    !data ||
+    typeof data !== 'object' ||
+    !('summary' in data) ||
+    !data.summary ||
+    typeof data.summary !== 'object' ||
+    !('daily' in data) ||
+    !Array.isArray(data.daily) ||
+    !('monthly' in data) ||
+    !Array.isArray(data.monthly)
+  ) {
+    throw new Error('Invalid performance response');
+  }
+  return data as PerformanceData;
 }
 
 function StatCard({ label, value, icon: Icon, accent }: {

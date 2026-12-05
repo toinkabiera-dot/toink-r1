@@ -512,65 +512,12 @@ router.get("/stations/:stationId/transactions", async (req, res) => {
 // ── Station Performance Tracking ─────────────────────────────────────────────
 // Returns this station's own transaction totals, filterable by date range,
 // staff member, and customer. All data is scoped strictly to this stationId.
-router.get("/stations/:stationId/performance", async (req, res) => {
-  const stationId = parseInt(req.params.stationId);
+router.get("/stations/:stationId/performance", requireStation, async (req, res) => {
+  const stationId = parseInt(String(req.params.stationId), 10);
   if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
-
-  const { dateFrom, dateTo, staffId: staffIdStr, customerId: customerIdStr, limit: limitStr } = req.query as {
-    dateFrom?: string;
-    dateTo?: string;
-    staffId?: string;
-    customerId?: string;
-    limit?: string;
-  };
-
-  const limit = limitStr ? parseInt(limitStr) : 500;
-
-  const conditions = [eq(transactionsTable.stationId, stationId)];
-  if (dateFrom) {
-    const from = new Date(dateFrom);
-    from.setHours(0, 0, 0, 0);
-    if (!isNaN(from.getTime())) conditions.push(gte(transactionsTable.createdAt, from));
+  if (stationId !== req.verifiedStation!.stationId) {
+    return res.status(403).json({ error: "Station access denied" });
   }
-  if (dateTo) {
-    const to = new Date(dateTo);
-    to.setHours(23, 59, 59, 999);
-    if (!isNaN(to.getTime())) conditions.push(lte(transactionsTable.createdAt, to));
-  }
-
-  const rows = await db
-    .select({
-      id: transactionsTable.id,
-      stationId: transactionsTable.stationId,
-      customerId: transactionsTable.customerId,
-      staffId: transactionsTable.staffId,
-      type: transactionsTable.type,
-      fuelType: transactionsTable.fuelType,
-      amount: transactionsTable.amount,
-      pointsEarned: transactionsTable.pointsEarned,
-      balanceAfter: transactionsTable.balanceAfter,
-      createdAt: transactionsTable.createdAt,
-      staffName: staffTable.fullName,
-      customerName: customersTable.fullName,
-      customerPhone: customersTable.phone,
-      customerQrCode: customersTable.qrCode,
-    })
-    .from(transactionsTable)
-    .leftJoin(staffTable, eq(transactionsTable.staffId, staffTable.id))
-    .leftJoin(customersTable, eq(transactionsTable.customerId, customersTable.id))
-    .where(and(...conditions))
-    .orderBy(desc(transactionsTable.createdAt))
-    .limit(limit);
-
-  return res.json(rows);
-});
-
-// ── Station Performance Tracking ─────────────────────────────────────────────
-// Returns this station's own transaction totals, filterable by date range,
-// staff member, and customer. All data is scoped strictly to this stationId.
-router.get("/stations/:stationId/performance", async (req, res) => {
-  const stationId = parseInt(req.params.stationId);
-  if (isNaN(stationId)) return res.status(400).json({ error: "Invalid stationId" });
 
   const { dateFrom, dateTo, staffId: staffIdStr, customerId: customerIdStr } = req.query as {
     dateFrom?: string;
