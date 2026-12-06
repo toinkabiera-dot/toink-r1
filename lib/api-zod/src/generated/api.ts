@@ -1071,6 +1071,20 @@ export const AdminExportCustomersResponse = zod.array(AdminExportCustomersRespon
 
 
 /**
+ * @summary Download a one-time export of application database tables
+ */
+export const AdminExportDatabaseResponse = zod.object({
+  "format": zod.enum(['r1-loyalty-data-export']),
+  "version": zod.literal(1),
+  "exportedAt": zod.coerce.date(),
+  "tables": zod.record(zod.string(), zod.object({
+  "columns": zod.array(zod.string()),
+  "rows": zod.array(zod.record(zod.string(), zod.unknown()))
+}))
+})
+
+
+/**
  * @summary List customer name changes made at stations
  */
 export const listAdminCustomerNameEditsQueryLimitMin = 1;

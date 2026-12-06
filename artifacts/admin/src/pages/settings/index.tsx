@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { useAuth } from "@/lib/auth";
 import { scopeStations } from "@/lib/station-scope";
 import { BloggerWebsiteLinkSection } from "@/components/BloggerWebsiteLinkSection";
+import { DatabaseExportSection } from "@/components/DatabaseExportSection";
 import { useLocation } from "wouter";
 import {
   UploadCloud,
@@ -864,7 +865,7 @@ function QrAccessSection() {
 // ── Main component ───────────────────────────────────────────────────────────
 
 export default function Settings() {
-  const { logout } = useAuth();
+  const { logout, isMaster } = useAuth();
   const [, setLocation] = useLocation();
 
   const { data: allStationsSet } = useListStations({
@@ -1332,6 +1333,8 @@ export default function Settings() {
             Manage stations, staff, and customer loyalty points across the R1 fuel network.
           </p>
         </SectionCard>
+
+        {isMaster && <DatabaseExportSection />}
 
         {/* Account */}
         <SectionCard

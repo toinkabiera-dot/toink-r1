@@ -13,6 +13,7 @@ import newFeaturesRouter from "./new-features";
 import notificationsRouter from "./notifications";
 import bloggerRouter from "./blogger";
 import accountsRouter from "./accounts";
+import databaseExportRouter from "./database-export";
 
 const router: IRouter = Router();
 
@@ -29,5 +30,6 @@ router.use(newFeaturesRouter);
 router.use(notificationsRouter);
   router.use(bloggerRouter);
 router.use(accountsRouter);
+router.use(databaseExportRouter);
 
 export default router;

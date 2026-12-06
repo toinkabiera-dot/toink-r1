@@ -52,6 +52,7 @@ import type {
   CustomerNameUpdate,
   CustomerUpdate,
   DashboardSummary,
+  DatabaseDataExport,
   DuplicateAlert,
   DuplicateAlertActionResult,
   EarnInput,
@@ -4416,6 +4417,107 @@ export function useAdminExportCustomers<TData = Awaited<ReturnType<typeof adminE
  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
 
   const queryOptions = getAdminExportCustomersQueryOptions(params,options)
+
+  const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getAdminExportDatabaseUrl = () => {
+
+
+
+
+  return `/api/admin/database-export`
+}
+
+/**
+ * @summary Download a one-time export of application database tables
+ */
+export const adminExportDatabase = async ( options?: Parameters<typeof customFetch>[1]): Promise<DatabaseDataExport> => {
+
+  return customFetch<DatabaseDataExport>(getAdminExportDatabaseUrl(),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getAdminExportDatabaseQueryKey = () => {
+    return [
+    `/api/admin/database-export`
+    ] as const;
+    }
+
+
+export const getAdminExportDatabaseQueryOptions = <TData = Awaited<ReturnType<typeof adminExportDatabase>>, TError = ErrorType<void>>( options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminExportDatabase>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getAdminExportDatabaseQueryKey();
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof adminExportDatabase>>> = ({ signal }) => adminExportDatabase({ signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof adminExportDatabase>>, TError, TData> & { queryKey: DataTag<QueryKey, TData, TError> }
+}
+
+export type AdminExportDatabaseQueryResult = NonNullable<Awaited<ReturnType<typeof adminExportDatabase>>>
+export type AdminExportDatabaseQueryError = ErrorType<void>
+
+
+/** @summary Download a one-time export of application database tables */
+export function useAdminExportDatabase<TData = Awaited<ReturnType<typeof adminExportDatabase>>, TError = ErrorType<void>>(
+  options: { query:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminExportDatabase>>, TError, TData>> & Pick<
+        DefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminExportDatabase>>,
+          TError,
+          Awaited<ReturnType<typeof adminExportDatabase>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  DefinedUseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Download a one-time export of application database tables */
+export function useAdminExportDatabase<TData = Awaited<ReturnType<typeof adminExportDatabase>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminExportDatabase>>, TError, TData>> & Pick<
+        UndefinedInitialDataOptions<
+          Awaited<ReturnType<typeof adminExportDatabase>>,
+          TError,
+          Awaited<ReturnType<typeof adminExportDatabase>>
+        > , 'initialData'
+      >, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Download a one-time export of application database tables */
+export function useAdminExportDatabase<TData = Awaited<ReturnType<typeof adminExportDatabase>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminExportDatabase>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+  ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> }
+/** @summary Download a one-time export of application database tables */
+export function useAdminExportDatabase<TData = Awaited<ReturnType<typeof adminExportDatabase>>, TError = ErrorType<void>>(
+  options?: { query?:Partial<UseQueryOptions<Awaited<ReturnType<typeof adminExportDatabase>>, TError, TData>>, request?: SecondParameter<typeof customFetch>}
+ , queryClient?: QueryClient
+ ):  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> } {
+
+  const queryOptions = getAdminExportDatabaseQueryOptions(options)
 
   const query = useQuery(queryOptions, queryClient) as  UseQueryResult<TData, TError> & { queryKey: DataTag<QueryKey, TData, TError> };
 

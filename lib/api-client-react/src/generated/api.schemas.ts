@@ -527,6 +527,36 @@ export interface AdminExportRow {
   createdAt: string;
 }
 
+export type DatabaseDataExportFormat = typeof DatabaseDataExportFormat[keyof typeof DatabaseDataExportFormat];
+
+
+export const DatabaseDataExportFormat = {
+  'r1-loyalty-data-export': 'r1-loyalty-data-export',
+} as const;
+
+export type DatabaseDataExportVersion = typeof DatabaseDataExportVersion[keyof typeof DatabaseDataExportVersion];
+
+
+export const DatabaseDataExportVersion = {
+  NUMBER_1: 1,
+} as const;
+
+export type DatabaseDataExportTableRowsItem = { [key: string]: unknown };
+
+export interface DatabaseDataExportTable {
+  columns: string[];
+  rows: DatabaseDataExportTableRowsItem[];
+}
+
+export type DatabaseDataExportTables = {[key: string]: DatabaseDataExportTable};
+
+export interface DatabaseDataExport {
+  format: DatabaseDataExportFormat;
+  version: DatabaseDataExportVersion;
+  exportedAt: string;
+  tables: DatabaseDataExportTables;
+}
+
 export interface AdminMinusPointEntry {
   id: number;
   customerId: number;
