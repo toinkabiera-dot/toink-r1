@@ -8,17 +8,17 @@ A full-stack fuel-station loyalty platform built as a pnpm monorepo.
 |---|---|
 | API | Express 5, TypeScript, Drizzle ORM, PostgreSQL |
 | Admin web | React + Vite (`/admin/`) |
-| Customer web | React + Vite (`/customer/`) |
-| Mobile/Station web | React + Vite (`/`) |
+| Customer web | React + Vite (`/`) |
+| Mobile/Station web | React + Vite (`/mobile/`) |
 | Auth | bcrypt (cost 12) + JWT (station tokens) |
 
 ## Artifacts & preview paths
 
 | Artifact | Preview path | Workflow name |
 |---|---|---|
-| Mobile / Station app | `/` | `artifacts/mobile: web` |
+| Mobile / Station app | `/mobile/` | `artifacts/mobile: web` |
 | Admin dashboard | `/admin/` | `artifacts/admin: web` |
-| Customer portal | `/customer/` | `artifacts/customer: web` |
+| Customer portal | `/` | `artifacts/customer: web` |
 | API server | `/api` | `artifacts/api-server: API Server` |
 
 ## Running locally on Replit
@@ -34,9 +34,9 @@ pnpm --filter @workspace/mobile run dev
 
 The available previews are:
 
-- Station / mobile app: `/`
+- Station / mobile app: `/mobile/`
 - Admin dashboard: `/admin/`
-- Customer portal: `/customer/`
+- Customer portal: `/`
 - API health check: `/api/healthz`
 
 For a fresh import, install the locked workspace dependencies before starting
